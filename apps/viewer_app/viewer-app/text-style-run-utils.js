@@ -258,27 +258,20 @@ export function remapTextStyleRuns(previousText, nextText, runs, hint = null) {
   const { start: prefix, removedEnd, insertedEnd } = textStyleEditSpan(before, after, hint);
   const delta = (insertedEnd - prefix) - (removedEnd - prefix);
   const inheritIndex = removedEnd === prefix && prefix > 0 ? prefix - 1 : prefix;
-  const inherited = before.length
-    ? textStyleAtIndex(normalized, Math.min(inheritIndex, before.length - 1), before.length)
-    : {};
+  // The normalized runs are disjoint. Emit the insertion in its owning
+  // run, between the surviving prefix and suffix. Appending it at the very
+  // end would send every mid-paragraph edit through overlap resolution.
   const next = [];
-  for (const run of normalized) {
-    const style = runStyle(run);
-    if (run.start < prefix) {
-      next.push({ start: run.start, end: Math.min(run.end, prefix), ...style });
+  for (const { start, end, ...style } of normalized) {
+    if (start < prefix) appendRun(next, start, Math.min(end, prefix), style);
+    if (insertedEnd > prefix && start <= inheritIndex && inheritIndex < end) {
+      appendRun(next, prefix, insertedEnd, style);
     }
-    if (run.end > removedEnd) {
-      next.push({
-        start: Math.max(run.start, removedEnd) + delta,
-        end: run.end + delta,
-        ...style,
-      });
+    if (end > removedEnd) {
+      appendRun(next, Math.max(start, removedEnd) + delta, end + delta, style);
     }
   }
-  if (insertedEnd > prefix && Object.keys(inherited).length) {
-    next.push({ start: prefix, end: insertedEnd, ...inherited });
-  }
-  return normalizeTextStyleRuns(next, after.length);
+  return next;
 }
 
 export function textStyleRunsFromDecodedSegments(segments, textLength) {

@@ -203,3 +203,24 @@ test('segments cover unstyled gaps and node diffs include only run-capable field
   ), { fontWeight: 700 });
   assert.equal(textStyleAtIndex([{ start: 1, end: 3, fontStyle: 'Italic' }], 2, 4).fontStyle, 'Italic');
 });
+
+test('mid-paragraph edits keep sparse style intervals ordered and merge matching neighbors', () => {
+  const runs = [
+    { start: 0, end: 2, fontWeight: 700 },
+    { start: 3, end: 5, fontWeight: 700 },
+    { start: 5, end: 7, fontStyle: 'Italic' },
+  ];
+  assert.deepEqual(remapTextStyleRuns('ab cdef', 'ab🙂 cdef', runs), [
+    { start: 0, end: 4, fontWeight: 700 },
+    { start: 5, end: 7, fontWeight: 700 },
+    { start: 7, end: 9, fontStyle: 'Italic' },
+  ]);
+  assert.deepEqual(remapTextStyleRuns('ab cdef', 'abcdef', runs), [
+    { start: 0, end: 4, fontWeight: 700 },
+    { start: 4, end: 6, fontStyle: 'Italic' },
+  ]);
+  assert.deepEqual(remapTextStyleRuns('ab cdef', 'Xef', runs), [
+    { start: 0, end: 1, fontWeight: 700 },
+    { start: 1, end: 3, fontStyle: 'Italic' },
+  ]);
+});
