@@ -6,5 +6,5 @@ dependencies:
   tools:
     - type: "mcp"
       value: "figmig"
-      description: "Read the active Figmig file, page, and selection"
+      description: "Inspect Figmig layers, variables, code and screenshots and apply scoped edits"
       transport: "stdio"

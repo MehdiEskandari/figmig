@@ -225,3 +225,52 @@ test('retired Agents/Setup/Make UI owners have no active native aliases or deleg
   // The context store now owns focus restoration; its executed native handoff
   // regression lives in context-menu-native-integration.test.mjs.
 });
+
+test('background viewers finish settling an evidence request when animation frames are suspended', async () => {
+  let timeout, cancelled;
+  const window = {
+    requestAnimationFrame: () => 17,
+    cancelAnimationFrame: id => { cancelled = id; },
+    setTimeout: fn => { timeout = fn; return 42; },
+    clearTimeout: id => assert.equal(id, 42),
+  };
+  const settle = Function('window', between('    function settleAgentsRenderedDesign()', '    function agentsBlobDataUrl(')
+    + 'return settleAgentsRenderedDesign;')(window);
+  const pending = settle();
+  timeout();
+  await pending;
+  assert.equal(cancelled, 17);
+});
+
+test('targeted evidence uses the requested node, bounded dimensions, PNG transparency and no substitute selection', async () => {
+  const renders = [], exports = [];
+  let target = 'child';
+  const env = {
+    nodeById: new Map([['child', { id: 'child', name: 'Poster' }]]),
+    selectedNode: () => ({ id: 'different' }),
+    utils: { clamp: (n, low, high) => Math.min(high, Math.max(low, n)) },
+    buildCurrentFrameExportPayload(node, options) {
+      exports.push({ id: node.id, ...options });
+      return { svgMarkup: '<svg/>', target: { width: 4000, height: 2000, nodeIds: [target] } };
+    },
+    rasterizeSvgMarkupToBlob: async (_, w, h, mime, { operation }) => {
+      assert.ok(operation.isCurrent());
+      renders.push([w, h, mime]);
+      return { size: renders.length === 1 ? 5000000 : 1000 };
+    },
+    agentsBlobDataUrl: async () => 'data:image/png;base64,AAAA',
+  };
+  const capture = Function(...Object.keys(env), between('    async function captureAgentsVisualReview(', '    async function requestAgentsReply(')
+    + 'return captureAgentsVisualReview;')(...Object.values(env));
+  const result = await capture('child', { format: 'png', maxSide: 1200 });
+  assert.equal(exports[0].id, 'child');
+  assert.equal(exports[0].transparentBackground, true);
+  assert.equal(exports[0].preferSelection, false);
+  assert.deepEqual(renders, [[1200, 600, 'image/png'], [840, 420, 'image/png']]);
+  assert.equal(result.selectionId, 'child');
+  assert.equal(result.width, 840);
+  target = 'different';
+  await assert.rejects(capture('child'), /could not capture/);
+  await assert.rejects(capture('missing'), /could not find/);
+  assert.equal(renders.length, 2);
+});

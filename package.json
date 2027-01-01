@@ -16,7 +16,7 @@
     "sync:agent-design-references": "node scripts/sync-agent-design-references.mjs",
     "agent:mcp": "node apps/agent_app/mcp-server.mjs",
     "build:figmig-codex-plugin": "node scripts/build-figmig-codex-plugin.mjs",
-    "test:agents": "node --test apps/agent_app/*.test.mjs apps/viewer_app/viewer-app/figmig-codex-bridge.test.mjs apps/viewer_app/viewer-app/agents-panel-parity.test.mjs",
+    "test:agents": "node --test apps/agent_app/*.test.mjs apps/viewer_app/viewer-app/figmig-codex-bridge.test.mjs apps/viewer_app/viewer-app/agent*.test.mjs",
     "test:beta-surface-gaps": "node scripts/run_beta_surface_gap_contracts.cjs && node --test apps/files_app/import-flow-integrity.test.mjs apps/viewer_app/viewer-import-integrity.test.mjs && python3 -m unittest apps.converter_app.test_browser_manifest_transport apps.converter_app.test_import_integrity apps.converter_app.test_manifest_compatibility apps.converter_app.test_parity_corpus apps.converter_app.test_portable_snapshot apps.converter_app.test_server_security scripts.test_import_parity_corpus",
     "start:parity-ops": "./scripts/run-with-node-sqlite.sh scripts/parity-ops/server.mjs",
     "check:parity-ops-connection": "./scripts/run-with-node-sqlite.sh scripts/parity-ops/preflight.mjs",

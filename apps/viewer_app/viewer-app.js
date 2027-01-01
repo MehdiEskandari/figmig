@@ -1000,8 +1000,10 @@ import {
   makePrototypeDocument,
 } from './viewer-app/make-workspace-controller.js';
 import { createAgentsWorkspaceReactAdapter } from './viewer-app/agents-workspace-react-adapter.js';
+import { readAgentDesign } from './viewer-app/agent-design-reader.js';
 import { createAgentsPromptRunner } from './viewer-app/agents-prompt-controller.js';
 import { createAgentsHistorySession } from './viewer-app/agents-history-session.js';
+import { prepareAgentsOperations } from './viewer-app/agents-operation-plan.js';
 import { createMakeSourceTracker } from './viewer-app/make-source-tracker.js';
 import { createMakeVariableDependencies } from './viewer-app/make-variable-dependencies.js';
 import { createContextMenuNativeOwner } from './viewer-app/context-menu-native-owner.js';
@@ -71090,9 +71092,26 @@ async function bootstrapViewer(data, viewerContext = {}) {
       };
     }
 
+    // Do not publish the workspace key itself: it can include a private URL or
+    // account id. An open document instance owns one opaque identity.
+    let agentsScopeKey = null;
+    let agentsFileId = null;
+    function agentsDocumentIdentity() {
+      const key = fileHeaderContextKey();
+      if (key !== agentsScopeKey) {
+        agentsScopeKey = key;
+        agentsFileId = agentsNewId('file');
+      }
+      return {
+        fileId: agentsFileId,
+        revision: [agentsMutationVersion, documentContentRevision, variableDefinitionRevision].join('.'),
+      };
+    }
+
     function agentsSelectionContext(selectionId = '', options = {}) {
       const page = currentPage();
-      const selection = selectionId ? nodeById.get(selectionId) || selectedNode() : selectedNode();
+      const candidate = selectionId ? nodeById.get(selectionId) || selectedNode() : selectedNode();
+      const selection = candidate?.id === page?.id ? null : candidate;
       const selectionFill = selection
         ? String(
             (Array.isArray(selection.fills) && selection.fills[0]?.color)
@@ -71176,7 +71195,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
         children: existingNodeIdPrefix(childrenById.get(node.id), nodeById, 80),
       }));
       const context = {
-        file: branchingDisplayFileName(),
+        ...agentsDocumentIdentity(),
+        file: branchingDisplayFileName().trim().slice(0, 1000),
         page: page ? { id: page.id, name: page.name || 'Page' } : null,
         selection: selection ? {
           id: selection.id,
@@ -71303,41 +71323,36 @@ async function bootstrapViewer(data, viewerContext = {}) {
 
     function agentsProfessionalPatchedNode(node, payload) {
       if (!node || !payload || typeof payload !== 'object') return node;
-      let draft = {
-        ...node,
-        fills: clonePaintEntries(node.fills || []),
-        strokes: clonePaintEntries(node.strokes || []),
-        effects: Array.isArray(node.effects) ? node.effects.map((effect) => ({ ...effect })) : [],
-      };
+      let draft = { ...node };
       if (typeof payload.name === 'string' && payload.name.trim()) draft.name = payload.name.trim().slice(0, 500);
       if (typeof payload.text === 'string' && isTextDesignSelection(draft)) draft.text = payload.text.slice(0, 20_000);
-      if (typeof payload.visible === 'boolean') draft.visible = payload.visible;
-      if (typeof payload.locked === 'boolean') draft.locked = payload.locked;
-      if (typeof payload.clipsContent === 'boolean') draft.clipsContent = payload.clipsContent;
+      if (typeof payload.visible === 'boolean' && payload.visible !== (node.visible !== false)) draft.visible = payload.visible;
+      if (typeof payload.locked === 'boolean' && payload.locked !== (node.locked === true)) draft.locked = payload.locked;
+      if (typeof payload.clipsContent === 'boolean' && payload.clipsContent !== (node.clipsContent === true)) draft.clipsContent = payload.clipsContent;
       if (payload.opacity !== undefined) {
         const opacity = agentsProfessionalFinite(payload.opacity, null, 100);
-        if (opacity !== null) draft.opacity = utils.clamp(opacity > 1 ? opacity / 100 : opacity, 0, 1);
+        const normalized = opacity === null ? null : utils.clamp(opacity > 1 ? opacity / 100 : opacity, 0, 1);
+        if (normalized !== null && normalized !== (node.opacity ?? 1)) draft.opacity = normalized;
       }
       const nextX = agentsProfessionalFinite(payload.x, null);
       const nextY = agentsProfessionalFinite(payload.y, null);
-      if (nextX !== null) draft.x = nextX;
-      if (nextY !== null) draft.y = nextY;
-      const nextWidth = agentsProfessionalFinite(payload.width, null, 100_000);
-      const nextHeight = agentsProfessionalFinite(payload.height, null, 100_000);
-      if (nextWidth !== null && nextWidth > 0) {
-        draft.width = nextWidth;
-        draft.localWidth = nextWidth;
-        draft.vectorViewWidth = nextWidth;
-      }
-      if (nextHeight !== null && nextHeight > 0) {
-        draft.height = nextHeight;
-        draft.localHeight = nextHeight;
-        draft.vectorViewHeight = nextHeight;
+      const dx = nextX === null ? 0 : nextX - (Number(node.x) || 0);
+      const dy = nextY === null ? 0 : nextY - (Number(node.y) || 0);
+      if (dx || dy) draft = moveNodeRecord(draft, dx, dy);
+      const width = agentsProfessionalFinite(payload.width, null, 100_000);
+      const height = agentsProfessionalFinite(payload.height, null, 100_000);
+      const resized = (width > 0 && width !== node.width) || (height > 0 && height !== node.height);
+      if (resized) {
+        const size = { width: width > 0 ? width : draft.width, height: height > 0 ? height : draft.height };
+        draft = resizeAffineRecordDimensions(draft, size, { minSize: 0.01, roundMetric })
+          || normalizedNativeToolGeometryNode({ ...draft, ...size, localWidth: size.width, localHeight: size.height },
+            { syncTransform: false });
       }
       const rotation = agentsProfessionalFinite(payload.rotation, null, 360_000);
-      if (rotation !== null) draft.rotation = rotation;
+      const rotated = rotation !== null && rotation !== (Number(node.rotation) || 0);
+      if (rotated) draft = rotatedNodeRecord(draft, rotation);
       const cornerRadius = agentsProfessionalFinite(payload.cornerRadius, null, 100_000);
-      if (cornerRadius !== null) {
+      if (cornerRadius !== null && (cornerRadius !== (Number(draft.cornerRadius) || 0) || draft.cornerRadii)) {
         draft.cornerRadius = Math.max(cornerRadius, 0);
         draft.cornerRadii = null;
       }
@@ -71415,18 +71430,11 @@ async function bootstrapViewer(data, viewerContext = {}) {
         if (typeof payload.textAlignVertical === 'string') draft.textAlignVertical = payload.textAlignVertical.toUpperCase().slice(0, 80);
       }
 
-      if (draft.absoluteTransform && (nextX !== null || nextY !== null)) {
-        draft.absoluteTransform = {
-          ...draft.absoluteTransform,
-          m02: draft.x,
-          m12: draft.y,
-        };
+      if (dx || dy || resized || rotated) {
+        draft = documentRecordReparentedToParent(draft, { pageId: draft.pageId, parent: nodeById.get(draft.parentId) });
       }
-      const parent = draft.parentId ? nodeById.get(draft.parentId) : null;
-      if (parent && (nextX !== null || nextY !== null)) {
-        draft.localTransform = directChildLocalTransform(draft, parent);
-      }
-      if (isTextDesignSelection(draft) && typeof payload.text === 'string') {
+      if (resized || draft.cornerRadius !== node.cornerRadius) draft = nodeWithGeneratedRoundedRectPath(draft);
+      if (isTextDesignSelection(draft) && typeof payload.text === 'string' && payload.text !== node.text) {
         draft = textNodeWithInspectorMutationAutoSize(node, draft);
       }
       return draft;
@@ -71512,149 +71520,186 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const targetIndex = Number.isInteger(index) && index >= 0 ? Math.min(index, siblings.length) : siblings.length;
       siblings.splice(targetIndex, 0, nodeId);
       childrenById.set(parentId, siblings);
-      const nextNode = { ...node, parentId, pageId: page.id };
-      if (parent) nextNode.localTransform = directChildLocalTransform(nextNode, parent);
-      syncNodeRecord(nodeId, nextNode);
-      return true;
+      const nextNode = documentRecordReparentedToParent({ ...node, parentId, pageId: page.id }, { parent, pageId: page.id });
+      return syncNodeRecord(nodeId, nextNode);
     }
 
     function applyAgentsProfessionalPlan(actions, expectedContext, options = {}) {
       const expectedSelectionId = String(expectedContext?.selection?.id || '');
       const page = currentPage();
-      const currentSelection = selectedNode();
-      if (!page?.id) return { applied: 0, rejected: actions.length, error: 'Open a design page before using Professional & Fast.' };
-      if (expectedSelectionId && currentSelection?.id !== expectedSelectionId) {
-        return { applied: 0, rejected: actions.length, error: 'The selection changed before the professional design plan arrived, so no changes were applied.' };
+      const reject = error => ({ applied: 0, rejected: actions.length, unchanged: 0, created: [], error });
+      if (!page?.id || !viewerSessionAllowsMutation()) return reject('Open an editable design page.');
+      if (actions.length > 96) return reject('Supply at most 96 operations.');
+      if (expectedSelectionId && selectedNode()?.id !== expectedSelectionId)
+        return reject('The selection changed before the design plan arrived.');
+      const allowedIds = new Set([page.id, expectedSelectionId, ...(expectedContext?.scene || []).map(node => node.id)]);
+      const refMap = new Map(), touched = new Set(), ordered = new Set();
+      const resolve = value => refMap.get(value) || value;
+      // MCP plans have already been checked against the live parent chain. The
+      // prompt UI also supports authoring from its own page-level scene.
+      const permitted = id => options.mcp || allowedIds.has(id);
+      let selectionId = expectedSelectionId, applied = 0, unchanged = 0, index = 0;
+      let baseline, previous, undo, redo;
+      let copies = 0;
+      function branch(id) {
+        const ids = collectBranchNodeIds(id, []);
+        if (options.mcp) {
+          const seen = new Set([id]);
+          for (const parentId of ids) for (const childId of childrenById.get(parentId) || []) {
+            const child = nodeById.get(childId);
+            if (seen.has(childId) || child?.parentId !== parentId || child.pageId !== page.id)
+              throw new Error('Inconsistent child links in the selected branch.');
+            seen.add(childId);
+          }
+        }
+        return ids;
       }
-      const allowedIds = new Set([
-        page.id,
-        expectedSelectionId,
-        ...(Array.isArray(expectedContext?.scene) ? expectedContext.scene.map((node) => String(node?.id || '')) : []),
-      ].filter(Boolean));
-      const refMap = new Map();
-      const touchedParents = new Set();
-      let applied = 0;
-      let rejected = 0;
-      let finalSelectionId = expectedSelectionId;
-      const resolveId = (value) => refMap.get(String(value || '')) || String(value || '');
-      const permitted = (id) => allowedIds.has(id) || Array.from(refMap.values()).includes(id);
-      const operations = (Array.isArray(actions) ? actions : []).filter((action) => agentsProfessionalOperationTypes.has(String(action?.type || ''))).slice(0, 96);
-      if (!operations.length) return { applied: 0, rejected: actions.length, error: '' };
-
-      if (options.recordHistory !== false) {
-        pushLocalHistorySnapshot('professional agent design', { historyDomain: 'layers-structure' });
+      function mutate(write) {
+        if (!baseline) {
+          if (localHistory.applying || localHistory.suppressRecordDepth || !prepareInspectorSessionMutation()
+            || !viewerSessionAllowsMutation() || currentPage()?.id !== page.id
+            || (expectedSelectionId && selectedNode()?.id !== expectedSelectionId))
+            throw new Error('Editing context changed. Read the canvas again.');
+          undo = localHistory.undo.slice();
+          redo = localHistory.redo;
+          if (options.recordHistory !== false) {
+            pushLocalHistorySnapshot('professional agent design', { historyDomain: 'layers-structure' });
+            const snapshot = localHistory.undo.at(-1);
+            if (!snapshot || snapshot === undo.at(-1)) throw new Error('Could not start an undo step.');
+            baseline = snapshot;
+          } else baseline = createLocalHistorySnapshot('professional agent design', { historyDomain: 'layers-structure' });
+          previous = new Map(nodeById);
+        }
+        return withLocalHistorySuppressed(write);
+      }
+      function install(node, draft) {
+        const dx = (Number(draft.x) || 0) - (Number(node.x) || 0);
+        const dy = (Number(draft.y) || 0) - (Number(node.y) || 0);
+        if (!syncNodeRecord(node.id, draft)) throw new Error('Layer write was refused.');
+        if (dx || dy) {
+          for (const id of branch(node.id)) {
+            if (id === node.id) continue;
+            const child = nodeById.get(id);
+            if (!child || !syncNodeRecord(id, moveNodeRecord(child, dx, dy, { translateLocalTransform: false })))
+              throw new Error('Could not move the complete branch.');
+          }
+        }
+        if (draft.id !== selectionId) touched.add(draft.parentId);
+        if (autoLayoutInfo(draft)) touched.add(draft.id);
       }
       try {
-        withLocalHistorySuppressed(() => {
-          operations.forEach((action) => {
-            const type = String(action?.type || '');
-            const payload = agentsProfessionalPayload(action);
-            if (payload === null) {
-              rejected += 1;
-              return;
-            }
-            if (type === 'create_node') {
-              const parentId = resolveId(action.parentId) || page.id;
-              const ref = String(action.ref || '');
-              if (!ref.startsWith('new:') || refMap.has(ref) || !permitted(parentId)) {
-                rejected += 1;
-                return;
-              }
-              const nextNode = agentsProfessionalCreateNode(payload, parentId);
-              if (!nextNode || !insertNativeDocumentNode(nextNode, { historyLabel: 'professional agent create' })) {
-                rejected += 1;
-                return;
-              }
-              refMap.set(ref, nextNode.id);
-              allowedIds.add(nextNode.id);
-              agentsProfessionalPlaceNode(nextNode.id, parentId, Math.trunc(Number(action.index)));
-              touchedParents.add(parentId);
-              applied += 1;
-              return;
-            }
-
-            const targetId = resolveId(action.targetId);
-            if (!targetId || !permitted(targetId) || targetId === page.id) {
-              rejected += 1;
-              return;
-            }
+        withRealtimeNodeMirrorSuppressed(() => {
+          for (const action of actions) {
+            index++;
+            const type = action.type, payload = agentsProfessionalPayload(action);
+            if (!agentsProfessionalOperationTypes.has(type) || !payload) throw new Error('Invalid operation or payload.');
+            const targetId = resolve(action.targetId);
+            const node = nodeById.get(targetId);
+            const create = type === 'create_node', duplicate = type === 'duplicate_node';
+            if (!create && (!node || targetId === page.id || !permitted(targetId))) throw new Error('Layer not found in the selected branch.');
             if (type === 'patch_node') {
-              const node = nodeById.get(targetId);
-              if (!node) {
-                rejected += 1;
-                return;
+              const draft = agentsProfessionalPatchedNode(node, payload);
+              if (action.firstFill) {
+                const fills = readPaintCollection(node, 'fills').map(paint => clonePaint(paint));
+                if (fills.length) {
+                  fills[0] = paintWithPickerColor(fills[0], draft.fill);
+                  draft.fills = fills;
+                }
               }
-              const nextNode = agentsProfessionalPatchedNode(node, payload);
-              syncNodeRecord(targetId, nextNode);
-              touchedParents.add(nextNode.parentId || page.id);
-              applied += 1;
-              return;
+              if (documentRecordsEquivalent(node, draft)) { unchanged++; continue; }
+              mutate(() => install(node, draft));
+            } else if (type === 'delete_node') {
+              if (options.mcp && branch(targetId).some(id => instancesByMasterId.get(id)?.length))
+                throw new Error('Detach component instances before deleting their master.');
+              ordered.add(node.parentId);
+              mutate(() => deleteNodeBranch(targetId));
+              if (nodeById.has(targetId)) throw new Error('Layer deletion was refused.');
+              if (selectionId === targetId) selectionId = node.parentId;
+            } else {
+              const parentId = resolve(action.parentId) || (duplicate ? node.parentId : page.id);
+              if (!permitted(parentId) || (parentId !== page.id && !nodeById.has(parentId)))
+                throw new Error('Unknown destination parent.');
+              const sourceIds = create ? [] : branch(targetId);
+              if (sourceIds.includes(parentId)) throw new Error('A layer cannot be placed inside its own branch.');
+              // Repeated nested clones can otherwise grow exponentially in a short batch.
+              if (duplicate && options.mcp && (copies += sourceIds.length) > 4096)
+                throw new Error('Duplicate fewer layers. A batch can copy up to 4096 records.');
+              if (create || duplicate) {
+                const ref = action.ref;
+                if (!ref?.startsWith('new:') || refMap.has(ref)) throw new Error('Expected a unique new: reference.');
+                const id = mutate(() => {
+                  if (duplicate) return duplicateNodeBranch(targetId, parentId);
+                  const next = agentsProfessionalCreateNode(payload, parentId);
+                  if (!next || nodeById.has(next.id) || !syncNodeRecord(next.id, next)) throw new Error('Could not create the layer.');
+                  addNodeToPageIndex(next);
+                  childrenById.set(next.id, []);
+                  return next.id;
+                });
+                if (!id || !nodeById.has(id)) throw new Error('Could not install the new layer.');
+                refMap.set(ref, id);
+                allowedIds.add(id);
+                if (options.createOnEmptyPage && index === 1) selectionId = id;
+                mutate(() => {
+                  if (duplicate) {
+                    const clone = nodeById.get(id);
+                    install(clone, agentsProfessionalPatchedNode(clone, payload));
+                  }
+                  if (!agentsProfessionalPlaceNode(id, parentId, action.index)) throw new Error('Could not place the new layer.');
+                });
+              } else {
+                const siblings = childrenById.get(parentId) || [];
+                const at = action.index >= 0 ? Math.min(action.index, siblings.length - 1) : siblings.length - 1;
+                if (node.parentId === parentId && siblings.indexOf(targetId) === at) { unchanged++; continue; }
+                ordered.add(node.parentId);
+                if (!mutate(() => agentsProfessionalPlaceNode(targetId, parentId, action.index)))
+                  throw new Error('Could not reparent the layer.');
+              }
+              ordered.add(parentId);
             }
-            if (type === 'delete_node') {
-              const node = nodeById.get(targetId);
-              if (!node) {
-                rejected += 1;
-                return;
+            applied++;
+          }
+          if (!applied) return;
+          mutate(() => {
+            for (const parentId of ordered) {
+              normalizeSiblingOrder(parentId);
+              const parent = nodeById.get(parentId);
+              if (parent && parentId !== page.id) {
+                const childCount = childrenById.get(parentId)?.length || 0;
+                if (parent.childCount !== childCount && !syncNodeRecord(parentId, { ...parent, childCount }))
+                  throw new Error('Could not update the parent.');
+                touched.add(parentId);
               }
-              touchedParents.add(node.parentId || page.id);
-              deleteNodeBranch(targetId);
-              if (finalSelectionId === targetId) finalSelectionId = node.parentId || page.id;
-              applied += 1;
-              return;
             }
-            if (type === 'duplicate_node') {
-              const parentId = resolveId(action.parentId) || nodeById.get(targetId)?.parentId || page.id;
-              const ref = String(action.ref || '');
-              if (!nodeById.has(targetId) || !permitted(parentId) || !ref.startsWith('new:') || refMap.has(ref)) {
-                rejected += 1;
-                return;
+            for (const parentId of touched) {
+              const parent = nodeById.get(parentId);
+              if (parent && autoLayoutInfo(parent)) {
+                const entries = autoLayoutReflowEntriesForDraft(cloneNodeRecord(parent), { includeAncestors: !options.mcp });
+                applyMixedAutoLayoutEntries(entries, { persistLocalEntries: false });
               }
-              const duplicateId = duplicateNodeBranch(targetId, parentId);
-              if (!duplicateId) {
-                rejected += 1;
-                return;
-              }
-              refMap.set(ref, duplicateId);
-              allowedIds.add(duplicateId);
-              const duplicate = nodeById.get(duplicateId);
-              if (duplicate) syncNodeRecord(duplicateId, agentsProfessionalPatchedNode(duplicate, payload));
-              agentsProfessionalPlaceNode(duplicateId, parentId, Math.trunc(Number(action.index)));
-              touchedParents.add(parentId);
-              applied += 1;
-              return;
-            }
-            if (type === 'reparent_node') {
-              const parentId = resolveId(action.parentId) || page.id;
-              const node = nodeById.get(targetId);
-              if (!node || !permitted(parentId) || !agentsProfessionalPlaceNode(targetId, parentId, Math.trunc(Number(action.index)))) {
-                rejected += 1;
-                return;
-              }
-              touchedParents.add(node.parentId || page.id);
-              touchedParents.add(parentId);
-              applied += 1;
-              return;
-            }
-            rejected += 1;
-          });
-
-          touchedParents.forEach((parentId) => {
-            const parent = nodeById.get(parentId);
-            if (parent && autoLayoutInfo(parent)) {
-              applyMixedAutoLayoutEntries(autoLayoutReflowEntriesForDraft(cloneNodeRecord(parent), { includeAncestors: true }));
             }
           });
         });
-      } catch (_error) {
-        return { applied, rejected: rejected + Math.max(operations.length - applied - rejected, 0), error: 'The professional design plan could not be fully applied.' };
+      } catch (error) {
+        if (baseline) {
+          localHistory.undo = undo;
+          localHistory.redo = redo;
+          if (!restoreLocalHistorySnapshot(baseline, { persist: false })) return reject('Could not restore the previous scene. Read the canvas again.');
+        }
+        return reject('Operation ' + index + ': ' + error.message);
       }
       if (applied) {
-        structuralMutationFinalize(nodeById.has(finalSelectionId) ? finalSelectionId : page.id, {
-          expandId: nodeById.get(finalSelectionId)?.parentId || page.id,
-          previewBranch: false,
+        const changes = [];
+        for (const [nodeId, record] of previous) {
+          if (nodeById.get(nodeId) !== record) changes.push({ nodeId, node: nodeById.get(nodeId) || null });
+        }
+        for (const [nodeId, node] of nodeById) if (!previous.has(nodeId)) changes.push({ nodeId, node });
+        mirrorNodeMutationBatchToRealtime(changes, previous);
+        structuralMutationFinalize(nodeById.has(selectionId) ? selectionId : page.id, {
+          expandId: nodeById.get(selectionId)?.parentId || page.id, previewBranch: false,
         });
       }
-      return { applied, rejected: rejected + Math.max(actions.length - operations.length, 0), error: '' };
+      const created = [...refMap].filter(([, id]) => nodeById.has(id)).map(([ref, id]) => ({ ref, id }));
+      return { applied, unchanged, rejected: 0, created, selectionId, error: '' };
     }
 
     function applyAgentsInstantActions(actions, expectedContext, options = {}) {
@@ -71788,7 +71833,17 @@ async function bootstrapViewer(data, viewerContext = {}) {
 
     function settleAgentsRenderedDesign() {
       return new Promise((resolve) => {
-        window.requestAnimationFrame(() => window.requestAnimationFrame(resolve));
+        // Background tabs can suspend animation frames indefinitely. The
+        // export below reads the document model, so a hidden tab can still
+        // provide evidence without blocking all subsequent viewer commands.
+        let frame;
+        const finish = () => {
+          window.clearTimeout(timer);
+          window.cancelAnimationFrame(frame);
+          resolve();
+        };
+        const timer = window.setTimeout(finish, 500);
+        frame = window.requestAnimationFrame(() => { frame = window.requestAnimationFrame(finish); });
       });
     }
 
@@ -71822,40 +71877,46 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
     }
 
-    async function captureAgentsVisualReview(selectionId) {
-      const sourceNode = nodeById.get(selectionId) || selectedNode();
+    async function captureAgentsVisualReview(selectionId, options = {}) {
+      const sourceNode = selectionId ? nodeById.get(selectionId) : selectedNode();
       if (!sourceNode) {
         throw new Error('The visual check could not find the edited selection.');
       }
+      const mimeType = options.format === 'png' ? 'image/png' : 'image/jpeg';
       const payload = buildCurrentFrameExportPayload(sourceNode, {
         preferSelection: false,
         preview: true,
+        transparentBackground: mimeType === 'image/png',
         name: sourceNode.name || 'agent-review',
       });
-      if (!payload?.svgMarkup || !payload?.target) {
+      if (!payload?.svgMarkup || !payload?.target?.nodeIds?.includes(sourceNode.id)) {
         throw new Error('The visual check could not capture the edited selection.');
       }
-      const maxSide = 640;
+      const maxSide = utils.clamp(Math.trunc(Number(options.maxSide) || 640), 64, 2048);
       const rawWidth = Math.max(Number(payload.target.width) || 1, 1);
       const rawHeight = Math.max(Number(payload.target.height) || 1, 1);
       const scale = Math.min(1, maxSide / Math.max(rawWidth, rawHeight));
       let width = Math.max(Math.round(rawWidth * scale), 1);
       let height = Math.max(Math.round(rawHeight * scale), 1);
-      const safeSvgMarkup = agentsVisualReviewSafeSvg(payload.svgMarkup);
-      let imageBlob = await rasterizeSvgMarkupToBlob(payload.svgMarkup, width, height, 'image/jpeg');
+      let safeSvgMarkup = '';
+      let markup = payload.svgMarkup;
+      const signal = AbortSignal.timeout(10_000);
+      const operation = { signal, isCurrent: () => !signal.aborted };
+      const render = async () => {
+        const image = await rasterizeSvgMarkupToBlob(markup, width, height, mimeType, { operation });
+        if (signal.aborted) throw new Error('Screenshot timed out. Capture a smaller layer.');
+        return image;
+      };
+      let imageBlob = await render();
       if (!imageBlob) {
-        imageBlob = await rasterizeSvgMarkupToBlob(
-          safeSvgMarkup,
-          width,
-          height,
-          'image/jpeg',
-        );
+        safeSvgMarkup = agentsVisualReviewSafeSvg(markup);
+        markup = safeSvgMarkup;
+        imageBlob = await render();
       }
-      if (imageBlob?.size > 4_500_000) {
-        const fallbackScale = Math.min(1, 480 / Math.max(width, height));
-        width = Math.max(Math.round(width * fallbackScale), 1);
-        height = Math.max(Math.round(height * fallbackScale), 1);
-        imageBlob = await rasterizeSvgMarkupToBlob(payload.svgMarkup, width, height, 'image/jpeg');
+      while (imageBlob?.size > 4_500_000 && Math.max(width, height) > 480) {
+        width = Math.max(Math.round(width * 0.7), 1);
+        height = Math.max(Math.round(height * 0.7), 1);
+        imageBlob = await render();
       }
       if (!imageBlob) {
         if (!safeSvgMarkup || safeSvgMarkup.length > 5_500_000) {
@@ -71949,31 +72010,58 @@ async function bootstrapViewer(data, viewerContext = {}) {
         renderSidebar();
         renderSidebarPanel();
       },
-      async captureEvidence(selectionId = '') {
+      getContext() {
+        return agentsSelectionContext();
+      },
+      contextKey() {
+        const { fileId, revision } = agentsDocumentIdentity();
+        return JSON.stringify([fileId, revision, state.pageId, state.selectedId, branchingDisplayFileName()]);
+      },
+      async captureEvidence(selectionId = '', options = {}) {
         const expected = getAgentsContext();
         assertAgentsCaptureContext(expected);
-        const context = agentsSelectionContext();
-        const expectedSelectionId = String(selectionId || context?.selection?.id || '');
-        if (expectedSelectionId && String(context?.selection?.id || '') !== expectedSelectionId) {
-          throw new Error('The selection changed before Figmig could capture evidence.');
-        }
+        const targetId = String(options.nodeId || selectionId || selectedNode()?.id || '');
+        const check = () => {
+          assertAgentsCaptureContext(expected);
+          if (!options.nodeId && selectedNode()?.id !== targetId) {
+            throw new Error('The selection changed during evidence capture.');
+          }
+          if (options.nodeId && nodeById.get(targetId)?.pageId !== expected.pageId) {
+            throw new Error('The requested layer is not on the active page.');
+          }
+        };
+        check();
         await settleAgentsRenderedDesign();
-        assertAgentsCaptureContext(expected);
-        const evidence = await captureAgentsVisualReview(expectedSelectionId);
-        assertAgentsCaptureContext(expected);
+        check();
+        const evidence = await captureAgentsVisualReview(targetId, options);
+        check();
         return evidence;
       },
       applyOperations(actions, expectedContext = {}, options = {}) {
-        const context = agentsSelectionContext();
-        const expectedSelectionId = String(expectedContext?.selectionId || expectedContext?.selection?.id || '');
-        const expectedPageId = String(expectedContext?.pageId || expectedContext?.page?.id || '');
-        if (expectedSelectionId && expectedSelectionId !== String(context?.selection?.id || '')) {
-          return { applied: 0, rejected: Array.isArray(actions) ? actions.length : 0, error: 'The selection changed before the MCP operation arrived.' };
+        const reject = error => ({ applied: 0, rejected: Array.isArray(actions) ? actions.length : 0, error });
+        if (!viewerSessionAllowsMutation()) return reject('This file is not editable.');
+        const page = currentPage(), selected = selectedNode();
+        const root = selected?.id === page?.id ? null : selected;
+        const expectedSelectionId = String(expectedContext?.selectionId ?? expectedContext?.selection?.id ?? '');
+        const expectedPageId = String(expectedContext?.pageId ?? expectedContext?.page?.id ?? '');
+        const createOnEmptyPage = options.createOnEmptyPage === true;
+        if (!page?.id || (expectedPageId && expectedPageId !== page.id))
+          return reject('The page changed before the MCP operation arrived.');
+        if (createOnEmptyPage) {
+          if (root || expectedSelectionId || expectedPageId !== page.id
+            || childrenById.get(page.id)?.length || pageNodeIds.get(page.id)?.some(id => id !== page.id)
+            || state.localObjects?.some(object => object.pageId === page.id))
+            return reject('Creating a root requires an empty, unselected page and its current page id.');
+        } else if (!expectedSelectionId || root?.id !== expectedSelectionId || root.pageId !== page.id) {
+          return reject('Select a layer and read the current selection before editing.');
         }
-        if (expectedPageId && expectedPageId !== String(context?.page?.id || '')) {
-          return { applied: 0, rejected: Array.isArray(actions) ? actions.length : 0, error: 'The page changed before the MCP operation arrived.' };
-        }
-        return applyAgentsInstantActions(actions, context, options);
+        let operations;
+        try {
+          operations = prepareAgentsOperations(actions, {
+            rootId: root?.id, pageId: page.id, createOnEmptyPage, nodeById, isLocked: nodeEffectivelyLocked,
+          });
+        } catch (error) { return reject(error.message); }
+        return applyAgentsProfessionalPlan(operations, { selection: root }, { mcp: true, createOnEmptyPage });
       },
       async executeCommand(command) {
         const type = String(command?.type || '');
@@ -71981,26 +72069,65 @@ async function bootstrapViewer(data, viewerContext = {}) {
         const expectedContext = command?.expectedContext && typeof command.expectedContext === 'object'
           ? command.expectedContext
           : {};
+        const assertCurrent = () => {
+          if (command.expiresAt && Date.now() >= command.expiresAt) throw new Error('This viewer command expired.');
+          const current = getAgentsContext();
+          if (!current.available) throw new Error('The design editor is unavailable.');
+          const selectionId = selectedNode()?.id;
+          const live = {
+            ...agentsDocumentIdentity(), file: branchingDisplayFileName().trim().slice(0, 1000),
+            pageId: current.pageId, selectionId: selectionId === current.pageId ? '' : selectionId || '',
+          };
+          for (const field of Object.keys(live)) {
+            if (Object.hasOwn(expectedContext, field) && expectedContext[field] !== live[field]) {
+              throw new Error(`The Figmig ${field} changed before the command completed. Read context again.`);
+            }
+          }
+        };
+        assertCurrent();
+        if (type === 'read_design') {
+          const result = readAgentDesign({
+            page: currentPage(), nodeById, childrenById, pageNodeIds, variableById, variableCollectionById,
+            styleNodeByRef, selectedId: state.selectedId, textContentForNode, activeVariableModesForNode,
+          }, payload);
+          if (result.mode === 'context' && payload.language !== 'none') {
+            const language = ['swiftui', 'uikit', 'compose', 'xml', 'json'].includes(payload.language) ? payload.language : 'css';
+            const unit = ['swiftui', 'uikit'].includes(language) ? 'pt' : ['compose', 'xml'].includes(language) ? 'dp' : 'px';
+            let remaining = 24000;
+            result.language = language;
+            for (const layer of result.nodes) {
+              const code = devModeCodeText(contextInspectorNode(layer.id), language, unit);
+              if (!code) continue;
+              if (code.length > remaining) { result.codeTruncated = true; break; }
+              layer.code = code;
+              remaining -= code.length;
+            }
+          }
+          return result;
+        }
         if (type === 'capture_evidence') {
-          const evidence = await this.captureEvidence(String(payload.selectionId || expectedContext.selectionId || ''));
+          const evidence = await this.captureEvidence(String(payload.selectionId || expectedContext.selectionId || ''), payload);
+          assertCurrent();
+          if (!evidence?.imageDataUrl) throw new Error('The viewer could not rasterize this layer.');
           return { evidence };
         }
         if (type === 'apply_operations') {
-          const expected = getAgentsContext();
-          assertAgentsCaptureContext(expected);
-          const result = this.applyOperations(payload.actions, expectedContext);
+          const result = this.applyOperations(payload.actions, expectedContext, { createOnEmptyPage: payload.createOnEmptyPage === true });
           if (result.error) throw new Error(result.error);
-          await settleAgentsRenderedDesign();
-          assertAgentsCaptureContext(expected);
-          const evidenceSelectionId = String(expectedContext.selectionId || selectedNode()?.id || '');
-          let evidence = null;
+          // A failed screenshot must not turn a successful write into an error
+          // that encourages the caller to replay a non-idempotent batch.
+          const selectionId = result.selectionId;
           try {
-            evidence = await captureAgentsVisualReview(nodeById.has(evidenceSelectionId) ? evidenceSelectionId : String(selectedNode()?.id || ''));
-          } catch (_error) {
-            evidence = null;
+            const after = this.contextKey();
+            const evidence = await this.captureEvidence(selectionId);
+            if (this.contextKey() !== after) throw new Error('The design changed during capture.');
+            if (!evidence?.imageDataUrl || evidence.selectionId !== selectionId)
+              throw new Error('No matching rendered image was returned.');
+            return { ...result, evidence };
+          } catch (error) {
+            return { ...result, evidence: null, evidenceError: 'The operation finished. Do not retry the edit. ' +
+              'Recapture evidence separately. ' + String(error.message || '').slice(0, 300) };
           }
-          assertAgentsCaptureContext(expected);
-          return { ...result, evidence };
         }
         throw new Error('The requested Figmig MCP command is not supported.');
       },

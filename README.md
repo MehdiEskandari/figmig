@@ -39,6 +39,12 @@ Open [Figmig on your computer](http://127.0.0.1:8123/design/). Keep the terminal
 
 Stop the server with **Ctrl+C**. Next time, run `npm run start:local` from the same directory. To use another port, run `npm run start:local -- --port 8124` and change the address accordingly.
 
+### Connect an AI client with MCP
+
+Keep the editor running and start `npm run start:agents` in a second terminal. Open a design, then point your MCP client at the [bundled Figmig server](plugins/figmig-codex/scripts/mcp-server.mjs). You can inspect layers and variables, get Dev Mode code, capture a specific layer and apply edits with undo support.
+
+The [MCP setup and tool guide](docs/operations/figmig-mcp.md) includes the client configuration, a first read, an edit example, and recovery steps for interrupted commands. The bridge is optional and intended for a trusted local machine.
+
 ### Where your work lives
 
 - Local edits use browser storage. Return to the same browser profile, host, port and document URL. Keep a separate backup before clearing site data or changing machines.

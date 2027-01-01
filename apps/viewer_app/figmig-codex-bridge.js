@@ -8,10 +8,10 @@ function fallbackClientId() {
   return `viewer-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export function resolveFigmigClientId({ storage, cryptoObject } = {}) {
+export function resolveFigmigClientId({ storage, cryptoObject, fresh = false } = {}) {
   const key = 'figmig:agents:client-id:v1';
   try {
-    const existing = storage?.getItem(key);
+    const existing = !fresh && storage?.getItem(key);
     if (existing) return existing;
     const id = `viewer-${cryptoObject?.randomUUID?.() || fallbackClientId()}`;
     storage?.setItem(key, id);
@@ -30,6 +30,9 @@ export function createFigmigCodexBridge({
 
   async function requestJson(path, options = {}) {
     let response;
+    if (path !== '/api/agents/chat' && !options.signal && globalThis.AbortSignal?.timeout) {
+      options.signal = AbortSignal.timeout(6000);
+    }
     try {
       response = await fetchImpl(`${serviceUrl}${path}`, options);
     } catch (error) {
@@ -40,7 +43,7 @@ export function createFigmigCodexBridge({
     try {
       payload = await response.json();
     } catch {
-      // The status below still provides a useful error when a proxy returns HTML.
+      if (response.ok) throw new Error('Invalid response from the Figmig agent service.');
     }
     if (!response.ok) {
       throw new Error(payload?.error || `Figmig Codex returned HTTP ${response.status}.`);
@@ -55,17 +58,23 @@ export function createFigmigCodexBridge({
       return requestJson('/api/agents/status', { method: 'GET', cache: 'no-store' });
     },
     async publishContext(context) {
+      let body = JSON.stringify({ clientId, context });
+      while (context?.scene?.length > 1 && body.length > 500_000 && new TextEncoder().encode(body).length > 2 * 1024 * 1024) {
+        context = { ...context, sceneTruncated: true, scene: context.scene.slice(0, Math.ceil(context.scene.length * 0.75)) };
+        body = JSON.stringify({ clientId, context });
+      }
       return requestJson('/api/agents/context', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clientId, context }),
+        body,
       });
     },
-    async nextCommand() {
+    async nextCommand(onContextRequired) {
       const payload = await requestJson(`/api/agents/commands/next?clientId=${encodeURIComponent(clientId)}`, {
         method: 'GET',
         cache: 'no-store',
       });
+      if (payload?.contextRequired) await onContextRequired?.();
       return payload?.command || null;
     },
     async completeCommand(commandId, { result = null, error = '' } = {}) {
@@ -90,8 +99,13 @@ export function createFigmigCodexBridge({
 
 export function installFigmigCodexBridge(windowObject = globalThis.window) {
   if (!windowObject?.addEventListener || !windowObject?.fetch) return null;
+  let storage;
+  try { storage = windowObject.sessionStorage; } catch { /* Storage is optional. */ }
   const clientId = resolveFigmigClientId({
-    storage: windowObject.sessionStorage,
+    storage,
+    // A duplicated tab inherits a copy of sessionStorage, but must never
+    // consume commands intended for the document in the original tab.
+    fresh: windowObject.performance?.getEntriesByType?.('navigation')?.[0]?.type === 'navigate',
     cryptoObject: windowObject.crypto,
   });
   const bridge = createFigmigCodexBridge({
@@ -104,7 +118,7 @@ export function installFigmigCodexBridge(windowObject = globalThis.window) {
   let lastContext = '';
   let stopped = false;
   let processingCommand = false;
-  let publishingContext = false;
+  let publishingContext = null;
   let checkingTransport = false;
   let transportReady = false;
   let transportEpoch = 0;
@@ -133,16 +147,17 @@ export function installFigmigCodexBridge(windowObject = globalThis.window) {
   const tryAutomaticConnect = async (force = false) => {
     if (stopped || checkingTransport || (transportReady && !force)) return;
     checkingTransport = true;
+    const epoch = transportEpoch;
     try {
       await bridge.status();
-      if (stopped) return;
+      if (stopped || epoch !== transportEpoch) return;
       transportReady = true;
       transportEpoch += 1;
       retryDelay = 1_000;
       connect(force);
       void publishCurrentContext();
     } catch {
-      if (stopped) return;
+      if (stopped || epoch !== transportEpoch) return;
       transportReady = false;
       transportEpoch += 1;
       lastContext = '';
@@ -150,32 +165,40 @@ export function installFigmigCodexBridge(windowObject = globalThis.window) {
       retryDelay = Math.min(retryDelay * 2, 60_000);
     } finally {
       checkingTransport = false;
+      if (!stopped && !transportReady && reconnectTimer === null) scheduleReconnect(0);
     }
   };
-  const publishCurrentContext = async () => {
+  const publishCurrentContext = async (force = false) => {
     // The viewer reports an installed bridge object as connected even when
     // its service is offline. Only HTTP health can authorize this heartbeat:
     // building a selection snapshot can traverse a large document branch.
-    if (stopped || !transportReady || publishingContext) return;
+    if (stopped || !transportReady) return;
+    if (publishingContext) {
+      if (!force) return;
+      await publishingContext;
+      if (stopped || !transportReady || publishingContext) return;
+    }
     connect();
     const api = windowObject.FigmigAgents;
     if (!api?.isConnected?.()) return;
-    publishingContext = true;
     const epoch = transportEpoch;
     try {
-      const context = api.getSnapshot?.().context;
-      const serialized = JSON.stringify(context || {});
-      if (serialized === lastContext) return;
-      try {
-        await bridge.publishContext(context);
-        if (!stopped && transportReady && epoch === transportEpoch) lastContext = serialized;
-      } catch {
-        transportUnavailable(epoch);
-      }
+      const key = api.contextKey?.();
+      if (!force && key && key === lastContext) return;
+      const context = api.getContext?.() ?? api.getSnapshot?.().context;
+      if (!context) return;
+      const serialized = key || JSON.stringify(context);
+      if (!force && serialized === lastContext) return;
+      publishingContext = bridge.publishContext(context)
+        .then(() => {
+          if (!stopped && transportReady && epoch === transportEpoch) lastContext = serialized;
+        })
+        .catch(() => transportUnavailable(epoch));
+      await publishingContext;
     } catch {
       // A temporarily unavailable viewer snapshot is not a transport failure.
     } finally {
-      publishingContext = false;
+      publishingContext = null;
     }
   };
   const transportRequest = async (request, epoch) => {
@@ -195,12 +218,15 @@ export function installFigmigCodexBridge(windowObject = globalThis.window) {
     const epoch = transportEpoch;
     let command = null;
     try {
-      command = await transportRequest(() => bridge.nextCommand(), epoch);
+      command = await transportRequest(() => bridge.nextCommand(() => publishCurrentContext(true)), epoch);
       if (!command || stopped || !transportReady || epoch !== transportEpoch) return;
+      if (command.expiresAt && Date.now() >= command.expiresAt) throw new Error('This viewer command expired.');
       const result = await api.executeCommand(command);
       if (stopped || !transportReady || epoch !== transportEpoch) return;
+      if (command.type === 'apply_operations') await publishCurrentContext(true);
+      if (stopped) return;
       await transportRequest(() => bridge.completeCommand(command.id, { result }), epoch);
-      void publishCurrentContext();
+      if (command.type !== 'apply_operations') void publishCurrentContext();
     } catch (error) {
       if (command?.id && !stopped && transportReady && epoch === transportEpoch) {
         try {
@@ -222,16 +248,26 @@ export function installFigmigCodexBridge(windowObject = globalThis.window) {
     reconnectTimer = null;
     void tryAutomaticConnect(true);
   });
-  const contextTimer = windowObject.setInterval(publishCurrentContext, 2_000);
-  const commandTimer = windowObject.setInterval(processNextCommand, 750);
-  scheduleReconnect(0);
+  windowObject.addEventListener('focus', () => { void publishCurrentContext(true); });
+  let contextTimer, commandTimer;
+  const start = () => {
+    stopped = false;
+    contextTimer = windowObject.setInterval(publishCurrentContext, 750);
+    commandTimer = windowObject.setInterval(processNextCommand, 750);
+    scheduleReconnect(0);
+  };
+  start();
   windowObject.addEventListener('pagehide', () => {
     stopped = true;
+    transportEpoch += 1;
+    transportReady = false;
+    lastContext = '';
     if (reconnectTimer !== null) windowObject.clearTimeout(reconnectTimer);
     reconnectTimer = null;
     windowObject.clearInterval(contextTimer);
     windowObject.clearInterval(commandTimer);
-  }, { once: true });
+  });
+  windowObject.addEventListener('pageshow', () => { if (stopped) start(); });
   return bridge;
 }
 

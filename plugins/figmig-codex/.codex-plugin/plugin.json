@@ -1,7 +1,7 @@
 {
   "name": "figmig-codex",
-  "version": "0.1.0+codex.20260722222320",
-  "description": "Connect Codex to live Figmig context, rendered evidence, and bounded canvas edits.",
+  "version": "0.3.0",
+  "description": "Inspect layers, variables and Dev Mode code in Figmig, render screenshots and edit the canvas.",
   "author": {
     "name": "Figmig"
   },
@@ -9,7 +9,7 @@
   "interface": {
     "displayName": "Figmig Codex",
     "shortDescription": "Inspect and edit the live Figmig canvas",
-    "longDescription": "Read the current Figmig file, page, and selection, inspect bounded rendered evidence, apply history-backed structured canvas edits, and verify the pixels after every task.",
+    "longDescription": "Find layers across an open page, inspect layout and variables, get Dev Mode snippets, compare rendered screenshots, and make scoped edits with undo support.",
     "developerName": "Figmig",
     "category": "Productivity",
     "capabilities": [

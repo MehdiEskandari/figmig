@@ -81,9 +81,11 @@ async function readJson(request, maxBytes = 512 * 1024) {
   }
   if (!chunks.length) return {};
   try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError();
+    return value;
   } catch {
-    throw Object.assign(new Error('Request body must be valid JSON.'), { statusCode: 400 });
+    throw Object.assign(new Error('Request body must be a JSON object.'), { statusCode: 400 });
   }
 }
 
@@ -108,8 +110,8 @@ export function createAgentHttpServer({ service, store, allowedOrigins = configu
       return;
     }
 
-    const requestUrl = new URL(request.url || '/', `http://${request.headers.host || `${host}:${port}`}`);
     try {
+      const requestUrl = new URL(request.url || '/', 'http://localhost');
       if (request.method === 'GET' && (requestUrl.pathname === '/health' || requestUrl.pathname === '/api/agents/status')) {
         sendJson(response, 200, {
           ok: true,
@@ -127,6 +129,8 @@ export function createAgentHttpServer({ service, store, allowedOrigins = configu
           methodDefinitions: AGENT_METHOD_DEFINITIONS.map(({ id, label, shortLabel, description }) => ({ id, label, shortLabel, description })),
           mcp: {
             context: true,
+            listContexts: true,
+            readDesign: true,
             captureEvidence: true,
             structuredCanvasWrites: true,
             arbitraryCodeExecution: false,
@@ -136,9 +140,14 @@ export function createAgentHttpServer({ service, store, allowedOrigins = configu
       }
 
       if (request.method === 'POST' && requestUrl.pathname === '/api/agents/context') {
-        const body = await readJson(request);
+        const body = await readJson(request, 2 * 1024 * 1024 + 4096);
         const record = await store.setContext(body.clientId, body.context);
         sendJson(response, 200, { ok: true, ...record }, origin);
+        return;
+      }
+
+      if (request.method === 'GET' && requestUrl.pathname === '/api/agents/contexts') {
+        sendJson(response, 200, { ok: true, contexts: await store.listContexts() }, origin);
         return;
       }
 
@@ -148,24 +157,47 @@ export function createAgentHttpServer({ service, store, allowedOrigins = configu
           sendJson(response, 404, { error: 'No Figmig viewer context has been published yet.' }, origin);
           return;
         }
-        sendJson(response, 200, { ok: true, ...record }, origin);
+        const activeViewerCount = (await store.listContexts()).length;
+        sendJson(response, 200, { ok: true, ...record, activeViewerCount }, origin);
         return;
       }
 
       if (request.method === 'POST' && requestUrl.pathname === '/api/agents/commands') {
-        const body = await readJson(request, 1024 * 1024);
+        const body = await readJson(request, 1280 * 1024);
         const command = await store.enqueueCommand({
           clientId: body.clientId,
           type: body.type,
           payload: body.payload,
           expectedContext: body.expectedContext,
+          timeoutMs: body.timeoutMs,
+          requestId: body.requestId,
         });
         sendJson(response, 202, { ok: true, command }, origin);
         return;
       }
 
       if (request.method === 'GET' && requestUrl.pathname === '/api/agents/commands/next') {
-        const command = await store.takeNextCommand(requestUrl.searchParams.get('clientId') || '');
+        const poll = await store.poll(requestUrl.searchParams.get('clientId'));
+        sendJson(response, 200, { ok: true, ...poll }, origin);
+        return;
+      }
+
+      if (request.method === 'GET' && requestUrl.pathname === '/api/agents/commands/by-request') {
+        const command = await store.getCommandByRequest(
+          requestUrl.searchParams.get('clientId'), requestUrl.searchParams.get('requestId'),
+        );
+        if (!command) {
+          sendJson(response, 404, { error: 'Figmig command was not found.' }, origin);
+          return;
+        }
+        sendJson(response, 200, { ok: true, command }, origin);
+        return;
+      }
+
+      const cancelMatch = requestUrl.pathname.match(/^\/api\/agents\/commands\/([^/]+)\/cancel$/);
+      if (request.method === 'POST' && cancelMatch) {
+        const body = await readJson(request, 4096);
+        const command = await store.cancelCommand(decodeURIComponent(cancelMatch[1]), body.clientId);
         sendJson(response, 200, { ok: true, command }, origin);
         return;
       }
@@ -215,7 +247,8 @@ export function createAgentHttpServer({ service, store, allowedOrigins = configu
 
       sendJson(response, 404, { error: 'Not found.' }, origin);
     } catch (error) {
-      const statusCode = Number(error?.statusCode) || (error?.name === 'AbortError' ? 504 : 500);
+      const statusCode = error instanceof URIError || error?.code === 'ERR_INVALID_URL'
+        ? 400 : Number(error?.statusCode) || (error?.name === 'AbortError' ? 504 : 500);
       const safeMessage = statusCode >= 500
         ? 'Codex could not complete the request. Check the agent service terminal for details.'
         : error.message;

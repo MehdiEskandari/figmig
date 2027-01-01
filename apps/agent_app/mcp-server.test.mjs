@@ -29,8 +29,16 @@ test('Figmig MCP exposes context, rendered evidence, and bounded write tools', a
   assert.deepEqual(tools.tools.map((tool) => tool.name).sort(), [
     'figmig_apply_operations',
     'figmig_capture_evidence',
+    'figmig_create_on_empty_page',
     'figmig_get_capabilities',
+    'figmig_get_command_status',
     'figmig_get_context',
+    'figmig_get_design_context',
+    'figmig_get_metadata',
+    'figmig_get_screenshot',
+    'figmig_get_variable_defs',
+    'figmig_list_viewers',
+    'figmig_search_nodes',
   ]);
   assert.equal(tools.tools.find((tool) => tool.name === 'figmig_get_context').annotations.readOnlyHint, true);
   assert.equal(tools.tools.find((tool) => tool.name === 'figmig_capture_evidence').annotations.readOnlyHint, true);
@@ -109,4 +117,32 @@ test('Figmig MCP waits for viewer evidence and returns the rendered image after 
   assert.equal(commandBodies[0].type, 'capture_evidence');
   assert.equal(commandBodies[1].type, 'apply_operations');
   assert.equal(commandBodies[1].expectedContext.selectionId, 'node-1');
+});
+
+test('unscoped multi-viewer writes, stale revisions and malformed payloads never reach the queue', async (t) => {
+  const calls = [];
+  const server = createFigmigMcpServer({ fetchImpl: async url => {
+    calls.push(url);
+    return Response.json({ clientId: 'live', activeViewerCount: 2, context: {
+      selection: { id: '1:2' }, fileId: 'f', revision: '2', page: { id: '1:1' },
+    } });
+  } });
+  const client = new Client({ name: 'figmig-test', version: '1' });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(b), client.connect(a)]);
+  t.after(async () => { await client.close(); await server.close(); });
+  const edit = { expectedSelectionId: '1:2', operations: [{ type: 'set_opacity', value: 0.6 }] };
+  for (const [extra, expected] of [
+    [{}, /Multiple editors/],
+    [{ clientId: 'live', expectedRevision: '1' }, /revision changed/],
+    [{ clientId: 'live', operations: [{ type: 'patch_node', targetId: '1:2', payload: '{' }] }, /Invalid JSON/],
+    [{ clientId: 'live', operations: [{ type: 'create_node', ref: 'new:a', parentId: 'new:b', payload: {} }] }, /created earlier/],
+    [{ clientId: 'live', operations: [{ type: 'set_size', width: 120 }] }, /width and height/],
+    [{ clientId: 'live', operations: [{ type: 'set_size', width: -1, height: 20 }] }, /invalid|small|number/i],
+  ]) {
+    const result = await client.callTool({ name: 'figmig_apply_operations', arguments: { ...edit, ...extra } });
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, expected);
+  }
+  assert.ok(calls.every(url => url.includes('/context/latest')));
 });

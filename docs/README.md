@@ -35,6 +35,7 @@ Treat words such as `phase`, `task`, `M14`, or `planned` as history unless the d
 | --- | --- |
 | Understand the whole system | `docs/architecture/system-overview.md` |
 | Find the owning files | `docs/architecture/source-map.md` |
+| Connect an MCP client and inspect or edit a design | [Figmig MCP guide](operations/figmig-mcp.md) |
 | Work on the design editor | `docs/architecture/viewer-runtime.md` |
 | Work on API, realtime, storage, or jobs | `docs/architecture/backend-runtime.md` |
 | Understand product data flows | `docs/architecture/data-and-control-flows.md` |

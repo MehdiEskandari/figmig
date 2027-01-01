@@ -269,3 +269,73 @@ test('a polled command arriving after pagehide cannot mutate the viewer', async 
   assert.equal(harness.calls.commands, 0);
   assert.equal(harness.requests('/result').length, 0);
 });
+
+test('unchanged views skip chat snapshots and recover after an agent restart or browser restore', async () => {
+  let reset = false, reads = 0, version = 1;
+  const h = installedBridgeHarness((url, _options, response) => {
+    if (url.includes('/commands/next') && reset) {
+      reset = false;
+      return response({ contextRequired: true });
+    }
+    return response({ ok: true });
+  });
+  const api = h.windowObject.FigmigAgents;
+  api.contextKey = () => String(version);
+  api.getContext = () => { reads++; return { revision: String(version) }; };
+  await h.advance(4500);
+  assert.equal(h.calls.snapshots, 0);
+  assert.equal(reads, 1);
+  reset = true;
+  await h.advance(750);
+  assert.equal(h.requests('/context').length, 2);
+  version++;
+  await h.advance(750);
+  assert.equal(h.requests('/context').length, 3);
+  h.emit('pagehide');
+  await h.advance(1500);
+  h.emit('pageshow');
+  h.emit('pageshow');
+  await h.advance(1500);
+  assert.equal(h.requests('/context').length, 4);
+  assert.equal(h.requests('/status').length, 2);
+});
+
+test('duplicated sessions can rotate the copied viewer id and clipped previews keep the selection', async () => {
+  let stored = 'viewer-original';
+  const clientId = resolveFigmigClientId({
+    storage: { getItem: () => stored, setItem: (_, id) => { stored = id; } },
+    cryptoObject: { randomUUID: () => 'duplicate' }, fresh: true,
+  });
+  assert.equal(stored, 'viewer-duplicate');
+  const bridge = createFigmigCodexBridge({
+    clientId,
+    fetchImpl: async (url, { body }) => {
+      assert.ok(Buffer.byteLength(body) <= 2 * 1024 * 1024);
+      const { context } = JSON.parse(body);
+      assert.equal(context.selection.id, 'target');
+      assert.equal(context.sceneTruncated, true);
+      assert.ok(context.scene.length > 0);
+      return Response.json({ ok: true });
+    },
+  });
+  const scene = Array(180).fill({ name: 'م'.repeat(7000) });
+  await bridge.publishContext({ selection: { id: 'target' }, scene });
+  assert.equal(scene.length, 180);
+});
+
+test('viewer publishes the new revision before acknowledging a write and refuses a late command', async () => {
+  let revision = '1', n = 0;
+  const h = installedBridgeHarness((url, _opts, response) => response(url.includes('/commands/next')
+    ? { command: { id: String(++n), type: 'apply_operations', expiresAt: n > 1 ? 1 : Date.now() + 2000 } }
+    : { ok: true }));
+  const api = h.windowObject.FigmigAgents;
+  api.getContext = () => ({ revision });
+  api.contextKey = () => revision;
+  api.executeCommand = () => { revision = String(Number(revision) + 1); return { applied: 1 }; };
+  await h.advance(2250);
+  assert.equal(revision, '2');
+  const requests = h.calls.requests.filter(r => r.url.endsWith('/context') || r.url.endsWith('/result'));
+  assert.equal(JSON.parse(requests[1].options.body).context.revision, '2');
+  assert.equal(JSON.parse(requests[2].options.body).result.applied, 1);
+  assert.match(JSON.parse(requests[3].options.body).error, /expired/);
+});
