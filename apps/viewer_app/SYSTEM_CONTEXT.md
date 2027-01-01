@@ -54,7 +54,8 @@ The current runtime is not a pure single-file app anymore, but the operational c
 | `public-mode.js` | Synchronous body-class setup for public/share role modes. |
 | `core/*` | Extracted constants and generic utilities used by the monolith. |
 | `state/create-state.js` | Extracted initial state factory and local history object factory. |
-| `data/*`, `rendering/*`, `interactions/*`, `modules/*` | Partial refactor/scaffold modules. Some are integrated, some are examples/stubs. Treat `viewer-app.js` as source of truth unless a module is explicitly imported and called. |
+| `data/*` | Page ordering, variable lifecycle, bindings and inspector catalogs. |
+| `modules/inspector/inspector-core.js` | Shared inspector logic imported by the editor. |
 
 ### Script Load Order
 
@@ -129,10 +130,7 @@ Inside the viewport the important DOM/canvas layer order is:
 
 ### Refactor Status
 
-The repo contains extracted modules under `core/`, `state/`, `data/`, `rendering/`, `interactions/`, and `modules/`. The active app still lives mostly in `viewer-app.js`. Use extracted modules only when they are actually imported/called:
-
-- Active imports in `viewer-app.js`: `core/constants.js`, `core/utils.js`, `state/create-state.js`, `viewer-app/*-data.js`, `viewer-app/normalize-url-import.js`, `modules/inspector/*`.
-- Several files in `rendering/` and `interactions/` mirror extracted logic but may not be wired into the live path. Verify references before editing them.
+Start with `viewer-app.js` for render orchestration and input handling. Follow its imports into `core/`, `state/`, `data/`, `engine-host/`, `viewer-app/` and the inspector modules. The test in `active-module-graph.test.mjs` checks that static imports resolve and form an acyclic graph.
 
 ## 3. Entry Points
 

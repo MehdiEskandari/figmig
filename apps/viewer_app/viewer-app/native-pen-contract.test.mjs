@@ -11,21 +11,18 @@ const viewerCss = await readFile(new URL('../viewer.css', import.meta.url), 'utf
 const localObjectRecordSource = await readFile(new URL('./local-object-record-utils.js', import.meta.url), 'utf8');
 const vectorEditToolbarSource = await readFile(new URL('./vector-edit-toolbar-utils.js', import.meta.url), 'utf8');
 
-function embeddedVectorCursor(tool) {
-  const start = viewerCss.indexOf(`.viewport.is-vector-edit-${tool} .scene-board,`);
-  const end = viewerCss.indexOf('}', start);
-  assert.notEqual(start, -1, `missing ${tool} cursor rule`);
-  assert.notEqual(end, -1, `unterminated ${tool} cursor rule`);
-  const data = viewerCss.slice(start, end).match(/data:image\/png;base64,([^"]+)/)?.[1] || '';
-  assert.notEqual(data, '', `missing embedded ${tool} cursor data`);
-  return Buffer.from(data, 'base64');
-}
-
-const lassoCursor = embeddedVectorCursor('lasso');
-const paintCursor = embeddedVectorCursor('paint');
-const bendCursor = embeddedVectorCursor('bend');
-const cutCursor = embeddedVectorCursor('cut');
-const shapeBuilderCursor = embeddedVectorCursor('shape-builder');
+test('vector tools use distinct local SVG pointers with the hotspot centered on the crosshair', async () => {
+  const pointers = new Set();
+  for (const tool of ['lasso', 'paint', 'bend', 'cut', 'shape-builder']) {
+    const rule = viewerCss.split(`.viewport.is-vector-edit-${tool} .scene-board * {`)[1]?.split('}')[0];
+    assert.ok(rule?.includes(`cursor: url("./cursors/${tool}.svg") 8 8, crosshair;`), tool);
+    const svg = await readFile(new URL(`../cursors/${tool}.svg`, import.meta.url), 'utf8');
+    assert.match(svg, /width="32" height="32"/);
+    assert.match(svg, /M3 8h10M8 3v10/);
+    pointers.add(svg);
+  }
+  assert.equal(pointers.size, 5);
+});
 
 function sourceBetween(startMarker, endMarker) {
   const name=/^function\s+([\w$]+)\s*\(/.exec(startMarker)?.[1];
@@ -352,14 +349,13 @@ test('Draw Brush records retain advanced Brush settings through local inspector 
   assert.match(creation, /nativeLineBrushPresetNodeFields\(brushName\)/);
 });
 
-test('vector Lasso owns its pressed state, exact cursor, lightweight path, and anchor selection', () => {
+test('vector Lasso owns its pressed state, tool cursor, lightweight path, and anchor selection', () => {
   const lassoSource = sourceBetween('function vectorLassoPointEntries()', 'function draftRectWithModifiers(');
   const scenePointSource = sourceBetween('function paintedSceneRootCoordinateMetrics()', 'const {\n      syncCanvasScrollbars');
   const clientPointSource = sourceBetween('function clientPointFromWorld(worldX, worldY)', 'function dispatchMultiplayerCursorViewportChange()');
   const toolbarClick = sourceBetween('function executeQuickToolbarVectorCommand(command)', 'async function executeQuickToolbarCommand(');
   const subtoolOwner = sourceBetween('function activateVectorEditSubtool(toolId, options = {})', 'function documentVectorPathFromPoints(');
 
-  assert.ok(lassoCursor.length > 1000);
   assert.match(toolbarClick, /activateVectorEditSubtool\(tool, \{ label \}\)/);
   const calls = [];
   const execute = Function('state', 'isStrokeWidthProfileEditMode', 'isDocumentVectorEditMode', 'activateVectorEditSubtool', `${toolbarClick};return executeQuickToolbarVectorCommand;`)(
@@ -393,7 +389,6 @@ test('vector Lasso owns its pressed state, exact cursor, lightweight path, and a
   assert.match(viewerSource, /vectorLasso:\s*\{\s*\.\.\.vectorLassoAudit/s);
   assert.match(viewerSource, /if \(startVectorLasso\(event\)\)/);
   assert.match(viewerSource, /finishVectorLasso\(event\)/);
-  assert.match(viewerCss, /\.viewport\.is-vector-edit-lasso[\s\S]*data:image\/png;base64/);
   assert.match(viewerCss, /\.vector-lasso-path\s*\{/);
 });
 
@@ -411,13 +406,10 @@ test('vector Lasso Escape clears anchors before returning the subtool to Move', 
   assert.doesNotMatch(clearSource, /renderQuickToolbar\(/);
 });
 
-test('vector Paint owns the Figma cursor, Move handoff, enclosed-region fill, and audit path', () => {
+test('vector Paint owns its tool cursor, Move handoff, enclosed-region fill, and audit path', () => {
   const paintSource = sourceBetween('function activeVectorPaintRegion()', 'function draftRectWithModifiers(');
   const subtoolOwner = sourceBetween('function activateVectorEditSubtool(toolId, options = {})', 'function documentVectorPathFromPoints(');
 
-  assert.ok(paintCursor.length > 1000);
-  assert.match(viewerCss, /\.viewport\.is-vector-edit-paint[\s\S]*data:image\/png;base64/);
-  assert.match(viewerCss, /16 16, auto/);
   assert.match(subtoolOwner, /state\.activeTool = 'move'/);
   assert.match(subtoolOwner, /state\.activeMoveTool = 'move'/);
   assert.match(paintSource, /state\.activeVectorEditTool !== 'paint'/);
@@ -454,11 +446,9 @@ test('Zoom to Selection frames local and mixed vectors through the shared select
   );
 });
 
-test('vector Bend owns the Figma cursor and canonical smooth-segment interaction', () => {
+test('vector Bend owns its tool cursor and canonical smooth-segment interaction', () => {
   const bendSource = sourceBetween('function cloneVectorPathPoints(', 'function draftRectWithModifiers(');
 
-  assert.ok(bendCursor.length > 1000);
-  assert.match(viewerCss, /\.viewport\.is-vector-edit-bend[\s\S]*data:image\/png;base64/);
   assert.match(bendSource, /function vectorSegmentHitAtPoint/);
   assert.match(bendSource, /function startVectorBend/);
   assert.match(bendSource, /function updateVectorBend/);
@@ -485,11 +475,9 @@ test('vector Bend owns the Figma cursor and canonical smooth-segment interaction
   assert.match(viewerSource, /segments\.push\(`C \$\{roundMetric\(control1\.x\)\}/);
 });
 
-test('vector Cut owns the exact cursor and inserts a selected curve-preserving anchor before returning to Move', () => {
+test('vector Cut owns the tool cursor and inserts a selected curve-preserving anchor before returning to Move', () => {
   const cutSource = sourceBetween('function splitVectorSegmentAt(', 'function draftRectWithModifiers(');
 
-  assert.ok(cutCursor.length > 1000);
-  assert.match(viewerCss, /\.viewport\.is-vector-edit-cut[\s\S]*data:image\/png;base64/);
   assert.match(cutSource, /function cutVectorSegment/);
   assert.match(cutSource, /vectorPointBetween\(a, b, splitT\)/);
   assert.match(cutSource, /nextPoints\.splice\(insertedIndex, 0, inserted\)/);
@@ -518,8 +506,6 @@ test('Shape builder joins a closed local vector network and selects the built re
     sourceBetween('function buildActiveLocalShapeRegion(', 'function localVectorEditObjectForEvent('),
   ].join('\n');
 
-  assert.ok(shapeBuilderCursor.length > 1000);
-  assert.match(viewerCss, /\.viewport\.is-vector-edit-shape-builder[\s\S]*data:image\/png;base64/);
   assert.match(shapeBuilderSource, /function joinedLocalShapeBuilderPoints/);
   assert.match(shapeBuilderSource, /reversePenContinuationPoints\(source\)/);
   assert.match(shapeBuilderSource, /function flattenedLocalShapeBuilderPoints/);

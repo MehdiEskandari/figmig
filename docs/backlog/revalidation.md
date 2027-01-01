@@ -32,7 +32,6 @@ This file records uncertainty found during the July 13, 2026 source audit. It pr
 
 - Establish a canonical Figma-parity fixture corpus and repeatable live comparison matrix before raising rendering-fidelity status.
 - Replace line-count and phase-status notes in `apps/viewer_app/SYSTEM_CONTEXT.md` with generated/current information or retire it after confirming no external consumer requires it.
-- Audit all files in `apps/viewer_app/rendering/`, `interactions/`, and stale `modules/` trees for deletion versus future activation.
 - Generate an active viewer module inventory from `active-module-graph.test.mjs` rather than maintaining lists manually.
 - Inventory stable methods on `window.__figmaViewerDebug` and separate test API from ad hoc debug hooks.
 - Revalidate manifest field ownership across Python converter, viewer normalization, backend manifest validation, and Rust worker import.

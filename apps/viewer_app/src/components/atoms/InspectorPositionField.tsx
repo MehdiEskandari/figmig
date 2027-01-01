@@ -55,7 +55,8 @@ export function InspectorPositionField({
       }
       onBlur={() => {
         const state = inspectorPositionStore.getState();
-        if (scope && state.scope && samePositionScope(scope, state.scope)) state.finishEdit();
+        if (scope && state.scope && samePositionScope(scope, state.scope)
+          && state.edit?.property === field.property) state.finishEdit();
       }}
       onKeyDown={(event) => {
         const state = inspectorPositionStore.getState();

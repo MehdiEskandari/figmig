@@ -12,7 +12,7 @@ const loaderSource = readFileSync(new URL('../viewer-loader.js', import.meta.url
 const href = 'http://127.0.0.1:49123/design/?manifest=%2Fjobs%2Fqa%2Fmanifest.json&prototype-flow-session=qa-frame&prototype-flow-session-mode=preview&prototype-flow-preview-nonce=load_1';
 const secondHref = href.replace('load_1', 'load_2');
 const declarations = ['manifestLoadRequestCurrent', 'retireManifestLoadRequest',
-  'createManifestPreviewLoaderErrorReporter', 'loadManifestPayload', 'failViewerLoading', 'loadManifest']
+  'createManifestPreviewLoaderErrorReporter', 'createBlankDocument', 'loadManifestPayload', 'failViewerLoading', 'loadManifest']
   .map(name => viewerFunctionSource(loaderSource, name));
 
 function installedPagehideCall() {
@@ -92,6 +92,7 @@ function loaderHarness(options = {}) {
   } };
   const environment = {
     window: scope.windowRef, document: scope.documentRef, manifestParam: options.manifestParam ?? '/jobs/qa/manifest.json',
+    localEditor: options.localEditor === true, params: new URLSearchParams(options.search || ''),
     converterBase: 'http://127.0.0.1:49123', viewerSurface: 'editor', IS_PRODUCTION_BUILD: false,
     loadingSkeleton, loadingLabel, loadingError, shell,
     fetch: async url => { calls.fetch.push(url); return options.fetch?.(url, calls.fetch.length) ?? new Response('', { status: 503 }); },
@@ -424,4 +425,22 @@ test('literal helper import is bundled by actual existing production transform p
   const transform = viewerFunctionSource(build, 'transformJavaScript');
   assert.match(transform, /bundle:\s*true/); assert.match(transform, /format:\s*isModule\s*\?\s*'esm'\s*:\s*'iife'/);
   assert.match(build, /'viewer-loader\.js'/);
+});
+
+test('the local draft boots with a page and no transport or account request', async () => {
+  const h = loaderHarness({ localEditor: true, manifestParam: '', search: '?draft=local' });
+  await h.loadManifest();
+  assert.equal(h.calls.fetch.length, 0);
+  assert.equal(h.calls.bootstrap.length, 1);
+  assert.equal(h.calls.bootstrap[0].context.manifestUrl, null);
+  assert.deepEqual(h.calls.bootstrap[0].value.nodes, []);
+  assert.equal(h.calls.bootstrap[0].value.pages[0].id, 'page-1');
+});
+
+test('the standalone loader rejects remote design URLs before fetching', async () => {
+  const h = loaderHarness({ localEditor: true, manifestParam: 'https://example.org/jobs/123456789abc/manifest.json' });
+  await h.loadManifest();
+  assert.equal(h.calls.fetch.length, 0);
+  assert.equal(h.calls.bootstrap.length, 0);
+  assert.match(h.loadingError.textContent, /Open a local file/);
 });

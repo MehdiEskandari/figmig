@@ -6936,10 +6936,17 @@ async function bootstrapViewer(data, viewerContext = {}) {
         layout: entry => autoLayoutInfo(entry.owner === 'local' ? inspectorNodeForLocalObject(entry.record) : entry.record),
       });
       if (!targets) return null;
+      // Keep every sample and the terminal paint on the same renderer. A
+      // single-node overlay cannot redraw the other selected document roots.
+      const spacing = target.kind === 'list-spacing' && target.owner === 'selection';
+      const dimensions = current.selection.isMulti && target.kind === 'property'
+        && (target.property === 'width' || target.property === 'height');
       const captured = { target, property: target, command, mutation, value: field?.scrubValue ?? field?.value,
+        previewSource: spacing ? 'inspector-selection-spacing'
+          : dimensions ? 'inspector-selection-dimensions' : 'inspector-layout-continuous',
         minimum: field?.min, maximum: field?.max, selection: current.selection, node: current.node, targets,
         historyLabel: mutation?.options.historyLabel || (target.kind === 'track' ? 'set grid track value' : target.kind === 'list-spacing' ? 'inspector list spacing' : 'change layout'),
-        spacingPlan: target.kind === 'list-spacing' && target.owner === 'selection'
+        spacingPlan: spacing
           ? createSelectionSpacingPlan(current.selection.rootEntries, target.axis) : null,
         originals: targets.map(target => ({ ...target, record: target.owner === 'local'
           ? cloneLocalObject(target.record) : cloneNodeRecord(target.record) })) };
@@ -6948,7 +6955,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
     }
 
     function applyInspectorLayoutValue(captured, value, lifecycle) {
-      const metadata = { ...lifecycle, history: false, persist: false, source: 'inspector-layout-continuous',
+      const metadata = { ...lifecycle, history: false, persist: false, source: captured.previewSource,
         willWrite(changes) {
           return lifecycle.willWrite(changes)
             && inspectorLayoutHistory.willWrite(captured, changes, metadata);
@@ -6975,7 +6982,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
             completed = !!syncInspectorSelectionRecordsFast(
               new Map(entries.filter(entry => entry.owner === 'document').map(entry => [entry.id, entry.record])),
               new Map(entries.filter(entry => entry.owner === 'local').map(entry => [entry.id, entry.record])), {
-                ...metadata, source: 'inspector-layout-continuous', kind: 'layout', persist: false,
+                ...metadata, source: captured.previewSource, kind: 'layout', persist: false,
                 publishWhenUnchanged: true, primaryOwner: captured.selection.primary.owner,
                 primaryTargetId: captured.selection.primary.sourceId,
               });
@@ -7115,12 +7122,14 @@ async function bootstrapViewer(data, viewerContext = {}) {
         : inspectorLayoutFieldForTarget(target)?.editable === true,
       prepare(captured, metadata) {
         inspectorLayoutInteractionId = metadata.interactionId;
-        const kind = captured.mutation?.options.kind || (captured.target.kind === 'property' && ['width', 'height'].includes(captured.target.property) ? 'position' : 'layout');
-        beginInspectorMutationPreview(kind, metadata);
+        const movesSelection = captured.previewSource === 'inspector-selection-spacing';
+        const kind = captured.mutation?.options.kind || (movesSelection
+          || (captured.target.kind === 'property' && ['width', 'height'].includes(captured.target.property)) ? 'position' : 'layout');
+        beginInspectorMutationPreview(kind, { ...metadata, source: captured.previewSource });
         beginInspectorMultiSelectionMutationPreview(captured.selection,
           new Map(captured.targets.filter(target => target.owner === 'document').map(target => [target.id, target.record])),
           new Map(captured.targets.filter(target => target.owner === 'local').map(target => [target.id, target.record])),
-          { ...metadata, kind, source: 'inspector-layout-continuous' });
+          { ...metadata, kind, source: captured.previewSource });
         return true;
       },
       apply: applyInspectorLayoutValue, terminal: finishInspectorLayout,
@@ -90011,11 +90020,11 @@ async function bootstrapViewer(data, viewerContext = {}) {
             kind: 'position',
             interactionId: options.interactionId,
             phase: options.phase,
-            persist: true,
+            persist: options.persist !== false,
             preserveViewportBounds: previousPageBounds,
             primaryOwner: selection.primary?.owner,
             primaryTargetId: selection.primary?.sourceId,
-          willWrite: options.willWrite, acknowledge: options.acknowledge, isCurrent: options.isCurrent,
+            willWrite: options.willWrite, acknowledge: options.acknowledge, isCurrent: options.isCurrent,
           },
         );
       }

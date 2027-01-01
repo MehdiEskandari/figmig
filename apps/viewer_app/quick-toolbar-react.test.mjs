@@ -7,8 +7,8 @@ import {createQuickToolbarReactAdapter,projectQuickToolbarPresentation} from './
 import {TOOLBAR_GROUP_CONFIG} from './viewer-app/toolbar-data.js';
 import {createDrawPresetsData} from './viewer-app/draw-presets-data.js';
 import {IMAGE_TOOLBAR_CROP_PRESETS} from './viewer-app/image-toolbar-presets.js';
-const {outputFiles}=await build({stdin:{contents:"export * from './src/features/quick-toolbar/store'; export * from './src/features/quick-toolbar/policy'; export * from './src/features/quick-toolbar/catalog'; export * from './src/features/quick-toolbar/menu-keyboard'; export * from './src/components/organisms/QuickToolbar'; export * from './src/components/atoms/QuickToolbarIcon'; export {createElement} from 'react'; export {renderToStaticMarkup} from 'react-dom/server';",resolveDir:fileURLToPath(new URL('.',import.meta.url))},bundle:true,write:false,platform:'node',format:'esm',jsx:'automatic',banner:{js:`import {createRequire} from 'node:module';const require=createRequire(${JSON.stringify(fileURLToPath(import.meta.url))});`}});
-const {handleToolbarCropKeydown,handleToolbarActionsKeydown,handleToolbarPresetKeydown,createQuickToolbarStore,quickToolbarStore,toolbarCommandAllowed,visibleQuickActions,toolbarRovingIndex,stopToolbarButtonActivation,TOOL_GROUPS,QUICK_ACTIONS,CROP_PRESETS,DRAW_PRESETS,QuickToolbar,QuickToolbarIcon,createElement,renderToStaticMarkup}=await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+const {outputFiles}=await build({stdin:{contents:"export * from './src/features/quick-toolbar/store'; export * from './src/features/quick-toolbar/policy'; export * from './src/features/quick-toolbar/catalog'; export * from './src/features/quick-toolbar/menu-keyboard'; export * from './src/components/organisms/QuickToolbar'; export {QuickToolbarToolGroup} from './src/components/molecules/QuickToolbarToolGroup'; export * from './src/components/atoms/QuickToolbarIcon'; export {createElement} from 'react'; export {renderToStaticMarkup} from 'react-dom/server';",resolveDir:fileURLToPath(new URL('.',import.meta.url))},bundle:true,write:false,platform:'node',format:'esm',jsx:'automatic',banner:{js:`import {createRequire} from 'node:module';const require=createRequire(${JSON.stringify(fileURLToPath(import.meta.url))});`}});
+const {handleToolbarCropKeydown,handleToolbarActionsKeydown,handleToolbarPresetKeydown,createQuickToolbarStore,quickToolbarStore,toolbarCommandAllowed,visibleQuickActions,toolbarRovingIndex,stopToolbarButtonActivation,TOOL_GROUPS,QUICK_ACTIONS,CROP_PRESETS,DRAW_PRESETS,QuickToolbar,QuickToolbarToolGroup,QuickToolbarIcon,createElement,renderToStaticMarkup}=await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
 function harness({store=createQuickToolbarStore(),value={}}={}) {
  const context={scopeKey:'actor:doc',pageId:'page',ownerKey:'selection:1',available:true};let presentation={activeTool:'move',groups:{move:'move'},...value},execute=()=>true,validate=()=>true,read=()=>presentation,connected;const calls=[];
  const editorUi={publishQuickToolbarCropZoom:value=>store.getState().publishCropZoom(value),connectQuickToolbar:engine=>{connected=engine;store.getState().connect(engine);},publishQuickToolbar:()=>store.getState().publish(),openQuickToolbarMenu:(...args)=>store.getState().openMenu(...args),closeQuickToolbarMenus:options=>store.getState().closeMenus(options),readQuickToolbarMenus:()=>store.getState().readMenus()};
@@ -44,6 +44,30 @@ test('tool selection invokes native command once and only native publication cha
  const h=harness();h.state().openMenu('move-tools');h.setExecute(command=>{assert.equal(h.state().snapshot.groups.move,'move');assert.equal(h.state().menus.toolbar,'');assert.deepEqual(command,{kind:'group',group:'move',value:'scale'});h.setValue({activeTool:'move',groups:{move:'scale'}});return true;});
  assert.equal(await h.state().dispatch({kind:'group',group:'move',value:'scale'}),true);assert.equal(executions(h).length,1);assert.equal(h.state().snapshot.groups.move,'scale');assert.equal('activeTool' in h.state(),false,'There is no competing mutable engine state');
 });
+test('the Move group primary button reactivates the displayed Hand or Scale after switching tools', async () => {
+  const group = TOOL_GROUPS.find(item => item.key === 'move');
+  for (const [value, label] of [['hand', 'Hand tool'], ['scale', 'Scale']]) {
+    const h = harness({ store: quickToolbarStore, value: { activeTool: 'shape', groups: { move: value } } });
+    try {
+      const renderButton = () => QuickToolbarToolGroup({ group, snapshot: h.state().snapshot, menu: '' }).props.children[0];
+      const button = renderButton();
+      assert.equal(button.props['aria-label'], label);
+      assert.equal(button.props['aria-pressed'], false);
+      h.setExecute(command => {
+        h.setValue({ activeTool: 'move', groups: { move: command.kind === 'group' ? command.value : 'move' } });
+        return true;
+      });
+      button.props.onClick();
+      await Promise.resolve();
+      assert.deepEqual(executions(h).map(call => call[1]), [{ kind: 'group', group: 'move', value }]);
+      assert.equal(renderButton().props['aria-label'], label);
+      assert.equal(renderButton().props['aria-pressed'], true);
+    } finally {
+      h.state().disconnect();
+    }
+  }
+});
+
 test('Actions open resets query/category while capability/selection publications preserve the current search draft',()=>{
  const h=harness();h.state().openMenu('actions');assert.equal(h.state().focus.selector,'[data-quick-actions-search]');h.state().setQuery('vector');h.state().setCategory('all');assert.equal(h.state().activeAction,'vector.split');h.setValue({actions:{'vector.split':false,'vector.simplify':false}});h.context.ownerKey='selection:2';h.state().publish();assert.equal(h.state().query,'vector');assert.equal(h.state().activeAction,'vector.offset');assert.equal(h.state().menus.toolbar,'actions');
  h.state().setCategory('assets');assert.equal(h.state().activeAction,'');h.state().openMenu('actions');h.state().openMenu('actions');assert.equal(h.state().query,'');assert.equal(h.state().category,'all');assert.equal(h.state().activeAction,QUICK_ACTIONS[0].id);

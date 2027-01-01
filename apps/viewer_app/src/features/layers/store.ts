@@ -33,13 +33,44 @@ export function createLayersStore({focusEnvironment=()=>({activeElement:typeof d
       return next.active;
     }
     function live() {const ticket=epoch;return readContext()&&ticket===epoch;}
-    function patchSelection(selection:LayerSelectionSnapshot) {
-      const previous=get(),paint=layerSelectionPaint(previous.order,selection);let changed=false;const rows=new Map(previous.rows);
-      for(const [id,row] of previous.rows){const next=paint.get(id)||EMPTY_ROW_PAINT;if(!sameLayerPaint(row,next)){changed=true;rows.set(id,Object.freeze({...row,...next}));}}
-      const rowFocus=selection.primaryId&&rows.has(selection.primaryId)?selection.primaryId:previous.order[0]||'';
-      const nextFocus=selection.focusOwned&&rowFocus?focus('row',rowFocus):previous.focus;
-      const reveal=selection.revealId&&rows.has(selection.revealId)?{sequence:++revealSequence,id:selection.revealId}:previous.reveal;
-      if(changed||nextFocus!==previous.focus||reveal!==previous.reveal)set({...(changed?{rows}:{}),focus:nextFocus,reveal});
+    function selectionRequests(selection: LayerSelectionSnapshot, rows: ReadonlyMap<string, LayerRow>,
+      order: readonly string[], rename: Rename | null) {
+      const previous = get().focus;
+      const rowId = selection.primaryId && rows.has(selection.primaryId) ? selection.primaryId : order[0];
+      // focusOwned also includes the inline input. A native publication during
+      // editing must not blur it or override the explicit Enter/Escape handoff.
+      let nextFocus = previous;
+      if (!rename && previous.target !== 'canvas') {
+        const origin = focusEnvironment().activeElement;
+        const alreadyFocused = origin?.matches?.('.layer-row,.draw-layer-row') && origin.getAttribute('data-node-id') === rowId;
+        if (selection.focusOwned && rowId && !alreadyFocused) {
+          if (previous.target !== 'row' || previous.id !== rowId || previous.origin !== origin) {
+            nextFocus = focus('row', rowId);
+          }
+        } else if (previous.target !== 'none') {
+          nextFocus = focus('none');
+        }
+      }
+      const pending = get().reveal;
+      const id = selection.revealId;
+      const reveal = !id || !rows.has(id) ? null : pending?.id === id ? pending : { sequence: ++revealSequence, id };
+      return { focus: nextFocus, reveal };
+    }
+    function patchSelection(selection: LayerSelectionSnapshot) {
+      const previous = get();
+      const paint = layerSelectionPaint(previous.order, selection);
+      let changed: Map<string, LayerRow> | undefined;
+      for (const [id, row] of previous.rows) {
+        const next = paint.get(id) || EMPTY_ROW_PAINT;
+        if (sameLayerPaint(row, next)) continue;
+        changed ??= new Map(previous.rows);
+        changed.set(id, Object.freeze({ ...row, ...next }));
+      }
+      const rows = changed || previous.rows;
+      const requests = selectionRequests(selection, rows, previous.order, previous.rename);
+      if (changed || requests.focus !== previous.focus || requests.reveal !== previous.reveal) {
+        set({ rows, ...requests });
+      }
     }
     function publishTree() {
       if(!readContext()||!engine)return;
@@ -52,12 +83,23 @@ export function createLayersStore({focusEnvironment=()=>({activeElement:typeof d
       const valid=new Set(snapshot.validExpandedIds),priorExpanded=expanded(current.pageId),disclosureChanged=valid.size!==priorExpanded.size||[...valid].some(id=>!priorExpanded.has(id));
       const key=disclosureKey(),disclosure=disclosureChanged?new Map(previous[key]).set(current.pageId,valid):previous[key];
       const rename=previous.rename&&rows.get(previous.rename.id)?.canRename?previous.rename:null;
-      const topologyChanged=!sameIds(previous.order,order)||order.some(id=>previous.rows.get(id)?.depth!==rows.get(id)?.depth);
-      const drag=previous.drag&&rows.get(previous.drag.id)?.canDrag?previous.drag:null;
-      if(changed||!sameIds(previous.order,order)||previous.totalCount!==snapshot.totalCount||previous.empty!==snapshot.empty||disclosureChanged||rename!==previous.rename||drag!==previous.drag)
-        set({rows:changed?rows:previous.rows,order:sameIds(previous.order,order)?previous.order:Object.freeze(order),branches:topologyChanged?layerBranches(snapshot.rows):previous.branches,totalCount:snapshot.totalCount,empty:snapshot.empty,[key]:disclosure,rename,drag});
+      const orderChanged = !sameIds(previous.order, order);
+      const topologyChanged = orderChanged || order.some(id => previous.rows.get(id)?.depth !== rows.get(id)?.depth);
+      const drag = previous.drag && rows.get(previous.drag.id)?.canDrag ? previous.drag : null;
+      // The tree already includes selection paint. Publish focus and scroll in
+      // the same update, before treePublished can deliver a newer selection.
+      const requests = selectionRequests(snapshot.selection, rows, order, rename);
+      if (changed || orderChanged || previous.totalCount !== snapshot.totalCount || previous.empty !== snapshot.empty
+        || disclosureChanged || rename !== previous.rename || drag !== previous.drag
+        || requests.focus !== previous.focus || requests.reveal !== previous.reveal) {
+        set({
+          rows: changed ? rows : previous.rows,
+          order: orderChanged ? Object.freeze(order) : previous.order,
+          branches: topologyChanged ? layerBranches(snapshot.rows) : previous.branches,
+          totalCount: snapshot.totalCount, empty: snapshot.empty, [key]: disclosure, rename, drag, ...requests,
+        });
+      }
       owner.treePublished(get().order,snapshot.totalCount,snapshot.empty);
-      patchSelection(snapshot.selection);
       if(disclosureChanged)owner.persistDisclosure();
     }
     function run(command:LayersCommand) {if(!engine||!live())return false;return engine.run(command,scope());}

@@ -217,7 +217,13 @@ export function createInspectorPositionStore({
       const key = JSON.stringify(snapshot);
       if (snapshotKey !== key) {
         snapshotKey = key;
-        update({ snapshot });
+        // Focus alone does not pin the old coordinates when the selection moves.
+        const { edit, scrub } = get();
+        const latest = edit && !edit.dirty && !edit.composing && !scrub && !session
+          ? snapshot.fields.find(item => item.property === edit.property) : null;
+        if (edit && latest) {
+          update({ snapshot, edit: { ...edit, draft: latest.editorValue, lastValue: latest.value } });
+        } else update({ snapshot });
       }
       const editing = get().edit;
       if (editing && (!snapshot.visible || !field(editing.property)?.editable)) {
@@ -317,6 +323,7 @@ export function createInspectorPositionStore({
           edit: {
             property,
             token: null,
+            dirty: false,
             draft: next.editorValue,
             invalid: false,
             lastValue: next.value,
@@ -343,6 +350,7 @@ export function createInspectorPositionStore({
         update({
           edit: {
             ...editing,
+            dirty: true,
             draft: value,
             composing,
             invalid: !composing && !!value.trim() && parsed === null,
@@ -358,7 +366,8 @@ export function createInspectorPositionStore({
         current();
         const editing = get().edit;
         if (!editing) return false;
-        release(cancel || editing.composing ? 'cancel' : 'commit');
+        const incomplete = editing.invalid || !editing.draft.trim();
+        release(cancel || editing.composing || incomplete ? 'cancel' : 'commit');
         publish();
         return true;
       },

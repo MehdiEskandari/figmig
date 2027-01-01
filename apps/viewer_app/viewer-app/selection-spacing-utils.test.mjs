@@ -1,3 +1,4 @@
+import { createInspectorLayoutScalarWriter } from './inspector-layout-native-commands.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -231,50 +232,49 @@ test('Tidy uses its measured plan through one discrete history owner and rejects
   }
 });
 
-test('the live spacing command retains its plan, publishes one interaction, and never remounts per sample', () => {
-  const entries = rectangles();
-  const state = { numericScrub: { active: true } };
-  const field = { dataset: { designAction: 'multi-list-spacing', designProperty: 'y' } };
-  const publications = [], displays = [];
+test('a live spacing gesture retains its anchors and ordered multi-node paint when crossing the first layer', () => {
+  const entries = rectangles(), samples = [];
+  const readSelection = () => ({ node: entries[0], selection: { isMulti: true, entries,
+    rootEntries: [...entries].sort((a, b) => a.worldRect.y - b.worldRect.y) } });
   const deps = {
-    state, createSelectionSpacingPlan, selectionSpacingTranslations,
-    selectedInspectorSelectionModel: () => ({ entries, rootEntries: [...entries].sort((a, b) => a.worldRect.y - b.worldRect.y) }),
-    restoreInlineFieldEditorDisplay: () => { throw Error('valid samples must retain their editor'); },
-    commitInspectorSelectionTranslations: (_selection, translations, options) => {
-      assert.equal(options.interactive, true);
-      publications.push(options);
-      apply(entries, translations);
-    },
-    utils: { formatMetric: String },
-    updateInlineDesignFieldDisplay: (_field, label, value) => displays.push({ label, value }),
+    readInspectorLayoutSelection: readSelection, inspectorLayoutFieldForTarget: () => ({ editable: true, value: 87 }),
+    currentPage: () => ({}), currentPageMixedHierarchy: () => ({}), readInspectorPositionTarget: () => null,
+    captureInspectorLayoutTargets: () => [], inspectorLayoutHistory: { capture() {} }, createSelectionSpacingPlan,
   };
-  const commit = Function(...Object.keys(deps), `return (target, clamped, options) => {
-    const action = target.dataset.designAction, property = target.dataset.designProperty;
-    ${between("if (action === 'multi-list-spacing'", "if (action === 'component-set-list-spacing'")}
-  };`)(...Object.values(deps));
-  for (const [phase, value] of [['start', 100], ['update', -100], ['update', 110]]) {
-    commit(field, value, { interactionId: 'spacing-1', phase });
+  const capture = Function(...Object.keys(deps), `
+    ${between('function captureInspectorLayout(', 'function applyInspectorLayoutValue(')}
+    return captureInspectorLayout;
+  `)(...Object.values(deps));
+  const captured = capture({ kind: 'list-spacing', axis: 'y', owner: 'selection' });
+  assert.equal(capture({ kind: 'property', property: 'width' }).previewSource, 'inspector-selection-dimensions');
+  assert.equal(capture({ kind: 'property', property: 'itemSpacing' }).previewSource, 'inspector-layout-continuous');
+  const write = createInspectorLayoutScalarWriter({
+    readSelection, format: String, spacingTranslations: selectionSpacingTranslations,
+    commitTranslations: (_selection, translations, options) => {
+      samples.push(options);
+      apply(entries, translations);
+      return true;
+    },
+  });
+  for (const value of [100, -100, 110]) {
+    assert.equal(write(captured, value, { isCurrent: () => true, interactionId: 'spacing-1', phase: 'update' }), true);
   }
-  assert.deepEqual(publications.map(p => [p.interactionId, p.phase]), [
-    ['spacing-1', 'start'], ['spacing-1', 'update'], ['spacing-1', 'update'],
-  ]);
-  assert.ok(publications.every(p => p.source === 'inspector-selection-spacing'));
-  assert.deepEqual(displays, [{ label: '100', value: 100 }, { label: '-100', value: -100 }, { label: '110', value: 110 }]);
+  assert.equal(samples.length, 3);
+  assert.ok(samples.every(p => p.source === 'inspector-selection-spacing' && p.interactionId === 'spacing-1'
+    && p.interactive && p.persist === false));
+  assert.deepEqual(samples.map(p => p.currentValue), [100, -100, 110]);
   assert.equal(entries[0].worldRect.y, -355);
   assert.equal(entries[1].worldRect.y, -193);
 });
 
 test('generic Y-coordinate presentation leaves a spacing-axis field unchanged', () => {
-  const gap = { dataset: { designAction: 'multi-list-spacing' }, querySelector: () => { throw Error('coordinate cannot overwrite gap'); } };
-  const strong = { textContent: '0' };
-  const position = { dataset: {}, querySelector: selector => selector.includes('strong') ? strong : null };
-  const update = Function('el', 'utils', `
+  let coordinates = 0;
+  const update = Function('publishInspectorPosition', 'publishInspectorLayout', `
     ${between('function updateDesignPropertyFieldPreview(', 'function designInspectorDisplayRectForPosition(')}
     return updateDesignPropertyFieldPreview;
-  `)({ inspectorBody: { querySelectorAll: () => [gap, position] } }, { formatMetric: String });
+  `)(() => coordinates++, () => assert.fail('a Y coordinate must not overwrite list spacing'));
   update('y', -193, '-193');
-  assert.equal(strong.textContent, '-193');
-  assert.equal(gap.dataset.designCurrentValue, undefined);
+  assert.equal(coordinates, 1);
 });
 
 test('spacing publications use the ordered document patch before the single-node preview owner', () => {

@@ -82,17 +82,18 @@ test('toolbar group helpers return fallback defaults when stored tool is invalid
   assert.equal(state.activeMoveTool, 'invalid');
 });
 
-test('active toolbar item resolves draw-mode shortcut object', () => {
-  const { currentActiveToolbarItem, currentDrawToolLabel } = createUtils({
-    state: {
-      activeToolbarMode: 'illustration',
-      activeDrawTool: 'brush',
-      activeTool: 'frame',
-    },
+test('Draw mode remembers the brush preset while the active toolbar item follows tool changes', () => {
+  const { state, currentActiveToolbarItem, currentDrawToolLabel } = createUtils({
+    state: { activeToolbarMode: 'illustration', activeDrawTool: 'brush', activeTool: 'pen' },
   });
-  const item = currentActiveToolbarItem();
-  assert.equal(item.label, 'Brush');
+  assert.equal(currentActiveToolbarItem().label, 'Brush');
+  state.activeTool = 'move';
+  assert.equal(currentActiveToolbarItem().id, 'move');
+  state.activeTool = 'frame';
+  assert.equal(currentActiveToolbarItem().id, 'frame');
   assert.equal(currentDrawToolLabel(), 'Brush');
+  state.activeTool = 'pen';
+  assert.equal(currentActiveToolbarItem().label, 'Brush');
 });
 
 test('active toolbar item maps active non-draw tools by active tool key', () => {

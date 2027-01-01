@@ -21,7 +21,7 @@ export function createInspectorLayoutScalarWriter({
     if (!current?.node || !current.selection?.entries?.length || !lifecycle.isCurrent()) return false;
     const { node, selection } = current;
     const options = { ...lifecycle, history: false, persist: false, interactive: true,
-      scheduleRefresh: false, source: 'inspector-layout-continuous', kind: 'layout',
+      scheduleRefresh: false, source: captured.previewSource || 'inspector-layout-continuous', kind: 'layout',
       preserveSceneDocumentRaster: true, preservePendingSceneDocumentRaster: true,
       preserveCurrentCanvasOnPendingRaster: true, currentValue: value, label: format(value) };
     if (target.kind === 'track') {

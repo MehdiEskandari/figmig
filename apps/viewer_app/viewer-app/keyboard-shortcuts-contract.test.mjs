@@ -246,7 +246,7 @@ test('annotation and paste-over shortcuts route to real persisted behavior', asy
   await assertAnnotationCommandPersistence();
   assert.match(menuSource, /action: 'view\.toggle-annotations'/);
   assert.match(viewerCss, /--figma-cursor-comment: url\("\.\/cursors\/comment\.svg"\) 5 23, crosshair/);
-  assert.match(viewerCss, /\.viewport\.is-vector-edit-bend[^}]*cursor: crosshair/);
+  assert.match(viewerCss, /\.viewport\.is-vector-edit-bend[^}]*cursor: url\("\.\/cursors\/bend\.svg"\) 8 8, crosshair/);
   assert.doesNotMatch(
     viewerCss,
     /figma-cursor-(comment|hand-closed|pencil|scale|text)@|figma-vector-(bend|cut|lasso|paint|shape-builder)@/,
@@ -290,7 +290,7 @@ test('every cursor URL used by the editor resolves to a shipped asset', () => {
     const start = viewerCss.indexOf(`.viewport.is-vector-edit-${tool} .scene-board,`);
     const end = viewerCss.indexOf('}', start);
     assert.notEqual(start, -1, `missing ${tool} cursor rule`);
-    assert.match(viewerCss.slice(start, end), /cursor: crosshair;/);
+    assert.ok(viewerCss.slice(start, end).includes(`cursor: url("./cursors/${tool}.svg") 8 8, crosshair;`));
   }
   for (const [tool, cursor] of Object.entries({ hand: 'grab', 'hand-closed': 'grabbing', scale: 'nwse-resize', pencil: 'crosshair', text: 'text' })) {
     assert.ok(viewerCss.includes(`--figma-cursor-${tool}: ${cursor};`));

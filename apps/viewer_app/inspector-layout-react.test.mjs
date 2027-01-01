@@ -1355,6 +1355,10 @@ test("mixed Text scrub uses the primary authored scalar while presentation stays
     );
   h.get().publish();
   assert.equal(h.get().snapshot.fields[0].value, null);
+  assert.equal(h.get().beginEdit("width"), true);
+  assert.equal(h.get().finishEdit(), true);
+  assert.equal(h.calls.some(row => row[0] === "begin"), false,
+    "leaving Mixed must not apply the primary text width to every selected layer");
   assert.equal(h.get().beginScrub("width", 11, 10, 10), true);
   assert.equal(h.get().scrub.initial, 40.375);
   h.get().moveScrub(11, 13, 10);
@@ -2407,4 +2411,36 @@ test('Grid close restores the dimensions trigger and reopening selects the first
   assert.equal(h.get().changePanel('grid'), true);
   assert.equal(h.get().focus.key, 'track:first:column');
   assert.deepEqual(h.get().trackSelection, { axis: 'column', id: 'a' });
+});
+
+test('untouched Layout dimensions follow new geometry without rounding text on blur', () => {
+  const h = harness();
+  Object.assign(h.node, { type: 'TEXT', layoutMode: 'NONE', width: 120.375 });
+  h.engine.read = ui => h.source.projector.read({ node: h.node, route: 'text' }, ui);
+  h.get().publish();
+  assert.equal(h.get().beginEdit('width'), true);
+  assert.equal(h.get().edit.draft, '120');
+  h.get().finishEdit();
+  assert.equal(h.node.width, 120.375);
+  assert.equal(h.calls.some(row => row[0] === 'begin'), false);
+
+  h.get().beginEdit('width');
+  h.node.width = 147.1;
+  h.get().publish();
+  assert.equal(h.get().edit.draft, '147');
+  h.get().setDraft('152.');
+  h.get().publish();
+  assert.equal(h.get().edit.draft, '152.');
+  h.get().finishEdit();
+  assert.equal(h.node.width, 152);
+});
+
+test('untouched Layout fields do not dispatch the existing Auto gap on focus loss', () => {
+  const h = harness();
+  h.node.primaryAxisAlignItems = 'SPACE_BETWEEN';
+  h.get().publish();
+  h.get().beginEdit('itemSpacing');
+  assert.equal(h.get().edit.draft, 'Auto');
+  h.get().finishEdit();
+  assert.equal(h.calls.some(row => row[0] === 'execute' || row[0] === 'begin'), false);
 });

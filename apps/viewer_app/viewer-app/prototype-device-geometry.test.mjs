@@ -15,10 +15,6 @@ import {
 } from './constraint-resize-utils.js';
 
 const viewerSource = await readFile(new URL('../viewer-app.js', import.meta.url), 'utf8');
-const cameraControllerSource = await readFile(
-  new URL('../interactions/camera-controller.js', import.meta.url),
-  'utf8',
-);
 const viewerMarkup = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 const viewerCss = await readFile(new URL('../viewer.css', import.meta.url), 'utf8');
 
@@ -168,12 +164,10 @@ test('Android Large landscape rotates the bezel CCW and exposes an 800 by 360 ap
 });
 
 test('Present uses one device geometry for camera, clipping mask, and bezel paint', () => {
-  for (const source of [viewerSource, cameraControllerSource]) {
-    assert.match(
-      source,
-      /function canvasChromeInsets\(\) \{\s*(?:\/\/[^\n]*\n\s*)*(?:\/\/[^\n]*\n\s*)*(?:\/\/[^\n]*\n\s*)*if \(state\.prototypePlaybackActive\) \{\s*return \{ left: 0, top: 0, right: 0, bottom: 0 \};/,
-    );
-  }
+  assert.match(
+    viewerSource,
+    /function canvasChromeInsets\(\) \{\s*(?:\/\/[^\n]*\n\s*)*(?:\/\/[^\n]*\n\s*)*(?:\/\/[^\n]*\n\s*)*if \(state\.prototypePlaybackActive\) \{\s*return \{ left: 0, top: 0, right: 0, bottom: 0 \};/,
+  );
   assert.match(
     viewerSource,
     /prototypeDevicePresentationGeometry\(\{[\s\S]*?preset:\s*deviceSettings\.preset,[\s\S]*?viewport,[\s\S]*?frameRect,[\s\S]*?pageBounds:\s*pageBoundsValue,/,

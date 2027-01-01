@@ -85,6 +85,7 @@ export interface PositionEngine {
   execute(command: PositionCommand, context: PositionCommandContext): boolean;
 }
 export interface PositionEdit {
+  readonly dirty: boolean;
   readonly property: PositionProperty;
   readonly token: string | null;
   readonly draft: string;

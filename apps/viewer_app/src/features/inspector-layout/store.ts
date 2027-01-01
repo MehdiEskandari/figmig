@@ -41,6 +41,7 @@ interface Edit {
   readonly field: LayoutField;
   // Persistent inputs can hold a focused draft without native click-edit paint.
   readonly explicit: boolean;
+  readonly dirty: boolean;
   readonly draft: string;
   readonly invalid: boolean;
   readonly composing: boolean;
@@ -308,10 +309,10 @@ export function createInspectorLayoutStore({
         next.editable === scope.editable
       );
     }
-    function field(id: string): LayoutField | null {
-      const existing = get().snapshot?.fields.find((value) => value.id === id);
+    function field(id: string, snapshot = get().snapshot): LayoutField | null {
+      const existing = snapshot?.fields.find((value) => value.id === id);
       if (existing) return existing;
-      const track = get().snapshot?.grid?.tracks.find(
+      const track = snapshot?.grid?.tracks.find(
         (value) => `track:${value.axis}:${value.id}` === id,
       );
       return track
@@ -357,7 +358,13 @@ export function createInspectorLayoutStore({
       const key = JSON.stringify(snapshot);
       if (snapshotKey !== key) {
         snapshotKey = key;
-        set({ snapshot });
+        // A focused field still follows geometry updates until a draft or scrub starts.
+        const { edit, scrub } = get();
+        const latest = edit && !edit.dirty && !scrub && !session
+          ? field(edit.field.id, snapshot) : null;
+        if (edit && latest) {
+          set({ snapshot, edit: { ...edit, field: latest, draft: latest.editorValue, value: latest.value } });
+        } else set({ snapshot });
       }
       if (!snapshot.visible) {
         get().cancelInteractions();
@@ -626,6 +633,7 @@ export function createInspectorLayoutStore({
             edit: {
               field: refreshed,
               explicit: requestFocus,
+              dirty: false,
               draft: refreshed.editorValue,
               invalid: false,
               composing: false,
@@ -644,7 +652,7 @@ export function createInspectorLayoutStore({
         const scope = current(),
           edit = get().edit;
         if (!scope?.editable || !edit || !engine) return false;
-        set({ edit: { ...edit, draft: value, composing, invalid: false } });
+        set({ edit: { ...edit, dirty: true, draft: value, composing, invalid: false } });
         if (composing) return true;
         if (edit.field.row === "gap" && value.trim().toLowerCase() === "auto")
           return true;
@@ -664,6 +672,12 @@ export function createInspectorLayoutStore({
         const edit = get().edit;
         if (!edit) return true;
         if (edit.composing && !cancel) return false;
+        // Formatted text sizes, Mixed baselines and Auto labels are display values.
+        // Simply moving focus must never write them back into the document.
+        if (!edit.dirty && !session) {
+          release(cancel);
+          return !cancel;
+        }
         const spacingProperty = layoutSpacingProperty(edit.field);
         if (
           !cancel &&
@@ -721,7 +735,7 @@ export function createInspectorLayoutStore({
             : edit.field,
           parsed + (key === "ArrowUp" ? 1 : -1) * (shift ? 10 : 1),
         );
-        set({ edit: { ...edit, draft: String(value) } });
+        set({ edit: { ...edit, dirty: true, draft: String(value) } });
         return get().finishEdit();
       },
       beginScrub(id, pointerId, x, y) {
@@ -1198,6 +1212,7 @@ export function createInspectorLayoutStore({
           set({
             edit: {
               ...get().edit!,
+              dirty: true,
               draft: dimension.editorValue,
               invalid: false,
             },

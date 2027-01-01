@@ -56,7 +56,7 @@ export function createToolbarStateUtils({
   }
 
   function currentActiveToolbarItem() {
-    if (state.activeToolbarMode === 'illustration' && state.activeDrawTool) {
+    if (state.activeToolbarMode === 'illustration' && state.activeTool === 'pen' && state.activeDrawTool) {
       return {
         label: currentDrawToolLabel(),
         shortcut: '',

@@ -215,3 +215,57 @@ test('scheduled row/canvas/rename focus preserves a newer explicit focus but per
   activeElement=original;h.state().beginRename('b');h.state().commitRename(undefined,{focusCanvas:true});original.isConnected=false;activeElement=body;const removedOwner=h.state().focus.sequence;assert.equal(h.state().canApplyFocus(removedOwner),true);h.state().applyCanvasFocus(removedOwner);assert.equal(h.calls.filter(value=>value==='focus').length,1);
   const menuItem={isConnected:true,getClientRects:()=>[]};activeElement=menuItem;h.state().beginRename('b');const menuRename=h.state().focus.sequence;activeElement=body;assert.equal(h.state().canApplyFocus(menuRename),true,'Dismissed context-menu actions can still focus the intended rename input');
 });
+
+test('selection refresh keeps a pending rename and its caret, then honors Enter during synchronous republish', () => {
+  const h = harness();
+  h.select({ primaryId: 'b', paintedIds: ['b'], focusOwned: true });
+  h.state().publishTree();
+  h.state().beginRename('b');
+  const pending = h.state().focus;
+  h.state().publishSelection();
+  assert.equal(h.state().focus, pending, 'selection must not redirect the queued rename to its row');
+  h.state().consumeFocus(pending.sequence);
+  const session = h.state().rename.session;
+  h.state().editRename('my partial name', session);
+  h.state().publishTree();
+  assert.equal(h.state().focus.target, 'none', 'returning focus to the row would blur the input');
+  assert.equal(h.state().rename.value, 'my partial name');
+  const run = h.engine.run;
+  h.engine.run = (...args) => { h.state().publishTree(); return run(...args); };
+  assert.equal(h.state().commitRename(session, { focusCanvas: true }), true);
+  assert.equal(h.state().focus.target, 'canvas');
+  assert.equal(commands(h).length, 1);
+});
+
+test('repeated publications preserve pending focus and scroll, and retire stale reveal requests', () => {
+  const h = harness();
+  h.state().publishTree();
+  h.select({ primaryId: 'a', focusOwned: true, revealId: 'a' });
+  h.state().publishSelection();
+  const first = h.state();
+  h.state().publishSelection();
+  h.state().publishTree();
+  assert.equal(h.state().focus, first.focus);
+  assert.equal(h.state().reveal, first.reveal);
+  h.select({ primaryId: 'b', revealId: '' });
+  h.state().publishSelection();
+  assert.equal(h.state().focus.id, 'b');
+  assert.equal(h.state().reveal, null);
+  h.state().consumeReveal(first.reveal.sequence);
+  assert.equal(h.calls.some(([kind]) => kind === 'reveal'), false);
+});
+
+test('tree notification sees a consistent selection and cannot overwrite a newer synchronous selection', () => {
+  const h = harness();
+  h.select({ primaryId: 'a', paintedIds: ['a'], revealId: 'a' });
+  h.engine.treePublished = () => {
+    assert.equal(h.state().rows.get('a').selected, true);
+    assert.equal(h.state().reveal?.id, 'a');
+    h.select({ primaryId: 'b', paintedIds: ['b'], revealId: 'b' });
+    h.state().publishSelection();
+  };
+  h.state().publishTree();
+  assert.equal(h.state().rows.get('a').selected, false);
+  assert.equal(h.state().rows.get('b').selected, true);
+  assert.equal(h.state().reveal.id, 'b');
+});

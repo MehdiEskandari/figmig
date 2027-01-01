@@ -46,22 +46,12 @@ Use this document to choose the first files to inspect. Owner paths are entrypoi
 
 ## Active Viewer Modules
 
-`apps/viewer_app/active-module-graph.test.mjs` rejects active imports from these stale/scaffold trees:
-
-- `rendering/`
-- `interactions/`
-- `modules/rendering/`
-- `modules/interactions/`
-- `modules/state/`
-- `modules/ui/`
-- `viewer-app-integrated.js`
-
-Do not patch those directories for runtime behavior unless the task explicitly activates them and updates the graph test.
+`apps/viewer_app/active-module-graph.test.mjs` follows static imports from `viewer-app.js`, checks that each module resolves within the viewer, and rejects cycles and imports from retired paths.
 
 Active extracted families currently include:
 
 - `core/`: constants, records, ordering, visibility, general utilities
-- `data/`: page order and variable resolution; other files require import verification
+- `data/` covers page order, variable resolution, bindings and inspector catalogs
 - `state/`: initial state and selection controller
 - `engine-host/`: active WebGL/WASM host
 - `inspector/`: active section renderers imported by `viewer-app.js`

@@ -45,14 +45,6 @@ const engineRendererSource = fs.readFileSync(
   path.join(root, 'apps', 'viewer_app', 'engine-host', 'renderer.js'),
   'utf8',
 );
-const extractedRenderHostSource = fs.readFileSync(
-  path.join(root, 'apps', 'viewer_app', 'rendering', 'render-host.js'),
-  'utf8',
-);
-const extractedSceneGpuSource = fs.readFileSync(
-  path.join(root, 'apps', 'viewer_app', 'rendering', 'scene-gpu.js'),
-  'utf8',
-);
 assert.match(
   viewerCssSource,
   /\.scene-stage-content\s*\{[\s\S]*?z-index:\s*13;/,
@@ -433,11 +425,9 @@ assert(!canvasColorSync.includes("el.sceneGpuLayer?.style.setProperty('--canvas'
 assert(!canvasColorSync.includes("el.sceneDocumentLayer?.style.setProperty('--canvas'"), 'the document carrier must inherit the root canvas color instead of duplicating it');
 const renderHostSnapshots = between('function buildRenderHostSnapshots', 'function renderHostSnapshotsFor');
 assert.match(renderHostSnapshots, /const baseSnapshot = \{[\s\S]*?showPage: false,/, 'the base host must not draw a bounds-sized legacy page fill over the inspector-owned infinite canvas');
-assert.match(extractedRenderHostSource, /const baseSnapshot = \{[\s\S]*?showPage: false,/, 'the extracted render host must preserve the same infinite-canvas contract');
 const gpuDocumentSnapshot = between('function buildSceneDocumentGpuSnapshot', 'function renderTextOnPathSvgNode');
 assert(!gpuDocumentSnapshot.includes('document-bg'), 'the native GPU document plane must not add a page-bounds background quad');
 assert(!gpuDocumentSnapshot.includes('documentSnapshot.backgroundColor'), 'the native GPU document plane must reveal the infinite canvas below it');
-assert(!extractedSceneGpuSource.includes('document-bg'), 'the extracted GPU document plane must not reintroduce a page-bounds background quad');
 const tileDocumentLayerDraw = between('function drawSceneDocumentTilesLayer', 'function sceneDocumentGpuReady');
 assert(!tileDocumentLayerDraw.includes('paintCtx.fillRect(snap.pageBounds'), 'the tile canvas must stay transparent outside real document pixels');
 const canvasRenderHostConfig = between('function renderHostConfig', 'function updateGpuBackedState');

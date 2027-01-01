@@ -1126,3 +1126,25 @@ test('typed Position menu metadata preserves the frozen native More and horizont
     for (const option of nativePositionOptions.more) assert.ok(markup.includes(`aria-keyshortcuts="${option.keyShortcut}"`), option.value);
   } finally { inspectorPositionStore.getInitialState = initial;h.adapter.dispose(); }
 });
+
+test('untouched Position fields follow a moved selection and step from its latest value', () => {
+  const h = harness();
+  h.state().beginEdit('x');
+  h.setSnapshot({ fields: [{ ...h.state().snapshot.fields[0], value: 30, editorValue: '30', display: '30' }] });
+  h.adapter.publish();
+  assert.equal(h.state().edit.draft, '30');
+  assert.equal(calls(h, 'begin').length, 0);
+  h.state().step('x', 'ArrowUp');
+  assert.equal(calls(h, 'preview').at(-1)[2], 31);
+});
+
+test('invalid Position replacement cancels its preview instead of committing the last parseable prefix', () => {
+  for (const draft of ['25+', '']) {
+    const h = harness();
+    h.state().beginEdit('x');
+    h.state().setDraft('25');
+    h.state().setDraft(draft);
+    h.state().finishEdit();
+    assert.deepEqual(calls(h, 'finish').map(row => row[2]), ['cancel']);
+  }
+});

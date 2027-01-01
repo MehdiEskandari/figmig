@@ -6,8 +6,17 @@ const titles={move:'Move tools',frame:'Region tools',shape:'Shape tools',pen:'Cr
 export const toolbarButtonClass='quick-tool toolbelt_button--topLevelButtonNew--KhQeE toolbelt_button--topLevelButtonPrimaryPadding--iBHjf';
 export function QuickToolbarToolGroup({group,snapshot,menu}:{group:(typeof TOOL_GROUPS)[number];snapshot:QuickToolbarSnapshot;menu:ToolbarMenu}) {
  const selected=group.items.find(item=>item.id===snapshot.groups[group.key])||group.items[0],expanded=menu===group.menu,active=!(snapshot.vector.visible&&!snapshot.vector.coexist)&&snapshot.activeTool===group.key;
+ // The generic Move command resets the subtool. Reuse the menu's group command
+ // so Hand and Scale re-enter their native sessions when the primary button is clicked.
+ const activatePrimary = () => {
+   if (group.key === 'move' && selected.id !== 'move') {
+     void store.getState().dispatch({ kind: 'group', group: 'move', value: selected.id });
+   } else {
+     void store.getState().dispatch({ kind: 'tool', tool: group.key });
+   }
+ };
  return <div className="quick-tool-group tool_group--toolGroup--dSfxx" role="group" aria-label={selected.label} data-toolbar-group={group.key}>
-  <button className={`${toolbarButtonClass}${active?' toolbelt_button--selectedButton--ebyl7':''}`} type="button" data-quick-tool={group.key} data-toolbar-primary={group.key} aria-label={selected.label} aria-pressed={active} title={selected.shortcut?`${selected.label} (${selected.shortcut})`:selected.label} onClick={()=>void store.getState().dispatch({kind:'tool',tool:group.key})}>
+  <button className={`${toolbarButtonClass}${active?' toolbelt_button--selectedButton--ebyl7':''}`} type="button" data-quick-tool={group.key} data-toolbar-primary={group.key} aria-label={selected.label} aria-pressed={active} title={selected.shortcut?`${selected.label} (${selected.shortcut})`:selected.label} onClick={activatePrimary}>
    <span className="quick-tool-icon-slot" data-toolbar-icon-slot={group.key} aria-hidden="true"><QuickToolbarIcon name={selected.icon}/></span><span className="quick-tool-label">{selected.label}</span><span className="quick-tool-key">{selected.shortcut}</span>
   </button>
   <button id={group.key==='shape'?'quick-shape-toggle':undefined} className={`quick-tool tool_group--flyoutChevron--2HxuG${expanded?' tool_group--flyoutChevronSelected--fcdE-':''}`} type="button" data-quick-toolbar-action="toggle-menu" data-toolbar-toggle="true" data-toolbar-menu-name={group.menu} aria-label={titles[group.key]} aria-haspopup="menu" aria-expanded={expanded} title={titles[group.key]} onClick={()=>store.getState().openMenu(group.menu)} onKeyDown={event=>{if(event.key==='ArrowDown'){event.preventDefault();event.stopPropagation();store.getState().openMenu(group.menu,{toggle:false,focus:true});}}}><span aria-hidden="true"><QuickToolbarIcon name="chevron"/></span></button>
