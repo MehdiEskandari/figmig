@@ -144,7 +144,7 @@ function publishLocalText(
 
 test('local text input and IME composition already use one canonical editor lifecycle', () => {
   const localInput = sourceBetween(
-    'function syncLocalTextEditorInput(textarea)',
+    'function syncLocalTextEditorInput(',
     'function documentTextOnPathTargetAtClientPoint',
   );
   const inputOwner = sourceBetween(
@@ -160,7 +160,7 @@ test('local text input and IME composition already use one canonical editor life
     'function bestDocumentTextParentAtPoint',
   );
 
-  assert.match(inputOwner, /syncLocalTextEditorInput\(textEditor\)/);
+  assert.match(inputOwner, /syncLocalTextEditorInput\(textEditor, nativeEdit\)/);
   assert.match(
     viewerSource,
     /\['keyup', 'compositionend', 'pointerup'\][\s\S]*syncLocalTextEditorSelection\(textEditor\)/,

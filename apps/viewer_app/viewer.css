@@ -42245,7 +42245,8 @@
       z-index: 0;
       display: block;
       box-sizing: border-box;
-      overflow: hidden;
+      /* The shell owns clipping. A line box does not bound accent or descender ink. */
+      overflow: visible;
       pointer-events: none;
       user-select: none;
       font-feature-settings: "ss02" on, "liga" on, "calt" on;
@@ -42260,8 +42261,10 @@
       -webkit-text-fill-color: transparent !important;
       caret-color: #0d99ff !important;
     }
-    .local-text-editor--rich::selection {
+    .local-text-editor::selection {
       background: rgba(13, 153, 255, 0.28);
+    }
+    .local-text-editor--rich::selection {
       color: transparent;
       -webkit-text-fill-color: transparent;
     }
@@ -48164,3 +48167,43 @@ html[data-resolved-theme="light"] :is(.share-modal-invite-button:disabled,
 .design-text-style-editor--react .design-text-style-editor-metrics .design-field { width: 104px; }
 .design-text-style-editor--react .design-text-style-editor-metrics { grid-template-columns: 104px 104px 24px; }
 .design-text-style-editor--react .design-text-style-editor-head { cursor: default; touch-action: none; }
+
+/* The native control still handles IME and keyboard input. Inline runs
+   provide accurate glyph geometry for the selection and insertion point. */
+.local-text-editor-rich-preview.is-hit-testing {
+  z-index: 3;
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.local-text-editor.has-rich-selection {
+  caret-color: transparent !important;
+}
+.local-text-editor.has-rich-selection::selection {
+  background: transparent;
+}
+.rich-text-selection {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.rich-text-selection.is-range {
+  opacity: 0.28;
+}
+.rich-text-selection i {
+  position: absolute;
+  background: #0d99ff;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rich-text-selection .is-caret {
+    animation: rich-text-blink 1.1s step-end infinite;
+  }
+  @keyframes rich-text-blink {
+    50% { opacity: 0; }
+  }
+}
+.rich-text-end::after,
+.text-overlay-content[data-trailing-break]::after {
+  content: '\200b';
+}

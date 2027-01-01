@@ -138,8 +138,8 @@ test('IME owns terminal keys until composition ends', () => {
 
 test('inline input, terminal behavior, and outside blur stay with their narrow owners', () => {
   const input = sourceBetween(
-    'function syncDocumentTextEditorInput(textarea)',
-    'function syncLocalTextEditorInput(textarea)',
+    'function syncDocumentTextEditorInput(',
+    'function syncLocalTextEditorInput(',
   );
   const keydown = sourceBetween(
     "el.sceneStageContent?.addEventListener('keydown', (event) => {",

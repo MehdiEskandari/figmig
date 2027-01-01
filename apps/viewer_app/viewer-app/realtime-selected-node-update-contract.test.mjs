@@ -2,6 +2,7 @@ import { createLayersDisclosureHarness } from './layers-disclosure-test-harness.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { createTextInputHistory } from './text-input-history.js';
 import { viewerFunctionSource } from './viewer-function-test-support.mjs';
 import * as Y from 'yjs';
 
@@ -264,6 +265,7 @@ function actualTextEditorRealtimeSync({ state, textarea, autosizeCalls }) {
   return Function(
     'state',
     'el',
+    'nativeTextHistory',
     'HTMLTextAreaElement',
     'remapTextSelection',
     'autosizeSceneTextarea',
@@ -301,6 +303,7 @@ function actualTextEditorRealtimeSync({ state, textarea, autosizeCalls }) {
         querySelector: () => textarea,
       },
     },
+    createTextInputHistory(),
     FakeTextAreaElement,
     remapTextSelection,
     (input) => autosizeCalls.push(input.value),

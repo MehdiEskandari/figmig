@@ -140,6 +140,7 @@ function editorPresentationHarness({ withRichPreview = true, editedText = 'ABC' 
     'function syncActiveTextEditorPresentationDom(record)',
     'function syncDocumentTextEditorInput(',
   ), 'syncActiveTextEditorPresentationDom', {
+    refreshRichTextSelection: () => {},
     state,
     activeTextEditorOwnsPresentationRecord: (node) => node.id === editor.documentNodeId,
     el: { sceneStageContent: { querySelector: () => textarea } },
@@ -154,6 +155,10 @@ function editorPresentationHarness({ withRichPreview = true, editedText = 'ABC' 
     currentPage: () => null,
     isTextOnPathNode: () => false,
     documentDomTextOverlayVerticalAlign: () => 'flex-start',
+    documentTextEditorColor: () => '#111',
+    textCaseTransform: () => 'none',
+    textFontFeatureSettingsCss: () => 'normal',
+    textKerningCss: () => 'normal',
     sceneTextRichMarkup: (node) => `<b>${node.text[0]}</b>${node.text.slice(1)}`,
     sceneTextDecodedSingleLinePlacement,
     sceneDocumentNodeLocalWidth: (node) => node.width,

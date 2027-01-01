@@ -614,9 +614,8 @@ export function tupleValue(tuple, index, fallback = 0) {
 }
 
 export function tupleIndices(tuple) {
-  return Array.from(tuple || [])
-    .map((value) => Math.round(Number(value) || -1))
-    .filter((value) => value >= 0);
+  // Rust returns zero-based indices. Zero is a valid first layer.
+  return Array.from(tuple || []).filter(value => Number.isInteger(value) && value >= 0);
 }
 
 export function initializeWasmEngineRuntime(module) {
@@ -1014,10 +1013,10 @@ export class WasmEngineBridge {
   }
 
   hitTestNodeAtWorldPoint(worldX, worldY) {
-    const hitIndex = Math.round(Number(this.engine.hit_test_node_at_world_point(
+    const hitIndex = this.engine.hit_test_node_at_world_point(
       Number(worldX) || 0,
       Number(worldY) || 0,
-    )) || -1);
+    );
     return hitIndex >= 0 ? this.scene?.interactionNodes?.[hitIndex]?.sourceId || null : null;
   }
 

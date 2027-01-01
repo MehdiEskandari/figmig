@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { textInputHistoryBoundary } from './text-input-history.js';
 
 import {
   applyTextStylePatch,
@@ -42,7 +43,7 @@ function harness({
   const calls = { wholeNode: 0, range: 0, history: 0, persisted: 0 };
   class FakeTextarea {}
   const dependencies = {
-    state, nodeById,
+    state, nodeById, textInputHistoryBoundary,
     HTMLTextAreaElement: FakeTextarea,
     selectedNode: () => nodeById.get(original.id),
     viewerSessionAllowsMutation: () => true,

@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { textInputHistoryBoundary } from './text-input-history.js';
 import { RTL_TEXT_RE } from './scene-document-constants.js';
 import { viewerFunctionSource } from './viewer-function-test-support.mjs';
+import {
+  applyTextStylePatch, hasTextStylePatch, normalizeTextStyleRuns, remapTextStyleRuns, textStyleSegments,
+} from './text-style-run-utils.js';
 import {
   NATIVE_TEXT_TOOL_DEFAULTS,
   captureNativeTextToolTypography,
@@ -14,6 +18,7 @@ import {
   nativeTextMetricMutationPlan,
   nativeTextInspectorMutationResult,
   nativeTextPointerTarget,
+  nativeTextWrappedLines,
   normalizeTextAutoResizeMode,
   nativeTextToolTypographyPatch,
 } from './native-text-tool-utils.js';
@@ -519,7 +524,7 @@ test('remembered linked typography resolves the current style definition at crea
 test('viewer routes Text gesture completion through native insertion, selection, and mode-aware live sync', async () => {
   const source = await readFile(new URL('../viewer-app.js', import.meta.url), 'utf8');
   const createBody = source.match(/function createDocumentTextNodeAt\(event\) \{[\s\S]*?\n    \}\n\n    function addTextAnnotationAt/)?.[0] || '';
-  const liveBody = source.match(/function syncDocumentTextEditorInput\(textarea\) \{[\s\S]*?\n    \}\n\n    function syncLocalTextEditorInput/)?.[0] || '';
+  const liveBody = viewerFunctionSource(source, 'syncDocumentTextEditorInput');
   const pointerBody = source.match(/el\.sceneStage\.addEventListener\('pointerdown',[\s\S]*?if \(beginGradientHandleDrag/)?.[0] || '';
 
   assert.match(createBody, /insertNativeDocumentNode\(nextNode, \{ historyLabel: 'create text' \}\)/);
@@ -565,9 +570,168 @@ function viewerFunctions(context, ...names) {
   return Function(...Object.keys(context), declarations + '\nreturn {' + names.join(',') + '};')(...Object.values(context));
 }
 
+test('adding a hard break and a shorter line preserves an imported label’s exact width', () => {
+  const sourceText = 'Choose your finish.';
+  const baseline = { sourceText, sourceWidth: 109, sourceMeasuredWidth: 108.6, measuredWidth: 108.6 };
+  for (const text of [sourceText + '\n', sourceText + '\nOK', 'OK\n' + sourceText]) {
+    assert.equal(nativeTextCalibratedAutoWidth({ ...baseline, text }), 109);
+  }
+  assert.ok(nativeTextCalibratedAutoWidth({ ...baseline, text: sourceText + '\nA much longer line', measuredWidth: 130 }) > 109);
+});
+
+function styledAutoWidthTools() {
+  const ctx = {
+    font: '',
+    measureText(text) {
+      const [, weight, size] = this.font.match(/normal (\d+) ([\d.]+)px/);
+      return { width: text.length * Number(size) * (Number(weight) === 700 ? 28 : 26) / 48 };
+    },
+  };
+  return viewerFunctions({
+    sceneDocumentTextMeasureContext: ctx, refreshSceneDocumentFonts() {}, sceneTextMetricCalibrationCurrent: () => false,
+    sceneFontFamilyCssValue: String, textFontWeight: node => node.fontWeight ?? 400,
+    sceneTextMetricScaleX: () => 1, sceneTextMetricLetterSpacingAdjustmentPx: () => 0,
+    normalizedTextMetricScaleX: n => n || 1, normalizedTextMetricLetterSpacingAdjustmentPx: n => n || 0,
+    letterSpacingCss: () => '0px', roundMetric: n => n, splitSceneTextGraphemes: Array.from,
+    applyTextCase: (s, t) => t === 'UPPER' ? s.toUpperCase() : s,
+    textStyleSegments, normalizeTextAutoResizeMode, nativeTextResizeMetrics, nativeTextCalibratedAutoWidth,
+    nativeTextLineHeightPx, nativeTextAutoSizeMetrics, NATIVE_TEXT_TOOL_DEFAULTS,
+  }, 'lineHeightCss', 'textFontStyle', 'sceneTextBaseRunStyle', 'sceneTextStyleSegmentFontDeclaration',
+  'sceneTextFontDeclaration', 'sceneTextStyleSegmentLetterSpacingPx', 'textRunHasMetrics', 'styledTextAutoSize',
+  'nativeDocumentTextResizeMetrics', 'textHorizontalAlign', 'textEditorInsertionAnchorX', 'autoWidthTextStyleBox');
+}
+
+const mixedTextLabel = {
+  id: 'a', text: 'aaa', type: 'TEXT', fontFamily: 'Inter', fontStyle: 'Regular', fontWeight: 400, fontSize: 48,
+  lineHeightUnit: 'AUTO', lineHeightPx: 60, textAutoResize: 'WIDTH_AND_HEIGHT', x: 10, width: 105, height: 60,
+  textStyleRuns: [{ start: 1, end: 2, fontWeight: 700 }],
+};
+
+test('auto-width measures remapped runs after deleting the first or middle of three identical characters', () => {
+  const { nativeDocumentTextResizeMetrics: measure } = styledAutoWidthTools();
+  const node = mixedTextLabel;
+  for (const [selectionStart, width] of [[0, 54], [1, 52]]) {
+    const textStyleRuns = remapTextStyleRuns(node.text, 'aa', node.textStyleRuns, { selectionStart, selectionEnd: selectionStart + 1 });
+    const metrics = measure(node, 'aa', node.textAutoResize, {
+      textStyleRuns, metricBaseline: { sourceText: node.text, sourceWidth: node.width },
+    });
+    assert.equal(metrics.width, width);
+  }
+  const textStyleRuns = [{ start: 1, end: 2, fontSize: 96, fontWeight: 700, letterSpacing: 2, letterSpacingUnit: 'PIXELS' }];
+  const metrics = measure(node, 'aaa\na', node.textAutoResize, { textStyleRuns });
+  assert.equal(metrics.width, 110);
+  assert.equal(metrics.height, 180);
+  assert.equal(measure(node, 'aaa\na', 'NONE', { textStyleRuns }).width, node.width);
+});
+
+test('range formatting changes the auto-width box around the insertion anchor and keeps unrelated updates intact', () => {
+  const tools = styledAutoWidthTools();
+  for (const [textAlignHorizontal, x] of [['LEFT', 10], ['CENTER', 9], ['RIGHT', 8]]) {
+    const node = { ...mixedTextLabel, textAlignHorizontal, width: 78, textStyleRuns: [], name: 'Updated name' };
+    const state = { localTextEditor: {
+      documentNodeId: node.id, originalText: 'aa', text: 'aaa', selectionStart: 1, selectionEnd: 2,
+      authoredTextStyleRuns: [], textStyleRuns: [], insertionAnchorX: textAlignHorizontal === 'LEFT' ? 10 : null,
+    } };
+    let updated;
+    const { commitActiveTextStyleRangePatch } = viewerFunctions({
+      ...tools, state, nodeById: new Map([[node.id, node]]), HTMLTextAreaElement: class {}, el: {}, textInputHistoryBoundary,
+      applyTextStylePatch, hasTextStylePatch, normalizeTextStyleRuns,
+      captureLocalHistoryCursor() {}, pushLocalHistorySnapshot() {}, persistLocalScene() {},
+      syncNodeBranchRecordsFast(changes) { updated = changes[0].node; return true; },
+    }, 'commitActiveTextStyleRangePatch');
+    assert.equal(commitActiveTextStyleRangePatch({ fontWeight: 700 }), true);
+    assert.equal(updated.name, node.name);
+    assert.equal(updated.text, 'aaa');
+    assert.equal(updated.width, 80);
+    assert.equal(updated.x, x);
+    assert.equal(state.localTextEditor.width, 80);
+  }
+});
+
 const directionTools = viewerFunctions({
   RTL_TEXT_RE, renderedTextContent: node => node.text,
 }, 'textDirectionForContent', 'explicitTextDirection', 'textDirectionForNode', 'textUnicodeBidi');
+
+test('new labels follow the first strong letter unless the text tool remembered an explicit direction', () => {
+  const { textDirectionForNode, textUnicodeBidi } = directionTools;
+  const fresh = nativeTextToolTypographyPatch();
+  assert.equal(textDirectionForNode({ ...fresh, text: '۱۲۰ + سلام!' }), 'rtl');
+  assert.equal(textDirectionForNode({ ...fresh, text: '۱۲۰ + Apple' }), 'ltr');
+  assert.equal(textUnicodeBidi(fresh), 'plaintext');
+  for (const [source, text, expected] of [
+    [{ paragraphDirection: 'LTR' }, 'سلام', 'ltr'],
+    [{ textDirection: 'RTL' }, 'Hello', 'rtl'],
+  ]) {
+    const remembered = nativeTextToolTypographyPatch(captureNativeTextToolTypography(source));
+    assert.equal(textDirectionForNode({ ...remembered, text }), expected);
+    assert.equal(textUnicodeBidi(remembered), 'isolate');
+  }
+});
+
+test('text tool, inline editor and rendered labels agree on Auto and explicit line advances', () => {
+  const { lineHeightCss, documentTextEditorLineHeight, nativeDocumentTextResizeMetrics } = viewerFunctions({
+    sceneTextMetricCalibrationCurrent: () => false, documentTextEditorDecodedLines: () => [],
+    decodedTextLineHeight: (_, fallback) => fallback, roundMetric: n => n,
+    sceneFontFamilyCssValue: n => n, textFontWeight: () => 400, textFontStyle: () => 'normal',
+    sceneTextMetricScaleX: () => 1, sceneTextMetricLetterSpacingAdjustmentPx: () => 0,
+    letterSpacingCss: () => '0px', sceneDocumentTextMeasureContext: null, applyTextCase: text => text,
+    nativeTextResizeMetrics, normalizeTextAutoResizeMode, nativeTextCalibratedAutoWidth,
+    nativeTextLineHeightPx, NATIVE_TEXT_TOOL_DEFAULTS,
+  }, 'lineHeightCss', 'documentTextEditorLineHeight', 'nativeDocumentTextResizeMetrics');
+  for (const [style, expected] of [
+    [{}, 15],
+    [{ fontSize: 12, lineHeight: 10, lineHeightUnit: 'PIXELS' }, 10],
+    [{ fontSize: 24, lineHeight: 120, lineHeightUnit: 'PIXELS' }, 120],
+    [{ fontSize: 64, lineHeight: 48, lineHeightUnit: 'PIXELS' }, 48],
+    [{ fontSize: 64, lineHeight: 75, lineHeightUnit: 'PERCENT' }, 48],
+  ]) {
+    const node = { ...nativeTextToolTypographyPatch(style), type: 'TEXT', width: 400 };
+    assert.equal(lineHeightCss(node), expected + 'px');
+    assert.equal(documentTextEditorLineHeight(node), expected);
+    for (const mode of ['WIDTH_AND_HEIGHT', 'HEIGHT']) {
+      const { lineHeightPx, height } = nativeDocumentTextResizeMetrics(node, 'Hi\nHi', mode);
+      assert.equal(lineHeightPx, expected);
+      assert.equal(height, 2 * expected);
+    }
+  }
+  assert.equal(lineHeightCss({ fontSize: 12, lineHeightUnit: 'AUTO', lineHeightPx: 15, lineHeight: 150 }), '15px');
+  assert.equal(lineHeightCss({ fontSize: 12, lineHeightUnit: 'PIXELS', lineHeightPx: 10 }), '10px');
+  assert.equal(lineHeightCss({ fontSize: 12, lineHeightUnit: 'RAW', lineHeight: 1.5 }), '18px');
+});
+
+test('unbroken text and hyphenated words wrap identically in canvas and sizing without splitting graphemes', () => {
+  const measureLine = line => line.length * 10;
+  const { sceneDocumentWrappedTextLines } = viewerFunctions({
+    renderedTextContent: node => node.text, sceneTextDecodedLineEntries: () => [],
+    sceneDocumentTextMeasureContext: { measureText: line => ({ width: measureLine(line) }) },
+    refreshSceneDocumentFonts: () => {}, sceneFontFamilyCssValue: () => 'Inter',
+    sceneTextEffectiveLetterSpacingPx: () => 0, sceneTextMetricScaleX: () => 1,
+    textFontWeight: () => 400, textFontStyle: () => 'normal', textTruncationEnabled: () => false,
+    nativeTextWrappedLines,
+  }, 'sceneDocumentWrappedTextLines', 'sceneTextLineWidth');
+  for (const [text, width, expected] of [
+    ['abcdefghij', 30, ['abc', 'def', 'ghi', 'j']],
+    ['a b-c d', 40, ['a b-', 'c d']],
+    ['a\n\n👩‍💻x\u2028', 20, ['a', '', '👩‍💻', 'x', '']],
+    ['ا\u0650ب', 10, ['ا\u0650', 'ب']],
+  ]) {
+    const metrics = nativeTextResizeMetrics({ text, width, mode: 'HEIGHT', lineHeightPx: 15, measureLine });
+    assert.deepEqual(sceneDocumentWrappedTextLines({ text, width, textAutoResize: 'HEIGHT' }), expected);
+    assert.equal(metrics.height, 15 * expected.length);
+  }
+  assert.deepEqual(sceneDocumentWrappedTextLines({ text: 'abc', width: 10, textAutoResize: 'WIDTH_AND_HEIGHT' }), ['abc']);
+});
+
+test('a pasted unbroken label avoids quadratic prefix measurements', () => {
+  const text = 'x'.repeat(10000);
+  let measuredCharacters = 0;
+  const lines = nativeTextWrappedLines(text, 5000, line => {
+    measuredCharacters += line.length;
+    return line.length;
+  });
+  assert.deepEqual(lines, [text.slice(0, 5000), text.slice(5000)]);
+  assert.ok(measuredCharacters < 20 * text.length);
+});
 
 test('auto direction follows the first strong letter, authored text direction wins', () => {
   const { textDirectionForContent: direction, textDirectionForNode: nodeDirection, textUnicodeBidi } = directionTools;
@@ -591,6 +755,7 @@ test('visible rich text and its textarea share direction, line height and wrappi
   const editor = { documentNodeId: 'label', width: 120, height: 100, lineHeightPx: 20,
     textStyleRuns: [{ start: 0, end: 1, fontWeight: 700 }] };
   const { syncActiveTextEditorPresentationDom: sync } = viewerFunctions({
+    refreshRichTextSelection: () => {},
     state: { localTextEditor: editor }, HTMLElement: Element, HTMLTextAreaElement: Textarea,
     ...directionTools, currentPage: () => null, isTextOnPathNode: () => false,
     el: { sceneStageContent: { querySelector: () => input } },
@@ -599,18 +764,34 @@ test('visible rich text and its textarea share direction, line height and wrappi
     documentDomTextOverlayAutoBaselineShift: () => 0, documentDomTextOverlayVerticalAlign: () => 'center',
     sceneDocumentWrappedTextLines: node => node.text.split('\n'), sceneTextDecodedSingleLinePlacement: () => null,
     textHorizontalAlign: () => 'center', sceneTextRichMarkup: node => node.text,
-  }, 'activeTextEditorOwnsPresentationRecord', 'syncActiveTextEditorPresentationDom');
+    documentTextEditorColor: node => node.color, localTextFillColor: node => node.color,
+  }, 'activeTextEditorOwnsPresentationRecord', 'syncActiveTextEditorPresentationDom',
+    'textCaseTransform', 'textFeatureSettings', 'textFontFeatureSettingsCss', 'textKerningCss');
   for (const [text, direction, rows] of [['سلام abc', 'rtl', 1], ['abc سلام', 'ltr', 1], ['a\nb', 'ltr', 2], ['wrapped', 'ltr', 3]]) {
     editor.text = text;
     editor.wrappedLineCount = rows;
-    sync({ id: 'label', text });
+    sync({id: 'label', text, textCase: 'UPPER', textFeatures: {kern: false, liga: false}, color: '#137bbc'});
     assert.equal(input.dir, direction);
     assert.equal(preview.dir, direction);
     assert.equal(input.style.height, rows * 20 + 'px');
     assert.equal(preview.style.height, input.style.height);
     assert.equal(preview.style.top, (100 - rows * 20) / 2 + 'px');
     assert.equal(shell.style.height, '100px');
+    assert.equal(preview.innerHTML, text);
+    for (const element of [input, preview]) {
+      assert.equal(element.style.textTransform, 'uppercase');
+      assert.equal(element.style.fontKerning, 'none');
+      assert.match(element.style.fontFeatureSettings, /'liga' 0/);
+      assert.equal(element.style.color, '#137bbc');
+    }
   }
+  editor.documentNodeId = null;
+  editor.objectId = 'local';
+  sync({id: 'local', kind: 'text', text: editor.text, textCase: 'LOWER', color: '#13375c'});
+  assert.equal(preview.style.color, '#13375c');
+  assert.equal(preview.style.textTransform, 'lowercase');
+  assert.equal(preview.style.fontKerning, 'normal');
+  assert.equal(preview.style.top, '0px');
 });
 
 test('a narrow centered document label retains its own line box and pending focus cannot steal selection', () => {

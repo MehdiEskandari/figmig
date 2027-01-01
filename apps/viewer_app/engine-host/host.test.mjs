@@ -1,11 +1,29 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { initializeWasmEngineRuntime } from './bridges.js';
+import { initializeWasmEngineRuntime, MockEngineBridge, WasmEngineBridge } from './bridges.js';
 import { EngineHost } from './host.js';
 import { projectCommand } from './projector.js';
 import { GpuResourceRegistry } from './resources.js';
 import { normalizePaintedRect, normalizeSceneSnapshot } from './snapshot.js';
+
+test('WASM preserves index zero for text hit tests, visible layers and frame labels', () => {
+  const first = { sourceId: 'title', rect: { x: 10, y: 25, w: 109, h: 15 } };
+  const scene = { bounds: { x: 0, y: 0, w: 300, h: 300 }, interactionNodes: [first], frameLabelNodes: [first] };
+  class Engine {
+    set_scene_snapshot_json() {}
+    hit_test_node_at_world_point(x) { return x < 10 ? -1 : 0; }
+    visible_interaction_node_indices() { return Uint32Array.of(0); }
+    visible_frame_label_indices() { return Uint32Array.of(0); }
+  }
+  for (const bridge of [new MockEngineBridge(), new WasmEngineBridge({ Engine })]) {
+    bridge.setScene(scene);
+    assert.equal(bridge.hitTestNodeAtWorldPoint(30, 30), 'title');
+    assert.equal(bridge.hitTestNodeAtWorldPoint(5, 30), null);
+    assert.deepEqual(bridge.visibleInteractionNodeIndices(), [0]);
+    assert.deepEqual(bridge.visibleFrameLabelIndices(), [0]);
+  }
+});
 
 test('WASM bootstrap uses the current object-form wasm-bindgen initializer contract', async () => {
   const previousDocument = globalThis.document;

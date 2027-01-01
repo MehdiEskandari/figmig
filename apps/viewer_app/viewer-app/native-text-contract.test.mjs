@@ -253,11 +253,11 @@ test('Text typography memory persists per session and covers shared selection pl
 test('Text input publishes one same-frame resize/name update to Canvas, Layers, Inspector, and a11y', () => {
   const layerNameSyncSource = sourceBetween(
     'function syncSidebarLayerNodeName(node)',
-    'function syncDocumentTextEditorInput(textarea)',
+    'function syncDocumentTextEditorInput(',
   );
   const inputSource = sourceBetween(
-    'function syncDocumentTextEditorInput(textarea)',
-    'function syncLocalTextEditorInput(textarea)',
+    'function syncDocumentTextEditorInput(',
+    'function syncLocalTextEditorInput(',
   );
   const inspectorPresentation = sourceBetween(
     "immediateLocalPresentation.subscribe('inspector', (snapshot) => {",
@@ -293,7 +293,7 @@ test('Text input publishes one same-frame resize/name update to Canvas, Layers, 
 test('inspector Text content commits through the persistent imported metric baseline', () => {
   const autosizeOwner = sourceBetween(
     'function textNodeWithInspectorMutationAutoSize(sourceNode, draftNode)',
-    'function syncDocumentTextEditorInput(textarea)',
+    'function syncDocumentTextEditorInput(',
   );
   const commitOwner = sourceBetween(
     'function commitSelectedNodeMutation(mutator, target = null, options = {})',
@@ -431,7 +431,7 @@ test('Imported Text editor keeps the decoded line box instead of the local-tool 
   assert.match(editorMarkup, /documentDomTextOverlayVerticalAlign\(documentNode\)/);
   assert.match(editorAutosize, /const minHeight = Math\.max\(Number\(textarea\.dataset\.minHeight\) \|\| 24, 24\)/);
   assert.match(editorAutosize, /textarea\.dataset\.documentTextEditor === 'true'[\s\S]*const documentMinHeight = Math\.max\(Number\(textarea\.dataset\.minHeight\) \|\| 1, 1\)/);
-  assert.match(editorAutosize, /const nextHeight = Math\.max\(textarea\.scrollHeight, documentMinHeight, 1\)/);
+  assert.match(editorAutosize, /const nextHeight = textarea\.classList\?\.contains\('local-text-editor--rich'\)\s*\? documentMinHeight\s*: Math\.max\(textarea\.scrollHeight, documentMinHeight, 1\)/);
 });
 
 test('Imported Text metric calibration survives live typing and the commit handoff', () => {
@@ -440,8 +440,8 @@ test('Imported Text metric calibration survives live typing and the commit hando
     'function documentTextEditorColor(node)',
   );
   const liveInput = sourceBetween(
-    'function syncDocumentTextEditorInput(textarea)',
-    'function syncLocalTextEditorInput(textarea)',
+    'function syncDocumentTextEditorInput(',
+    'function syncLocalTextEditorInput(',
   );
   const commit = sourceBetween(
     'function commitLocalTextEditor()',
@@ -461,7 +461,7 @@ test('Imported Text metric calibration survives live typing and the commit hando
   assert.match(calibrationOwner, /textMetricBaselineY:/);
   assert.match(calibrationOwner, /textMetricSignature: sceneTextMetricCalibrationSignature\(next\)/);
   assert.match(liveInput, /nativeDocumentTextResizeMetrics\(node, text, node\.textAutoResize, \{[\s\S]*textMetricScaleX: editor\.textMetricScaleX,[\s\S]*textMetricLineHeightPx: editor\.textMetricLineHeightPx/);
-  assert.match(liveInput, /const nextNode = textNodeWithEditorMetricCalibration\(\{/);
+  assert.match(liveInput, /const nextNode = reverted\s*\? cloneNodeRecord\(reverted\.changes\[0\]\.before\)\s*: textNodeWithEditorMetricCalibration\(\{/);
   assert.match(liveInput, /deferredDerivedCaches: true/);
   assert.match(liveInput, /deferDerivedCaches: true/);
   assert.doesNotMatch(liveInput, /publishScenePerformanceAuditSnapshot\(\)/);
@@ -482,7 +482,7 @@ test('legacy local Text shares sizing, editor, inspector, and persistence owners
     'function openDocumentTextEditor(nodeId, options = {})',
   );
   const liveSource = sourceBetween(
-    'function syncLocalTextEditorInput(textarea)',
+    'function syncLocalTextEditorInput(',
     'function createDocumentTextNodeAt(event)',
   );
   const inspectorWriteback = sourceBetween(
@@ -507,7 +507,7 @@ test('legacy local Text shares sizing, editor, inspector, and persistence owners
   assert.doesNotMatch(liveSource, /replaceLocalObjectsState\(/);
   assert.doesNotMatch(liveSource, /renderInspector\(\)/);
   assert.doesNotMatch(liveSource, /renderCanvas\(/);
-  assert.match(inputDispatch, /syncDocumentTextEditorInput\(textEditor\)[\s\S]*syncLocalTextEditorInput\(textEditor\)/);
+  assert.match(inputDispatch, /syncDocumentTextEditorInput\(textEditor, nativeEdit\)[\s\S]*syncLocalTextEditorInput\(textEditor, nativeEdit\)/);
   assert.match(inspectorWriteback, /nextObject\.text\s*=\s*String\(draftNode\.text \|\| ''\)/);
 });
 
@@ -586,8 +586,8 @@ test('clicking outside also discards an untouched empty Text-tool node', () => {
 
 test('centered auto-width Text keeps the click insertion anchor during live typing', () => {
   const syncSource = sourceBetween(
-    'function syncDocumentTextEditorInput(textarea)',
-    'function syncLocalTextEditorInput(textarea)',
+    'function syncDocumentTextEditorInput(',
+    'function syncLocalTextEditorInput(',
   );
   const creationSource = sourceBetween(
     'function createDocumentTextNodeAt(event)',
@@ -609,14 +609,15 @@ test('Text creation keeps its insertion undo while imported live typing uses one
     'function addTextAnnotationAt(event)',
   );
   const inputSource = sourceBetween(
-    'function syncDocumentTextEditorInput(textarea)',
-    'function syncLocalTextEditorInput(textarea)',
+    'function syncDocumentTextEditorInput(',
+    'function syncLocalTextEditorInput(',
   );
 
   assert.equal(occurrences(insertionSource, /pushLocalHistorySnapshot\(/g), 1);
   assert.equal(occurrences(creationSource, /insertNativeDocumentNode\(/g), 1);
   assert.doesNotMatch(creationSource, /pushLocalHistorySnapshot\(/);
-  assert.match(inputSource, /const shouldCaptureDocumentHistory = startsLiveHistory && !editor\.createdByTextTool/);
+  assert.match(inputSource, /const separateTyping = !editor\.createdByTextTool \|\| !!editor\.originalText/);
+  assert.match(inputSource, /const shouldCaptureDocumentHistory = startsLiveHistory && separateTyping/);
   assert.doesNotMatch(inputSource, /pushLocalHistorySnapshot\('edit text'/);
   assert.match(inputSource, /pushDocumentNodeChangesHistorySnapshot\('edit text', \[\{/);
   assert.match(inputSource, /textEditorHistory:\s*\{/);

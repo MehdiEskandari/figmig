@@ -69,24 +69,39 @@ function normalizedIndex(value, textLength) {
   return Math.max(0, Math.min(Math.trunc(numeric), textLength));
 }
 
+function appendRun(target, start, end, style) {
+  if (end <= start || !Object.keys(style).length) return;
+  const previous = target[target.length - 1];
+  if (previous?.end === start && stylesEqual(runStyle(previous), style)) {
+    previous.end = end;
+  } else {
+    target.push({ start, end, ...style });
+  }
+}
+
 export function normalizeTextStyleRuns(runs, textLength) {
   const length = normalizedLength(textLength);
   if (!length || !Array.isArray(runs) || !runs.length) {
     return [];
   }
   const candidates = runs
-    .map((run, order) => ({
+    .map((run) => ({
       start: normalizedIndex(run?.start ?? run?.startCharacter, length),
       end: normalizedIndex(run?.end ?? run?.endCharacter, length),
-      order,
       style: runStyle(run),
     }))
     .filter((run) => run.end > run.start && Object.keys(run.style).length);
   if (!candidates.length) {
     return [];
   }
-  const boundaries = [...new Set(candidates.flatMap((run) => [run.start, run.end]))].sort((a, b) => a - b);
   const normalized = [];
+  // The live editor supplies already ordered, disjoint ranges on each input.
+  // Only overlapping or unsorted layers need the full override resolution.
+  if (candidates.every((run, i) => !i || candidates[i - 1].end <= run.start)) {
+    for (const { start, end, style } of candidates) appendRun(normalized, start, end, style);
+    return normalized;
+  }
+  const boundaries = [...new Set(candidates.flatMap((run) => [run.start, run.end]))].sort((a, b) => a - b);
   for (let index = 0; index < boundaries.length - 1; index += 1) {
     const start = boundaries[index];
     const end = boundaries[index + 1];
@@ -97,13 +112,7 @@ export function normalizeTextStyleRuns(runs, textLength) {
         Object.assign(style, cloneRunValue(candidate.style));
       }
     }
-    if (!Object.keys(style).length) continue;
-    const previous = normalized[normalized.length - 1];
-    if (previous && previous.end === start && stylesEqual(runStyle(previous), style)) {
-      previous.end = end;
-    } else {
-      normalized.push({ start, end, ...style });
-    }
+    appendRun(normalized, start, end, style);
   }
   return normalized;
 }
@@ -127,11 +136,13 @@ export function textStyleSegments(text, runs, baseStyle = {}) {
   const normalized = normalizeTextStyleRuns(runs, source.length);
   const boundaries = [...new Set([0, source.length, ...normalized.flatMap((run) => [run.start, run.end])])]
     .sort((a, b) => a - b);
+  let cursor = 0;
   return boundaries.slice(0, -1).map((start, index) => {
     const end = boundaries[index + 1];
     const style = { ...cloneRunValue(baseStyle) };
-    const override = normalized.find((run) => run.start <= start && run.end >= end);
-    if (override) Object.assign(style, runStyle(override));
+    while (cursor < normalized.length && normalized[cursor].end <= start) cursor += 1;
+    const override = normalized[cursor];
+    if (override && override.start <= start) Object.assign(style, runStyle(override));
     return { start, end, text: source.slice(start, end), style };
   }).filter((segment) => segment.end > segment.start);
 }
@@ -152,11 +163,14 @@ export function applyTextStylePatch(runs, startValue, endValue, patch, textLengt
     ...normalized.flatMap((run) => [run.start, run.end]),
   ])].sort((a, b) => a - b);
   const next = [];
+  let cursor = 0;
   for (let index = 0; index < boundaries.length - 1; index += 1) {
     const segmentStart = boundaries[index];
     const segmentEnd = boundaries[index + 1];
     if (segmentEnd <= segmentStart) continue;
-    const style = textStyleAtIndex(normalized, segmentStart, length);
+    while (cursor < normalized.length && normalized[cursor].end <= segmentStart) cursor += 1;
+    const run = normalized[cursor];
+    const style = run && run.start <= segmentStart ? runStyle(run) : {};
     if (segmentStart >= start && segmentEnd <= end) {
       for (const field of TEXT_STYLE_RUN_FIELDS) {
         if (!Object.prototype.hasOwnProperty.call(patch, field)) continue;
@@ -167,11 +181,9 @@ export function applyTextStylePatch(runs, startValue, endValue, patch, textLengt
         }
       }
     }
-    if (Object.keys(style).length) {
-      next.push({ start: segmentStart, end: segmentEnd, ...style });
-    }
+    appendRun(next, segmentStart, segmentEnd, style);
   }
-  return normalizeTextStyleRuns(next, length);
+  return next;
 }
 
 export function textStyleRangeValue(runs, startValue, endValue, property, textLength, fallback) {
@@ -194,12 +206,35 @@ export function textStyleRangeValue(runs, startValue, endValue, property, textLe
   return { value: mixed ? undefined : first, mixed, empty: false };
 }
 
-export function remapTextStyleRuns(previousText, nextText, runs) {
+export function textStyleEditSpan(previousText, nextText, hint = null) {
   const before = String(previousText || '');
   const after = String(nextText || '');
-  const normalized = normalizeTextStyleRuns(runs, before.length);
-  if (before === after || !normalized.length) {
-    return normalizeTextStyleRuns(normalized, after.length);
+  // Equal characters on either side of the edit make a string diff ambiguous.
+  // Trust native UTF-16 offsets only when both unchanged sides still match.
+  if (hint && before !== after) {
+    const delta = after.length - before.length;
+    const { selectionStart, selectionEnd = selectionStart, inputType, caretAfter } = hint;
+    const matches = (start, removedEnd) => {
+      const insertedEnd = removedEnd + delta;
+      return start >= 0 && start <= removedEnd && removedEnd <= before.length
+        && insertedEnd >= start && before.slice(0, start) === after.slice(0, start)
+        && before.slice(removedEnd) === after.slice(insertedEnd)
+        ? { start, removedEnd, insertedEnd } : null;
+    };
+    if (Number.isInteger(selectionStart) && Number.isInteger(selectionEnd)) {
+      let start = selectionStart;
+      let end = selectionEnd;
+      if (start === end && delta < 0) {
+        if (inputType?.endsWith('Backward')) start += delta;
+        if (inputType?.endsWith('Forward')) end -= delta;
+      }
+      const change = matches(start, end);
+      if (change) return change;
+    }
+    if (Number.isInteger(caretAfter)) {
+      const change = matches(caretAfter - Math.max(delta, 0), caretAfter - delta);
+      if (change) return change;
+    }
   }
   let prefix = 0;
   const sharedLimit = Math.min(before.length, after.length);
@@ -212,8 +247,15 @@ export function remapTextStyleRuns(previousText, nextText, runs) {
   ) {
     suffix += 1;
   }
-  const removedEnd = before.length - suffix;
-  const insertedEnd = after.length - suffix;
+  return { start: prefix, removedEnd: before.length - suffix, insertedEnd: after.length - suffix };
+}
+
+export function remapTextStyleRuns(previousText, nextText, runs, hint = null) {
+  const before = String(previousText || '');
+  const after = String(nextText || '');
+  const normalized = normalizeTextStyleRuns(runs, before.length);
+  if (before === after || !normalized.length) return normalized;
+  const { start: prefix, removedEnd, insertedEnd } = textStyleEditSpan(before, after, hint);
   const delta = (insertedEnd - prefix) - (removedEnd - prefix);
   const inheritIndex = removedEnd === prefix && prefix > 0 ? prefix - 1 : prefix;
   const inherited = before.length

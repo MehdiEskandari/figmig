@@ -37,6 +37,7 @@ const TEXT_TOOL_COPY_FIELDS = Object.freeze([
   'textListStyle',
   'textVerticalTrim',
   'textTruncateEnabled',
+  'textDirection',
   'paragraphDirection',
   'paragraphIndent',
   'paragraphSpacing',
@@ -121,7 +122,9 @@ export function nativeTextToolTypographyPatch(snapshot = {}, options = {}) {
     textListStyle: String(effectiveSnapshot.textListStyle || 'NONE').trim().toUpperCase() || 'NONE',
     textVerticalTrim: String(effectiveSnapshot.textVerticalTrim || 'OFF').trim().toUpperCase() || 'OFF',
     textTruncateEnabled: effectiveSnapshot.textTruncateEnabled === true,
-    paragraphDirection: String(effectiveSnapshot.paragraphDirection || 'LTR').trim().toUpperCase() || 'LTR',
+    // Leave uncategorized text automatic. A fabricated LTR value would
+    // suppress first-strong detection as soon as the user starts typing.
+    paragraphDirection: String(effectiveSnapshot.paragraphDirection || effectiveSnapshot.textDirection || 'AUTO').trim().toUpperCase() || 'AUTO',
     paragraphIndent: Number.isFinite(Number(effectiveSnapshot.paragraphIndent)) ? Number(effectiveSnapshot.paragraphIndent) : 0,
     paragraphSpacing: Number.isFinite(Number(effectiveSnapshot.paragraphSpacing)) ? Number(effectiveSnapshot.paragraphSpacing) : 0,
     fills: Array.isArray(effectiveSnapshot.fills)
@@ -170,7 +173,7 @@ export function nativeTextAutoSizeMetrics(options = {}) {
   const fontSize = Math.max(Number(options.fontSize) || NATIVE_TEXT_TOOL_DEFAULTS.fontSize, 1);
   const lineHeightPx = Math.max(
     Number(options.lineHeightPx) || nativeTextLineHeightPx(fontSize),
-    fontSize,
+    1,
   );
   const letterSpacingPx = Number(options.letterSpacingPx) || 0;
   const lines = text.split(textHardBreak);
@@ -205,7 +208,12 @@ export function nativeTextCalibratedAutoWidth(options = {}) {
       ? Math.ceil(measuredWidth + 1)
       : measuredWidth;
   }
-  if (text === sourceText) {
+  // A hard break or a shorter second line changes height only. The
+  // imported line already includes any shaping guard it needs.
+  if (text === sourceText || (
+    Math.abs(measuredWidth - sourceMeasuredWidth) < 0.001
+    && text.split(textHardBreak).includes(sourceText)
+  )) {
     return sourceWidth;
   }
 
@@ -345,46 +353,56 @@ function nativeTextMeasuredWidth(label, options) {
     + textTracking(text, letterSpacingPx);
 }
 
-function nativeTextWrappedLineCount(text, width, options) {
+// Use the same break opportunities for sizing, canvas paint and the inline
+// preview. The caller supplies its calibrated measurement in world pixels.
+export function nativeTextWrappedLines(text, width, measureWidth) {
   const maxWidth = Math.max(Number(width) || 1, 1);
-  let lineCount = 0;
+  const lines = [];
   for (const paragraph of String(text || '').split(textHardBreak)) {
-    if (!paragraph) {
-      lineCount += 1;
-      continue;
-    }
-    const tokens = paragraph.split(/(\s+)/).filter(Boolean);
+    const tokens = paragraph.split(/(\s+)|(?<=-)/).filter(Boolean);
     let current = '';
     for (const token of tokens) {
       const candidate = current + token;
       // pre-wrap hangs trailing spaces. Wait for the next word before
       // deciding whether to advance, including at the end of a paragraph.
-      if (/^[ \t]+$/.test(token) || nativeTextMeasuredWidth(candidate, options) <= maxWidth) {
+      if (/^\s+$/.test(token) || measureWidth(candidate) <= maxWidth) {
         current = candidate;
         continue;
       }
       if (current) {
-        lineCount += 1;
+        lines.push(current.trimEnd());
+        current = token;
+        if (measureWidth(token) <= maxWidth) continue;
       }
-      current = token.trimStart();
-      if (nativeTextMeasuredWidth(current, options) <= maxWidth) {
-        continue;
+      // A pasted URL may span thousands of graphemes. Bracket each
+      // break by doubling, then refine without measuring every prefix.
+      const offsets = [0];
+      for (const glyph of textGraphemes(token)) {
+        offsets.push(offsets[offsets.length - 1] + glyph.length);
       }
-      let fragment = '';
-      for (const character of textGraphemes(current)) {
-        const fragmentCandidate = fragment + character;
-        if (fragment && nativeTextMeasuredWidth(fragmentCandidate, options) > maxWidth) {
-          lineCount += 1;
-          fragment = character;
-        } else {
-          fragment = fragmentCandidate;
+      const count = offsets.length - 1;
+      for (let start = 0; start < count;) {
+        const fragment = end => token.slice(offsets[start], offsets[end]);
+        // Even when a single glyph is too wide, keep the cluster intact.
+        let end = start + 1;
+        let upper = Math.min(start + 2, count);
+        while (end < upper && measureWidth(fragment(upper)) <= maxWidth) {
+          end = upper;
+          upper = Math.min(start + 2 * (end - start), count);
         }
+        while (upper - end > 1) {
+          const mid = Math.floor((upper + end) / 2);
+          if (measureWidth(fragment(mid)) <= maxWidth) end = mid;
+          else upper = mid;
+        }
+        current = fragment(end);
+        if (end < count) lines.push(current);
+        start = end;
       }
-      current = fragment;
     }
-    lineCount += 1;
+    lines.push(current.trimEnd());
   }
-  return Math.max(lineCount, 1);
+  return lines;
 }
 
 export function nativeTextResizeMetrics(options = {}) {
@@ -398,7 +416,7 @@ export function nativeTextResizeMetrics(options = {}) {
   }
   const width = Math.max(Number(options.width) || 1, 1);
   const height = Math.max(Number(options.height) || autoMetrics.lineHeightPx, 1);
-  const lineCount = nativeTextWrappedLineCount(options.text, width, options);
+  const lineCount = nativeTextWrappedLines(options.text, width, line => nativeTextMeasuredWidth(line, options)).length;
   return {
     width,
     height: mode === 'HEIGHT'
@@ -444,6 +462,17 @@ export function nativeTextCreationSpecFromGesture(options = {}) {
       initialText: '',
       selectAllOnOpen: false,
       };
+}
+
+// A Persian keyboard emits ظ for KeyZ. Use the physical key for
+// non-Latin layouts while keeping letter mappings on QWERTZ and Dvorak.
+export function nativeTextEditorShortcutKey(event = {}) {
+  const key = String(event.key || '').toLowerCase();
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && /^Key[A-Z]$/.test(event.code)
+      && (key === 'unidentified' || !key || /^[^\x00-\x7F]$/u.test(key))) {
+    return event.code.slice(3).toLowerCase();
+  }
+  return key;
 }
 
 export function nativeTextEditorTerminalAction(event = {}) {

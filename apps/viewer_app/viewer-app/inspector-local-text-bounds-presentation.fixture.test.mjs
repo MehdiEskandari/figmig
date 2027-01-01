@@ -108,7 +108,7 @@ function assertVisibleRecord(record) {
 test('local inline content and Inspector width owners include auto-height ancestor reflow', () => {
   localAutoHeightFixture();
   const inputOwner = sourceBetween(
-    'function syncLocalTextEditorInput(textarea)',
+    'function syncLocalTextEditorInput(',
     'function documentTextOnPathTargetAtClientPoint',
   );
   const numericOwner = sourceBetween(

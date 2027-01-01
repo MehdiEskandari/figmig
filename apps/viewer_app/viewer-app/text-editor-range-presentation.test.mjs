@@ -63,16 +63,16 @@ test('iOS fixture exposes exact document input and styled-range records', () => 
 
 test('document and local text input use the canonical publisher without manual surface writes', () => {
   const documentInput = sourceBetween(
-    'function syncDocumentTextEditorInput(textarea)',
-    'function syncLocalTextEditorInput(textarea)',
+    'function syncDocumentTextEditorInput(',
+    'function syncLocalTextEditorInput(',
   );
   const localInput = sourceBetween(
-    'function syncLocalTextEditorInput(textarea)',
+    'function syncLocalTextEditorInput(',
     'function documentTextOnPathTargetAtClientPoint',
   );
   const editorDomSync = sourceBetween(
     'function syncActiveTextEditorPresentationDom(record)',
-    'function syncDocumentTextEditorInput(textarea)',
+    'function syncDocumentTextEditorInput(',
   );
 
   assert.match(documentInput, /syncNodeBranchRecordsFast\(\[\{/);

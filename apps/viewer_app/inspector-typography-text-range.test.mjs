@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import { parseAst } from 'rolldown/parseAst';
+import { createTextInputHistory, textInputHistoryBoundary } from './viewer-app/text-input-history.js';
 import { viewerFunctionSource } from './viewer-app/viewer-function-test-support.mjs';
 import { createInspectorTypographyTextRangeOwner, projectInspectorTypographyTextRange } from './viewer-app/inspector-typography-text-range.js';
 import { createInspectorRecordHistory } from './viewer-app/inspector-record-history.js';
@@ -110,6 +111,7 @@ function nativeHarness({ styleRuns = [], start = 0, end = 5 } = {}) {
   const equivalent = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const ctx = vm.createContext({ ...settings, ...values, ...runs, ...bindings, ...mutation, ...variables, ...styles,
     Map, Set, structuredClone, state, nodeById, localHistory, calls, nodeWithParagraphSpacing,
+    nativeTextHistory: createTextInputHistory(), textInputHistoryBoundary,
     HTMLTextAreaElement: Textarea, el: { sceneStageContent: { querySelector: () => textarea } },
     window: { FigmaViewerComments: { service: { getScopeEpoch: () => 0 } }, FigmigEditorUI: { connectInspectorTypography: engine => { ctx.engine = engine; },
       publishInspectorTypography() {}, cancelInspectorTypographyInteractions() {}, disconnectInspectorTypography() {} } },
@@ -296,6 +298,34 @@ test('ordinary record history keeps its default options while range history copi
       assert.deepEqual(history.undo[0].textEditorHistory.after, captured.textEditorHistory.after);
       captured.textEditorHistory.after.textStyleRuns[0].fontSize = 99;
       assert.equal(history.undo[0].textEditorHistory.after.textStyleRuns[0].fontSize, 24, 'published history does not retain a mutable draft');
+    }
+  }
+});
+
+test('Inspector range commit ends prior typing ownership, cancellation returns it intact', () => {
+  for (const phase of ['commit', 'cancel']) {
+    const h = nativeHarness();
+    const history = h.ctx.nativeTextHistory;
+    history.update(h.textarea, { text: 'Hello', textStyleRuns: [] }, { inputType: 'insertText' });
+    Object.assign(h.state.localTextEditor, {
+      originalText: 'Hello', liveHistoryCaptured: true, documentTextHistoryInteractionId: 'typing',
+    });
+    const { op, token } = h.begin('fontSize');
+    assert.ok(token);
+    assert.equal(h.ctx.engine.preview(token, 24, op), true);
+    assert.equal(history.ownsShortcut(h.textarea, false), true);
+    assert.equal(h.ctx.engine.finish(token, phase, op), true);
+    assert.equal(history.ownsShortcut(h.textarea, false), phase === 'cancel');
+    if (phase === 'commit') {
+      const { before, after } = h.localHistory.undo.at(-1).textEditorHistory;
+      for (const editor of [before, after, h.state.localTextEditor]) {
+        assert.equal(editor.originalText, 'Hello world');
+        assert.equal(editor.liveHistoryCaptured, false);
+        assert.equal(editor.documentTextHistoryInteractionId, '');
+      }
+    } else {
+      assert.equal(h.state.localTextEditor.originalText, 'Hello');
+      assert.equal(h.state.localTextEditor.documentTextHistoryInteractionId, 'typing');
     }
   }
 });

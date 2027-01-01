@@ -465,6 +465,13 @@ import {
 } from './viewer-app/text-link-inspector.js';
 import { textContentMutationPatch } from './viewer-app/text-content-mutation.js';
 import {
+  bindRichTextSelection,
+  refreshRichTextSelection,
+  replaceStageWithTextEditor,
+  richOffsetAtPoint,
+} from './viewer-app/text-editor-dom.js';
+import { createTextInputHistory, textInputHistoryBoundary } from './viewer-app/text-input-history.js';
+import {
   applyTextStylePatch,
   hasTextStylePatch,
   normalizeTextStyleRuns,
@@ -1267,12 +1274,14 @@ import {
   nativeTextAutoSizeMetrics,
   nativeTextCalibratedAutoWidth,
   nativeTextCreationSpecFromGesture,
+  nativeTextEditorShortcutKey,
   nativeTextEditorTerminalAction,
   nativeTextLineHeightPx,
   nativeTextInspectorMutationResult,
   nativeTextMetricMutationPlan,
   nativeTextPointerTarget,
   nativeTextResizeMetrics,
+  nativeTextWrappedLines,
   normalizeTextAutoResizeMode,
   nativeTextToolTypographyPatch,
 } from './viewer-app/native-text-tool-utils.js';
@@ -5913,8 +5922,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
         historyLabel: 'change typography', originals: targets.map(target => ({ ...target,
           record: target.owner === 'local' ? cloneLocalObject(target.record) : cloneNodeRecord(target.record) })) };
       if (rangeOwner) {
-        captured.range = { owner: rangeOwner, originalEditor: cloneHistoryValue(rangeOwner.editor) };
-        captured.textEditorHistory = { interactionId: '', before: cloneHistoryValue(rangeOwner.editor), after: cloneHistoryValue(rangeOwner.editor) };
+        const typingBoundary = textInputHistoryBoundary(rangeOwner.editor);
+        captured.range = { owner: rangeOwner, originalEditor: cloneHistoryValue(rangeOwner.editor), typingBoundary };
+        const before = cloneHistoryValue({ ...rangeOwner.editor, ...typingBoundary });
+        captured.textEditorHistory = { interactionId: '', before, after: cloneHistoryValue(before) };
       }
       inspectorTypographyHistory.capture(captured);
       return captured;
@@ -5972,7 +5983,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const authored = normalizeTextStyleRuns(editor.authoredTextStyleRuns ?? sceneTextAuthoredStyleRuns(node), owner.textLength);
       const nextAuthored = applyTextStylePatch(authored, owner.start, owner.end, patch, owner.textLength);
       if (JSON.stringify(authored) === JSON.stringify(nextAuthored)) return true;
-      const nextEditor = { ...editor, authoredTextStyleRuns: nextAuthored,
+      const nextEditor = { ...editor, ...captured.range.typingBoundary, authoredTextStyleRuns: nextAuthored,
         textStyleRuns: normalizeTextStyleRuns([...normalizeTextStyleRuns(editor.decodedTextStyleRuns, owner.textLength), ...nextAuthored], owner.textLength),
         textStyleRangeHistoryInteractionId: metadata.interactionId };
       captured.textEditorHistory.interactionId = metadata.interactionId;
@@ -6040,6 +6051,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
           } finally {
             if (metadata.phase === 'cancel') inspectorPositionRollbackDepth -= 1;
             inspectorTypographyWriting -= 1;
+          }
+          if (completed && metadata.phase === 'commit' && metadata.isCurrent() && rangeOwner) {
+            nativeTextHistory.reset(rangeOwner.textarea);
           }
           if (metadata.isCurrent()) persistLocalScene();
         }
@@ -14442,12 +14456,27 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return resolved;
     }
 
-    function sceneTextRichMarkup(node, text = renderedTextContent(node)) {
-      const source = String(text || '');
-      const runs = sceneTextEditableStyleRuns(node);
-      if (!runs.length || !source.length) {
-        return escapeHtml(source);
+    function textCaseTransform(node) {
+      switch (String(node?.textCase || '').trim().toUpperCase()) {
+        case 'UPPER': return 'uppercase';
+        case 'LOWER': return 'lowercase';
+        case 'TITLE': return 'capitalize';
+        default: return 'none';
       }
+    }
+
+    function inlineTextFontCss(node) {
+      return `text-transform:${textCaseTransform(node)};font-feature-settings:${escapeHtml(textFontFeatureSettingsCss(node))};font-kerning:${textKerningCss(node)};`;
+    }
+
+    function sceneTextRichMarkup(node, text = renderedTextContent(node)) {
+      const runs = sceneTextEditableStyleRuns(node);
+      if (!runs.length || !text) return escapeHtml(String(text || ''));
+      // Run boundaries and native selections refer to source UTF-16 offsets.
+      // Let CSS handle case expansion (e.g. ß → SS) instead of slicing an
+      // already expanded string. Preserve any explicit truncated preview.
+      const raw = textContentForNode(node);
+      const source = text === raw || text === renderedTextContent(node) ? raw : text;
       return textStyleSegments(source, runs, sceneTextBaseRunStyle(node)).map((segment) => {
         const style = segment.style || {};
         const family = sceneFontFamilyCssValue(style.fontFamily || node?.fontFamily);
@@ -14463,7 +14492,13 @@ async function bootstrapViewer(data, viewerContext = {}) {
           1,
         );
         const decoration = textDecorationCss({ ...node, ...style });
-        return `<span data-text-style-run="${segment.start}:${segment.end}" style="font-synthesis:style;text-rendering:geometricPrecision;font-family:${escapeHtml(family)};font-size:${roundMetric(size)}px;font-weight:${weight};font-style:${fontStyle};line-height:${roundMetric(lineHeight)}px;letter-spacing:${roundMetric(letterSpacing)}px;text-decoration:${decoration};${textDecorationAdvancedCss({ ...node, ...style })}">${escapeHtml(segment.text)}</span>`;
+        let fill = '';
+        if (Array.isArray(style.fills)) {
+          const paint = visibleSolidPaint(style.fills) || visibleRenderablePaints(style.fills)[0];
+          const color = paintCssColorWithOpacity(paint, 'transparent');
+          if (!/[;<>]/.test(color)) fill = `color:${escapeHtml(color)};`;
+        }
+        return `<span data-text-style-run="${segment.start}:${segment.end}" style="font-synthesis:style;text-rendering:geometricPrecision;font-family:${escapeHtml(family)};font-size:${roundMetric(size)}px;font-weight:${weight};font-style:${fontStyle};line-height:${roundMetric(lineHeight)}px;letter-spacing:${roundMetric(letterSpacing)}px;text-transform:${textCaseTransform(style)};${fill}text-decoration:${decoration};${textDecorationAdvancedCss({ ...node, ...style })}">${escapeHtml(segment.text)}</span>`;
       }).join('');
     }
 
@@ -14755,10 +14790,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
       // (notably copied component-property values) as authored hard breaks.
       // Treating U+2028 as ordinary whitespace widened the line and changed
       // the final prototype card's wrapping.
-      const paragraphs = text.split(/\r\n|[\n\r\u2028\u2029]/);
       const autoResize = String(node?.textAutoResize || '').toUpperCase();
       if (!sceneDocumentTextMeasureContext || autoResize === 'WIDTH_AND_HEIGHT') {
-        return paragraphs.length ? paragraphs : [''];
+        return text.split(/\r\n|[\n\r\u2028\u2029]/);
       }
       refreshSceneDocumentFonts();
       const fontFamily = sceneFontFamilyCssValue(node?.fontFamily);
@@ -14772,37 +14806,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
         sceneDocumentTextMeasureContext.direction = textDirectionForNode(node);
       }
       const maxWidth = Math.max(node?.width || 1, 1);
-      const lines = [];
-      for (const paragraph of paragraphs) {
-        if (!paragraph) {
-          lines.push('');
-          continue;
-        }
-        const tokens = paragraph
-          .split(/(\s+)/)
-          .filter((token) => token.length)
-          .flatMap((token) => (
-            /^\s+$/.test(token)
-              ? [token]
-              : token.split(/(?<=-)/).filter((part) => part.length)
-          ));
-        let current = '';
-        for (const token of tokens) {
-          const candidate = `${current}${token}`;
-          if (
-            current
-            && !/^\s+$/.test(token)
-            && sceneTextLineWidth(sceneDocumentTextMeasureContext, candidate, letterSpacingPx) * metricScaleX > maxWidth
-          ) {
-            lines.push(current.trimEnd());
-            current = token.trimStart();
-          } else {
-            current = candidate;
-          }
-        }
-        lines.push(current.trimEnd());
-      }
-      const wrappedLines = lines.length ? lines : [''];
+      const wrappedLines = nativeTextWrappedLines(text, maxWidth, (line) =>
+        sceneTextLineWidth(sceneDocumentTextMeasureContext, line, letterSpacingPx) * metricScaleX
+      );
       if (!textTruncationEnabled(node)) {
         return wrappedLines;
       }
@@ -37172,6 +37178,14 @@ async function bootstrapViewer(data, viewerContext = {}) {
     }
 
     function createLocalHistorySnapshot(label = '', options = {}) {
+      // A format action restores an active text range on undo. Capture the
+      // other side of that range too, so redo does not close the editor.
+      const target = options.inverseOf?.restoreTextEditor;
+      const active = state.localTextEditor;
+      const sameTextOwner = (target?.documentNodeId && target.documentNodeId === active?.documentNodeId)
+        || (target?.objectId && target.objectId === active?.objectId);
+      const restoreTextEditor = options.restoreTextEditor
+        || (sameTextOwner ? { ...active, selectAllOnOpen: false, pendingTypingStyle: null } : null);
       return {
         label: String(label || ''),
         createdAt: Date.now(),
@@ -37201,7 +37215,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         ...(options.historyDomain === 'inspector-paint-tool-definition' ? {
           designPencilStrokePaints: cloneHistoryValue(state.designPencilStrokePaints || []),
         } : {}),
-        restoreTextEditor: options.restoreTextEditor ? cloneHistoryValue(options.restoreTextEditor) : null,
+        restoreTextEditor: restoreTextEditor ? cloneHistoryValue(restoreTextEditor) : null,
       };
     }
 
@@ -39611,7 +39625,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       ) {
         return true;
       }
-      if (snapshot.restoreTextEditor?.documentNodeId) {
+      if (snapshot.restoreTextEditor?.documentNodeId || snapshot.restoreTextEditor?.objectId) {
         return true;
       }
       // Full snapshots are also used for direct edits to imported document
@@ -40132,6 +40146,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       window.FigmigEditorUI.cancelInspectorFrameInteractions();
       clearPaintMutationRefresh();
+      if (state.localTextEditor) {
+        // A style-only restore can retain both the same DOM input and text.
+        nativeTextHistory.reset(el.sceneStageContent?.querySelector('[data-local-text-editor-input="true"]'));
+      }
       // History can replace or remove this input's paint slot. Retire its
       // suggestions before restoring records, including the compact paths.
       closeFillHexAutocomplete();
@@ -40306,8 +40324,11 @@ async function bootstrapViewer(data, viewerContext = {}) {
           state.activeMoveTool = 'move';
           toolbarUi.closeMenus({ only: 'toolbar' });
         }
-        if (snapshot.restoreTextEditor?.documentNodeId && nodeById.has(snapshot.restoreTextEditor.documentNodeId)) {
-          const restoreTextEditor = snapshot.restoreTextEditor;
+        const restoreTextEditor = snapshot.restoreTextEditor;
+        if (
+          (restoreTextEditor?.documentNodeId && nodeById.has(restoreTextEditor.documentNodeId))
+          || (restoreTextEditor?.objectId && localObjectForId(restoreTextEditor.objectId)?.kind === 'text')
+        ) {
           state.localTextEditor = {
             ...restoreTextEditor,
             fills: clonePaintEntries(restoreTextEditor.fills || []),
@@ -40315,7 +40336,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
           };
           state.activeTool = 'text';
           state.activeMoveTool = 'move';
-          state.activeLocalObjectId = null;
+          state.activeLocalObjectId = restoreTextEditor.objectId || null;
           cancelCommentComposer({ keepSelection: false });
         }
         syncSceneMetadata();
@@ -40439,7 +40460,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
           ? createDocumentVectorPointHistorySnapshot('redo', { nodeId: previous.vectorEditNodeId })
         : previous?.kind === 'local-objects'
           ? createLocalObjectsHistorySnapshot('redo')
-        : createLocalHistorySnapshot('redo', { historyDomain: previous?.historyDomain || null }));
+        : createLocalHistorySnapshot('redo', { historyDomain: previous?.historyDomain || null, inverseOf: previous }));
       return restoreLocalHistorySnapshot(previous);
     }
 
@@ -40461,7 +40482,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
           ? createDocumentVectorPointHistorySnapshot('undo', { nodeId: next.vectorEditNodeId })
         : next?.kind === 'local-objects'
           ? createLocalObjectsHistorySnapshot('undo')
-        : createLocalHistorySnapshot('undo', { historyDomain: next?.historyDomain || null }));
+        : createLocalHistorySnapshot('undo', { historyDomain: next?.historyDomain || null, inverseOf: next }));
       return restoreLocalHistorySnapshot(next);
     }
 
@@ -49547,7 +49568,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
 
     function documentTextEditorMetrics(node, options = {}) {
       const fontSize = Math.max(Number(node?.fontSize) || 14, 1);
-      const lineHeight = Math.max(Number.parseFloat(lineHeightCss(node)) || Math.round(fontSize * 1.4), fontSize);
+      const lineHeight = Math.max(Number.parseFloat(lineHeightCss(node)) || Math.round(fontSize * 1.4), 1);
       const text = String(node?.text || '');
       const lines = text.split(/\r?\n/);
       const fontFamily = sceneFontFamilyCssValue(node?.fontFamily || 'Inter').replace(/"/g, '\'');
@@ -49682,6 +49703,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
       )}px`;
       documentTextEditorMeasureElement.style.fontWeight = String(textFontWeight(node));
       documentTextEditorMeasureElement.style.fontStyle = textFontStyle(node?.fontStyle);
+      documentTextEditorMeasureElement.style.fontFeatureSettings = textFontFeatureSettingsCss(node);
+      documentTextEditorMeasureElement.style.fontKerning = textKerningCss(node);
+      documentTextEditorMeasureElement.style.fontSynthesis = 'style';
       documentTextEditorMeasureElement.style.letterSpacing = `${roundMetric(letterSpacingPx)}px`;
       documentTextEditorMeasureElement.style.direction = textDirectionForNode(node);
       documentTextEditorMeasureElement.value = '';
@@ -49758,7 +49782,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       const width = Math.max(sceneDocumentNodeLocalWidth(node), 1);
       const fontSize = Math.max(Number(node.fontSize) || 14, 1);
-      const lineHeight = Math.max(documentTextEditorLineHeight(node), fontSize);
+      const lineHeight = Math.max(documentTextEditorLineHeight(node), 1);
       const letterSpacingPx = Number.parseFloat(letterSpacingCss(node)) || 0;
       const maxAdjustmentPx = Math.min(Math.max(fontSize * 0.05, 0.25), 0.75);
       const original = {
@@ -49910,7 +49934,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
 
     function documentTextEditorColor(node) {
       const fillPaint = visibleSolidPaint(node?.fills || []) || visibleRenderablePaints(node?.fills || [])[0] || null;
-      return paintDisplayColor(fillPaint, fallbackVectorColor({ ...(node || {}), type: 'TEXT' }, true));
+      return paintCssColorWithOpacity(fillPaint, fallbackVectorColor({ ...(node || {}), type: 'TEXT' }, true));
     }
 
     function localTextLayout(item) {
@@ -49967,7 +49991,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
         `font-weight:${metrics.fontWeight};`,
         `font-style:${metrics.fontStyle};`,
         `letter-spacing:${roundMetric(metrics.letterSpacing)}px;`,
-        `text-decoration:${textDecorationCss(item)};`,
+        inlineTextFontCss(item),
+        `text-decoration:${sceneTextHasAuthoredStyleRuns(item) ? 'none' : textDecorationCss(item)};`,
         textDecorationAdvancedCss(item),
         `text-align:${metrics.textAlign};`,
         `direction:${textDirectionForNode(item)};unicode-bidi:${textUnicodeBidi(item)};`,
@@ -50022,6 +50047,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const shellTransform = isDocumentTextEditor
         ? `${sceneDocumentCssTransformForNode(documentNode, width, height, { compensateFlip: true })}transform-origin:0 0;`
         : '';
+      const editorFontCss = inlineTextFontCss(item);
+      const editorLetterSpacing = typeof metrics.letterSpacing === 'number'
+        ? `${roundMetric(metrics.letterSpacing)}px` : metrics.letterSpacing || '0px';
       const editorDirection = textDirectionForNode({ ...item, text: editor.text });
       const editorDirectionStyle = `direction:${editorDirection};unicode-bidi:${textUnicodeBidi(item)};`;
       const editorLines = isDocumentTextEditor ? sceneDocumentWrappedTextLines(documentNode) : [];
@@ -50061,27 +50089,29 @@ async function bootstrapViewer(data, viewerContext = {}) {
       // still start at the left origin, even for centered/right text.
       const editorJustifyContent = 'flex-start';
       const autoResize = normalizeTextAutoResizeMode(item?.textAutoResize);
-      const editorOverflow = isDocumentTextEditor
-        ? textOverflowMode(documentNode)
-        : autoResize === 'NONE' ? 'hidden' : 'visible';
+      // A fixed box clips committed paint. The live shell must not create
+      // a scroll container: the browser can scroll the entire draft away
+      // when the caret moves to a line below the frame.
+      const editorOverflow = 'visible';
       const editorWhiteSpace = autoResize === 'WIDTH_AND_HEIGHT' ? 'pre' : 'pre-wrap';
       const editorWordBreak = autoResize === 'WIDTH_AND_HEIGHT' ? 'normal' : 'normal';
       const editorOverflowWrap = autoResize === 'WIDTH_AND_HEIGHT' ? 'normal' : 'break-word';
       const editorTextBlockHeight = roundMetric(
         Math.max(editorLines.length, Number(editor.wrappedLineCount) || 0, String(editor.text || '').split(/\r\n|[\n\r\u2028\u2029]/).length, 1) * metrics.lineHeight,
       );
-      const editorStyleRuns = isDocumentTextEditor
-        ? normalizeTextStyleRuns(
-            Array.isArray(editor.textStyleRuns) ? editor.textStyleRuns : sceneTextEditableStyleRuns(documentNode),
-            String(editor.text || '').length,
-          )
-        : [];
-      const editorHasStyleRuns = editorStyleRuns.length > 0;
-      const editorRichMarkup = editorHasStyleRuns
+      const editorStyleRuns = normalizeTextStyleRuns(
+        Array.isArray(editor.textStyleRuns) ? editor.textStyleRuns : sceneTextEditableStyleRuns(item),
+        String(editor.text || '').length,
+      );
+      // A textarea always clips ink above its first line. Use the same DOM
+      // paint as the canvas for tight leading, even without any style spans.
+      const editorNeedsPreview = editorStyleRuns.length > 0 || metrics.lineHeight <= metrics.fontSize;
+      const editorRichMarkup = editorNeedsPreview
         ? sceneTextRichMarkup({
-            ...documentNode,
+            ...item,
             text: String(editor.text || ''),
             textStyleRuns: editorStyleRuns,
+            textStyledLineSegments: [],
           }, String(editor.text || ''))
         : '';
       const editorRichTop = editorVerticalAlign === 'center'
@@ -50099,7 +50129,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         <svg class="local-text-on-path-editor-visual" data-text-on-path-editor-for="${escapeHtml(documentNode.id)}" viewBox="0 0 ${roundMetric(width)} ${roundMetric(height)}" preserveAspectRatio="none" aria-hidden="true">
           <defs><path id="${textPathEditorId}" d="${escapeHtml(textPathEditorData)}"></path></defs>
           <path class="local-text-on-path-editor-guide" d="${escapeHtml(textPathEditorData)}"></path>
-          <text fill="${escapeHtml(fillColor)}" font-family="${escapeHtml(metrics.fontFamily)}" font-size="${roundMetric(metrics.fontSize)}" font-weight="${metrics.fontWeight}" font-style="${metrics.fontStyle || 'normal'}" letter-spacing="${roundMetric(metrics.letterSpacing || 0)}">
+          <text style="${editorFontCss}" fill="${escapeHtml(fillColor)}" font-family="${escapeHtml(metrics.fontFamily)}" font-size="${roundMetric(metrics.fontSize)}" font-weight="${metrics.fontWeight}" font-style="${metrics.fontStyle || 'normal'}" letter-spacing="${roundMetric(metrics.letterSpacing || 0)}">
             <textPath data-text-on-path-editor-text="true" href="#${textPathEditorId}" startOffset="${textPathAnchorOffset(documentNode)}" dy="${textPathBaselineOffset(documentNode)}" text-anchor="${String(documentNode.textAlignHorizontal || '').toUpperCase() === 'CENTER' ? 'middle' : String(documentNode.textAlignHorizontal || '').toUpperCase() === 'RIGHT' ? 'end' : 'start'}"${documentNode.textPathFlipped === true && String(documentNode.textPathSourceType || '').toUpperCase() !== 'ELLIPSE' ? ' side="right"' : ''} xml:space="preserve">${escapeHtml(editor.text || '')}</textPath>
           </text>
         </svg>
@@ -50132,21 +50162,22 @@ async function bootstrapViewer(data, viewerContext = {}) {
         <div
           class="local-text-editor-shell${isTextPathEditor ? ' local-text-editor-shell--on-path' : ''}"
           data-local-text-editor-shell="true"
-          style="left:${sceneOffsetX(Number(editor.x) || 0, sceneBounds)}px;top:${sceneOffsetY(Number(editor.y) || 0, sceneBounds)}px;width:${width}px;height:${height}px;align-items:${editorVerticalAlign};justify-content:${editorJustifyContent};overflow:${editorOverflow};${shellTransform}"
+          style="left:${sceneOffsetX(Number(editor.x) || 0, sceneBounds)}px;top:${sceneOffsetY(Number(editor.y) || 0, sceneBounds)}px;width:${width}px;height:${height}px;align-items:safe ${editorVerticalAlign};justify-content:${editorJustifyContent};overflow:${editorOverflow};${shellTransform}"
         >
           ${textPathEditorMarkup}
-          ${editorHasStyleRuns && !isTextPathEditor ? `
+          ${editorNeedsPreview && !isTextPathEditor ? `
             <div
               class="local-text-editor-rich-preview"
               data-local-text-editor-rich-preview="true"
               dir="${editorDirection}"
               aria-hidden="true"
-              style="left:0;top:${roundMetric(editorRichTop)}px;width:${editorLayoutWidth}px;height:${editorTextBlockHeight}px;font-family:${metrics.fontFamily};font-size:${metrics.fontSize}px;line-height:${metrics.lineHeight}px;font-weight:${metrics.fontWeight};font-style:${metrics.fontStyle || 'normal'};letter-spacing:${metrics.letterSpacing || '0px'};${editorDirectionStyle}${editorTextAlign}${editorTextIndent}${editorMetricTransformStyle}${editorBaselineShadowStyle}color:${fillColor};white-space:${editorWhiteSpace};word-break:${editorWordBreak};overflow-wrap:${editorOverflowWrap};"
+              style="left:0;top:${roundMetric(editorRichTop)}px;width:${editorLayoutWidth}px;height:${isDocumentTextEditor ? editorTextBlockHeight : height}px;font-family:${metrics.fontFamily};font-size:${metrics.fontSize}px;line-height:${metrics.lineHeight}px;font-weight:${metrics.fontWeight};font-style:${metrics.fontStyle || 'normal'};letter-spacing:${editorLetterSpacing};${editorFontCss}${editorDirectionStyle}${editorTextAlign}${editorTextIndent}${editorMetricTransformStyle}${editorBaselineShadowStyle}text-decoration:${editorStyleRuns.length ? 'none' : textDecorationCss(item)};color:${escapeHtml(fillColor)};white-space:${editorWhiteSpace};word-break:${editorWordBreak};overflow-wrap:${editorOverflowWrap};"
             >${editorRichMarkup}</div>
           ` : ''}
           <textarea
-            class="local-text-editor${isTextPathEditor ? ' local-text-editor--on-path' : ''}${editorHasStyleRuns && !isTextPathEditor ? ' local-text-editor--rich' : ''}"
+            class="local-text-editor${isTextPathEditor ? ' local-text-editor--on-path' : ''}${editorNeedsPreview && !isTextPathEditor ? ' local-text-editor--rich' : ''}"
             data-local-text-editor-input="true"
+            data-text-owner="${escapeHtml(editor.documentNodeId ? 'node:' + editor.documentNodeId : editor.objectId ? 'object:' + editor.objectId : '')}"
             dir="${editorDirection}"
             ${isDocumentTextEditor ? 'data-document-text-editor="true"' : ''}
             data-min-width="${editorLayoutWidth}"
@@ -50164,7 +50195,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
             role="document"
             aria-label="${escapeHtml(textEditorAccessibleName)}"
             aria-multiline="true"
-            style="width:${editorLayoutWidth}px;height:${isTextPathEditor ? `${height}px` : isDocumentTextEditor ? `${editorTextBlockHeight}px` : `${height}px`};min-width:0;min-height:0;font-family:${metrics.fontFamily};font-size:${metrics.fontSize}px;line-height:${metrics.lineHeight}px;font-weight:${metrics.fontWeight};font-style:${metrics.fontStyle || 'normal'};letter-spacing:${metrics.letterSpacing || '0px'};text-decoration:${textDecorationCss(item)};${textDecorationAdvancedCss(item)}${editorDirectionStyle}${editorTextAlign}${editorTextIndent}${editorMetricTransformStyle}${editorBaselineShadowStyle}color:${isTextPathEditor ? 'transparent' : fillColor};caret-color:${isTextPathEditor ? FIGMA_CANVAS_CHROME_BLUE : 'currentColor'};${isTextPathEditor ? 'position:absolute;inset:0;opacity:0.01;' : ''}white-space:${editorWhiteSpace};word-break:${editorWordBreak};overflow-wrap:${editorOverflowWrap};"
+            style="width:${editorLayoutWidth}px;height:${isTextPathEditor ? `${height}px` : isDocumentTextEditor ? `${editorTextBlockHeight}px` : `${height}px`};min-width:0;min-height:0;font-family:${metrics.fontFamily};font-size:${metrics.fontSize}px;line-height:${metrics.lineHeight}px;font-weight:${metrics.fontWeight};font-style:${metrics.fontStyle || 'normal'};letter-spacing:${editorLetterSpacing};${editorFontCss}text-decoration:${textDecorationCss(item)};${textDecorationAdvancedCss(item)}${editorDirectionStyle}${editorTextAlign}${editorTextIndent}${editorMetricTransformStyle}${editorBaselineShadowStyle}color:${isTextPathEditor ? 'transparent' : escapeHtml(fillColor)};caret-color:${isTextPathEditor ? FIGMA_CANVAS_CHROME_BLUE : 'currentColor'};${isTextPathEditor ? 'position:absolute;inset:0;opacity:0.01;' : ''}white-space:${editorWhiteSpace};word-break:${editorWordBreak};overflow-wrap:${editorOverflowWrap};"
           >\n${escapeHtml(editor.text || '')}</textarea>
         </div>
       `;
@@ -50482,7 +50513,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
             style="${chromeStyle}left:${sceneOffsetX(item.x || 0, sceneBounds)}px;top:${sceneOffsetY(item.y || 0, sceneBounds)}px;${localTextStyle(item)}"
             title="${escapeHtml(item.text || item.label || 'Text')}"
           >
-            <span class="local-text-node" style="white-space:${textMetrics.mode === 'WIDTH_AND_HEIGHT' ? 'pre' : 'pre-wrap'};overflow-wrap:${textMetrics.mode === 'WIDTH_AND_HEIGHT' ? 'normal' : 'break-word'};">${escapeHtml(applyTextCase(item.text || 'Text', item.textCase))}</span>
+            <span class="local-text-node" style="text-align:inherit;white-space:${textMetrics.mode === 'WIDTH_AND_HEIGHT' ? 'pre' : 'pre-wrap'};overflow-wrap:${textMetrics.mode === 'WIDTH_AND_HEIGHT' ? 'normal' : 'break-word'};">${sceneTextRichMarkup(item, item.text || 'Text')}</span>
             ${showSelectionChrome ? '<span class="local-text-outline"></span>' : ''}
           </button>
         `;
@@ -60199,6 +60230,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
         ...previous,
         selectionStart,
         selectionEnd,
+        selectionDirection: textarea.selectionDirection,
+        ...(previous.pendingTypingStyle && (selectionStart !== selectionEnd || previous.pendingTypingStyle.offset !== selectionStart)
+          ? { pendingTypingStyle: null } : {}),
       };
       const rangeOwner = typeof inspectorTypographyTextRangeOwner === 'undefined' ? null : inspectorTypographyTextRangeOwner.read();
       if (changed || !rangeOwner || !inspectorTypographyTextRangeOwner.replace(rangeOwner, previous, next)) state.localTextEditor = next;
@@ -60266,11 +60300,13 @@ async function bootstrapViewer(data, viewerContext = {}) {
         !interactionId
         || editor.textStyleRangeHistoryInteractionId !== interactionId
       );
+      const typingBoundary = textInputHistoryBoundary(editor);
       if (shouldCaptureHistory) {
         pushLocalHistorySnapshot(historyLabel, {
           historyDomain: 'inspector-text',
           restoreTextEditor: {
             ...editor,
+            ...typingBoundary,
             selectionStart: start,
             selectionEnd: end,
             selectAllOnOpen: false,
@@ -60279,8 +60315,15 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       const decodedRuns = normalizeTextStyleRuns(editor.decodedTextStyleRuns, textLength);
       const resolvedRuns = normalizeTextStyleRuns([...decodedRuns, ...nextAuthoredRuns], textLength);
+      const formattedBox = documentNode?.textAutoResize === 'WIDTH_AND_HEIGHT'
+        && !documentNode.affineTransformOwned && !Number(documentNode.rotation)
+        && !(editor.multiEditDocumentNodeIds?.length > 1) && textRunHasMetrics(patch)
+        ? autoWidthTextStyleBox(documentNode, editor, resolvedRuns)
+        : null;
       const nextEditor = {
         ...editor,
+        ...typingBoundary,
+        ...formattedBox,
         authoredTextStyleRuns: nextAuthoredRuns,
         textStyleRuns: resolvedRuns,
         selectionStart: start,
@@ -60301,6 +60344,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
             nodeId: documentNode.id,
             node: {
               ...documentNode,
+              ...formattedBox,
               textStyleRuns: nextAuthoredRuns,
             },
           }], {
@@ -60324,6 +60368,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
         }
         return false;
       }
+      const activeInput = textarea || el.sceneStageContent?.querySelector('[data-local-text-editor-input="true"]');
+      if (activeInput) nativeTextHistory.reset(activeInput);
       persistLocalScene();
       state.parityTraceRenderReason = 'format-text-range';
       return true;
@@ -60339,7 +60385,27 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const textLength = String(editor?.text || '').length;
       const start = Number(editor?.selectionStart) || 0;
       const end = Number(editor?.selectionEnd) || 0;
-      if (!source || end <= start) return false;
+      if (!source || end < start) return false;
+      if (end === start) {
+        // The insertion style belongs to the caret. Changing it must not
+        // change the existing word, the whole layer, or document history.
+        const patch = { ...editor.pendingTypingStyle?.patch };
+        const inherited = textStyleAtIndex(editor.textStyleRuns, Math.max(0, start - 1), textLength);
+        const value = inherited[property];
+        // Toggling twice before typing restores even nonstandard base
+        // weights. After typing, the preceding glyph carries the new style.
+        if (Object.hasOwn(patch, property) && patch[property] !== value) {
+          delete patch[property];
+        } else if (property === 'fontWeight') {
+          patch.fontWeight = Number(value ?? textFontWeight(source)) >= 600 ? 400 : 700;
+        } else if (property === 'fontStyle') {
+          patch.fontStyle = /italic|oblique/i.test(value ?? source.fontStyle ?? '') ? 'Regular' : 'Italic';
+        } else if (property === 'textDecoration') {
+          patch.textDecoration = (value ?? source.textDecoration) === 'UNDERLINE' ? 'NONE' : 'UNDERLINE';
+        } else return false;
+        editor.pendingTypingStyle = Object.keys(patch).length ? { offset: start, patch } : null;
+        return true;
+      }
       const resolvedRuns = normalizeTextStyleRuns(editor.textStyleRuns, textLength);
       const underlyingRuns = normalizeTextStyleRuns(editor.decodedTextStyleRuns, textLength);
       let patch = null;
@@ -60420,7 +60486,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const fontSize = Math.max(Number(nextNode.fontSize) || 14, 1);
       const lineHeightPx = Math.max(
         Number.parseFloat(lineHeightCss(nextNode)) || Number(nextNode.lineHeightPx) || fontSize,
-        fontSize,
+        1,
       );
       const nextTextMetricCalibration = documentTextEditorMetricCalibration(nextNode);
       const nextTextStyleRuns = sceneTextEditableStyleRuns(nextNode);
@@ -60473,6 +60539,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         selectionEnd: selection.end,
       };
       if (textChanged && textarea instanceof HTMLTextAreaElement) {
+        nativeTextHistory.reset(textarea);
         textarea.value = nextText;
         textarea.setSelectionRange(selection.start, selection.end);
         autosizeSceneTextarea(textarea);
@@ -60601,7 +60668,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         fontFamily: options.fontFamily || 'Inter',
         fontSize: Math.max(Number(options.fontSize) || 16, 1),
         lineHeight: typeof options.lineHeight === 'number' ? Number(options.lineHeight) : undefined,
-        lineHeightPx: Math.max(Number(options.lineHeightPx) || 24, Math.max(Number(options.fontSize) || 16, 1)),
+        lineHeightPx: Math.max(Number(options.lineHeightPx) || 24, 1),
         lineHeightUnit: options.lineHeightUnit || undefined,
         lineHeightPercent: typeof options.lineHeightPercent === 'number' ? Number(options.lineHeightPercent) : undefined,
         fontWeight: Math.max(Number(options.fontWeight) || 400, 100),
@@ -60755,7 +60822,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       primeRealtimeTextNode(node);
       focusDocumentSelection(node.id, { render: false, scroll: true });
       const fontSize = Math.max(Number(node.fontSize) || 14, 1);
-      const lineHeightPx = Math.max(documentTextEditorLineHeight(node), fontSize);
+      const lineHeightPx = Math.max(documentTextEditorLineHeight(node), 1);
       const textMetricCalibration = documentTextEditorMetricCalibration(node);
       const didOpen = openLocalTextEditor({
         documentNodeId: node.id,
@@ -60813,7 +60880,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       textNodes.forEach((entry) => primeRealtimeTextNode(entry));
       const fontSize = Math.max(Number(node.fontSize) || 14, 1);
-      const lineHeightPx = Math.max(documentTextEditorLineHeight(node), fontSize);
+      const lineHeightPx = Math.max(documentTextEditorLineHeight(node), 1);
       const textMetricCalibration = documentTextEditorMetricCalibration(node);
       const didOpen = openLocalTextEditor({
         documentNodeId: node.id,
@@ -61004,6 +61071,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
           ...node,
           ...textContentMutationPatch(node, text, previous),
           textStyleRuns: remapTextStyleRuns(previous, text, sceneTextEditableStyleRuns(node)),
+          ...(node.textStyledLineSegments?.length ? { textStyledLineSegments: [] } : {}),
         };
       }, null, { kind: 'text', historyLabel: 'edit text', reflowAutoLayoutSelectionRoots: true });
     }
@@ -61070,6 +61138,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
               ...current,
               text,
               textStyleRuns: normalizeTextStyleRuns(draft.textStyleRuns, text.length),
+              ...(current.textStyledLineSegments?.length ? { textStyledLineSegments: [] } : {}),
               name: current.name === previousText ? text : current.name,
               fontFamily: draft.fontFamily || current.fontFamily,
               fontSize: draft.fontSize || current.fontSize,
@@ -61229,6 +61298,73 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return page.id;
     }
 
+    function textRunHasMetrics(run) {
+      return !!run && ['fontFamily', 'fontStyle', 'fontWeight', 'fontSize', 'letterSpacing',
+        'letterSpacingUnit', 'lineHeight', 'lineHeightPx', 'lineHeightUnit',
+        'lineHeightPercent', 'textCase'].some(key => Object.hasOwn(run, key));
+    }
+
+    function autoWidthTextStyleBox(node, editor, runs) {
+      const { width, height } = nativeDocumentTextResizeMetrics(node, editor.text, 'WIDTH_AND_HEIGHT', {
+        textStyleRuns: runs,
+        previousTextStyleRuns: editor.textStyleRuns,
+        textMetricScaleX: editor.textMetricScaleX,
+        textMetricLineHeightPx: editor.textMetricLineHeightPx,
+      });
+      const anchor = textEditorInsertionAnchorX(node, editor.insertionAnchorX);
+      const alignment = textHorizontalAlign(node);
+      const x = Number.isFinite(anchor) && (alignment === 'center' || alignment === 'right')
+        ? roundMetric(anchor - width * (alignment === 'center' ? 0.5 : 1))
+        : node.x;
+      return { x, width, height, localWidth: width, localHeight: height };
+    }
+
+    // Span boundaries are source UTF-16 offsets. Split runs before
+    // case expansion, keeping inter-run tracking but no trailing gap.
+    function styledTextAutoSize(node, text, runs, metricScaleX, lineHeightPx) {
+      const ctx = sceneDocumentTextMeasureContext;
+      const previousFont = ctx.font;
+      const base = sceneTextBaseRunStyle(node);
+      const baseSpacing = Number.parseFloat(letterSpacingCss(node)) || 0;
+      let width = 0, height = 0, lineCount = 0;
+      let advance = 0, trailingGap = 0, lineHeight = lineHeightPx;
+      function finishLine() {
+        width = Math.max(width, advance - trailingGap);
+        height += lineHeight;
+        lineCount += 1;
+        advance = trailingGap = 0;
+        lineHeight = lineHeightPx;
+      }
+      try {
+        for (const segment of textStyleSegments(text, runs)) {
+          const style = { ...base, ...segment.style };
+          style.fontStyle = textFontStyle(style.fontStyle);
+          ctx.font = sceneTextStyleSegmentFontDeclaration(style, base);
+          const spacing = sceneTextStyleSegmentLetterSpacingPx(style, { fontSize: base.fontSize, letterSpacingPx: baseSpacing });
+          const relativeHeight = style.lineHeightUnit === 'AUTO' || style.lineHeightUnit === 'PERCENT';
+          const runHeight = Number(segment.style.lineHeightPx)
+            || (relativeHeight ? lineHeightPx * style.fontSize / base.fontSize : lineHeightPx);
+          const fragments = segment.text.split(/\r\n|[\n\r\u2028\u2029]/);
+          for (const [index, raw] of fragments.entries()) {
+            if (index) finishLine();
+            if (!raw) continue;
+            const label = applyTextCase(raw, style.textCase);
+            lineHeight = Math.max(lineHeight, runHeight);
+            advance += ctx.measureText(label).width;
+            if (spacing) advance += splitSceneTextGraphemes(label).length * spacing;
+            trailingGap = spacing;
+          }
+        }
+        finishLine();
+      } finally {
+        ctx.font = previousFont;
+      }
+      return {
+        width: Math.max(1, Math.round(width * metricScaleX)),
+        height: roundMetric(height), lineHeightPx, lineCount, mode: 'WIDTH_AND_HEIGHT',
+      };
+    }
+
     function nativeDocumentTextResizeMetrics(node, text, requestedMode = node?.textAutoResize, options = {}) {
       const fontSize = Math.max(Number(node?.fontSize) || NATIVE_TEXT_TOOL_DEFAULTS.fontSize, 1);
       const explicitLineHeight = Object.prototype.hasOwnProperty.call(options, 'textMetricLineHeightPx')
@@ -61243,7 +61379,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         (Number.isFinite(calibratedLineHeight) && calibratedLineHeight > 0)
           ? calibratedLineHeight
           : Number(node?.lineHeightPx) || Number.parseFloat(lineHeightCss(node)) || nativeTextLineHeightPx(fontSize, node?.lineHeightPercent),
-        fontSize,
+        1,
       );
       const fontFamily = sceneFontFamilyCssValue(node?.fontFamily || NATIVE_TEXT_TOOL_DEFAULTS.fontFamily);
       const fontWeight = textFontWeight(node);
@@ -61269,6 +61405,14 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       if (sceneDocumentTextMeasureContext && 'direction' in sceneDocumentTextMeasureContext) {
         sceneDocumentTextMeasureContext.direction = textDirectionForNode({ ...node, text });
+      }
+      // A plain source-width calibration would stretch the new runs, or
+      // return the old width when formatting changes without a text edit.
+      const runs = options.textStyleRuns ?? node?.textStyleRuns;
+      if (text && sceneDocumentTextMeasureContext && normalizeTextAutoResizeMode(requestedMode) === 'WIDTH_AND_HEIGHT'
+        && [runs, options.previousTextStyleRuns, node?.textStyleRuns]
+          .some(list => Array.isArray(list) && list.length && list.some(textRunHasMetrics))) {
+        return styledTextAutoSize(node, text, runs, metricScaleX, lineHeightPx);
       }
       const measureLine = sceneDocumentTextMeasureContext
         ? (line) => sceneDocumentTextMeasureContext.measureText(line).width * metricScaleX
@@ -61562,7 +61706,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         ? editor.textStyleRuns
         : [];
       const liveTextNode = documentOwner
-        ? { ...record, text, textStyleRuns, width, height, lineHeightPx }
+        ? { ...record, text, textStyleRuns, textStyledLineSegments: [], width, height, lineHeightPx }
         : null;
       const direction = textDirectionForNode(liveTextNode || { ...record, text });
       const lines = liveTextNode ? sceneDocumentWrappedTextLines(liveTextNode) : [];
@@ -61589,6 +61733,12 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       textarea.dir = direction;
       textarea.style.direction = direction;
+      textarea.style.textTransform = textCaseTransform(record);
+      textarea.style.fontFeatureSettings = textFontFeatureSettingsCss(record);
+      textarea.style.fontKerning = textKerningCss(record);
+      if (!documentOwner || !isTextOnPathNode(record)) {
+        textarea.style.color = documentOwner ? documentTextEditorColor(record) : localTextFillColor(record);
+      }
       textarea.dataset.minWidth = String(editorLayoutWidth);
       textarea.dataset.minHeight = String(textBlockHeight);
       textarea.dataset.textMetricScaleX = String(roundScaleMetric(metricScaleX));
@@ -61598,6 +61748,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       textarea.dataset.textMetricAudit = String(editor.textMetricAudit || '');
       textarea.style.width = `${editorLayoutWidth}px`;
       textarea.style.height = `${textBlockHeight}px`;
+      textarea.style.marginBottom = '';
       textarea.style.letterSpacing = `${roundMetric(
         (Number.parseFloat(letterSpacingCss(record || {})) || 0)
           + metricLetterSpacingAdjustmentPx,
@@ -61620,12 +61771,12 @@ async function bootstrapViewer(data, viewerContext = {}) {
         shell.style.height = `${height}px`;
       }
       let richPreview = shell?.querySelector('[data-local-text-editor-rich-preview="true"]');
+      const needsPreview = textStyleRuns.length > 0 || lineHeightPx <= Number(record.fontSize);
       if (
-        documentOwner
-        && textStyleRuns.length
+        needsPreview
         && !(richPreview instanceof HTMLElement)
         && shell instanceof HTMLElement
-        && !isTextOnPathNode(record)
+        && (!documentOwner || !isTextOnPathNode(record))
       ) {
         richPreview = document.createElement('div');
         richPreview.className = 'local-text-editor-rich-preview';
@@ -61641,7 +61792,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
           'letterSpacing',
           'textAlign',
           'textIndent',
-          'color',
           'whiteSpace',
           'wordBreak',
           'overflowWrap',
@@ -61653,13 +61803,20 @@ async function bootstrapViewer(data, viewerContext = {}) {
         shell.insertBefore(richPreview, textarea);
         textarea.classList.add('local-text-editor--rich');
       }
-      if (documentOwner && richPreview instanceof HTMLElement) {
-        if (textStyleRuns.length) {
-          const liveNode = liveTextNode;
+      if (richPreview instanceof HTMLElement) {
+        if (needsPreview) {
+          const liveNode = liveTextNode || { ...record, text, textStyleRuns };
+          // The rich textarea has transparent computed ink. Use its authored
+          // style for unpainted spans, including updates from the inspector.
+          richPreview.style.color = textarea.style.color;
+          richPreview.style.textDecoration = textStyleRuns.length ? 'none' : textarea.style.textDecoration;
+          richPreview.style.textTransform = textarea.style.textTransform;
+          richPreview.style.fontFeatureSettings = textarea.style.fontFeatureSettings;
+          richPreview.style.fontKerning = textarea.style.fontKerning;
           richPreview.dir = textarea.dir;
           richPreview.style.direction = textarea.style.direction;
           richPreview.style.unicodeBidi = textarea.style.unicodeBidi;
-          const verticalAlign = documentDomTextOverlayVerticalAlign(liveNode);
+          const verticalAlign = documentOwner ? documentDomTextOverlayVerticalAlign(liveNode) : 'flex-start';
           const previewTop = verticalAlign === 'center'
             ? Math.max((height - textBlockHeight) * 0.5, 0)
             : verticalAlign === 'flex-end'
@@ -61677,6 +61834,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
           richPreview.remove();
           textarea.classList.remove('local-text-editor--rich');
         }
+        // Formatting a range doesn't necessarily trigger a selection event.
+        refreshRichTextSelection(textarea);
       }
       if (documentOwner && isTextOnPathNode(record)) {
         const textPathEditorText = el.sceneStageContent?.querySelector(
@@ -61689,7 +61848,26 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return true;
     }
 
-    function syncDocumentTextEditorInput(textarea) {
+    // Inline undo already changed the textarea. When it reaches the exact
+    // starting snapshot, retire the matching document step too. This avoids
+    // an extra no-op undo after Escape, without touching unrelated edits.
+    function revertedTextHistoryEntry(editor, node, text, nextRuns) {
+      const snapshot = localHistory.undo.at(-1);
+      const change = snapshot?.changes?.[0];
+      const saved = snapshot?.textEditorHistory;
+      if (
+        localHistory.applying || localHistory.suppressRecordDepth > 0
+        || !editor.liveHistoryCaptured || !editor.documentTextHistoryInteractionId
+        || snapshot?.kind !== 'document-node-changes' || snapshot.changes?.length !== 1
+        || change?.nodeId !== node.id || saved?.interactionId !== editor.documentTextHistoryInteractionId
+        || saved.before?.documentNodeId !== node.id || saved.before.text !== text
+        || textContentForNode(change.before) !== text || !documentRecordsEquivalent(change.after, node)
+        || !documentRecordsEquivalent(saved.before.textStyleRuns || [], nextRuns)
+      ) return null;
+      return snapshot;
+    }
+
+    function syncDocumentTextEditorInput(textarea, nativeEdit = null) {
       const editor = state.localTextEditor;
       const node = editor?.documentNodeId ? nodeById.get(editor.documentNodeId) : null;
       if (!(textarea instanceof HTMLTextAreaElement) || node?.type !== 'TEXT') {
@@ -61697,7 +61875,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       const text = String(textarea.value || '').replace(/\r\n/g, '\n');
       const previousText = textContentForNode(node);
-      const nextTextStyleRuns = remapTextStyleRuns(
+      const nextTextStyleRuns = nativeEdit?.textStyleRuns ?? remapTextStyleRuns(
         previousText,
         text,
         Array.isArray(editor.textStyleRuns) ? editor.textStyleRuns : sceneTextEditableStyleRuns(node),
@@ -61712,6 +61890,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
           }
         : nativeDocumentTextResizeMetrics(node, text, node.textAutoResize, {
             metricBaseline: editor.textMetricBaseline,
+            textStyleRuns: nextTextStyleRuns,
+            previousTextStyleRuns: editor.originalTextStyleRuns,
             textMetricScaleX: editor.textMetricScaleX,
             textMetricLetterSpacingAdjustmentPx:
               editor.textMetricLetterSpacingAdjustmentPx,
@@ -61733,15 +61913,23 @@ async function bootstrapViewer(data, viewerContext = {}) {
         editor.liveHistoryCaptured !== true
         && text !== editor.originalText
       );
-      const shouldCaptureDocumentHistory = startsLiveHistory && !editor.createdByTextTool;
+      // Only the first typing burst belongs to the text creation step.
+      const separateTyping = !editor.createdByTextTool || !!editor.originalText;
+      const shouldCaptureDocumentHistory = startsLiveHistory && separateTyping;
       const liveHistoryCaptured = editor.liveHistoryCaptured === true || startsLiveHistory;
       const shouldSyncName = editor.syncNameToText ?? (node.name === previousText);
       const nextName = shouldSyncName ? (text || 'Text') : node.name;
-      const nextNode = textNodeWithEditorMetricCalibration({
+      const reverted = nativeEdit?.undoAtStart
+        ? revertedTextHistoryEntry(editor, node, text, nextTextStyleRuns)
+        : null;
+      const nextNode = reverted ? cloneNodeRecord(reverted.changes[0].before) : textNodeWithEditorMetricCalibration({
         ...node,
         name: nextName,
         text,
+        // The remapped runs already include imported formatting. Its old
+        // offsets would otherwise reappear on reopen or after removing bold.
         textStyleRuns: nextTextStyleRuns,
+        ...(node.textStyledLineSegments?.length ? { textStyledLineSegments: [] } : {}),
         x: nextX,
         width: metrics.width,
         height: metrics.height,
@@ -61753,6 +61941,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         ...editor,
         text,
         textStyleRuns: nextTextStyleRuns,
+        pendingTypingStyle: nativeEdit?.pendingTypingStyle ?? null,
         authoredTextStyleRuns: nextTextStyleRuns,
         decodedTextStyleRuns: [],
         x: nextX,
@@ -61809,7 +61998,13 @@ async function bootstrapViewer(data, viewerContext = {}) {
           },
         });
       }
-      state.localTextEditor = nextEditor;
+      state.localTextEditor = reverted ? {
+        ...cloneHistoryValue(reverted.textEditorHistory.before),
+        selectionStart: textarea.selectionStart,
+        selectionEnd: textarea.selectionEnd,
+        pendingTypingStyle: null,
+        deferredDerivedCaches: true,
+      } : nextEditor;
       const didSync = syncNodeBranchRecordsFast([{
         nodeId: node.id,
         node: nextNode,
@@ -61828,8 +62023,15 @@ async function bootstrapViewer(data, viewerContext = {}) {
         }
         return false;
       }
+      if (reverted) {
+        if (localHistory.undo.at(-1) === reverted) {
+          localHistory.undo.pop();
+          localHistory.redo.push(inverseDocumentNodeChangesHistorySnapshot(reverted, 'redo'));
+        }
+        return true;
+      }
       if (
-        !editor.createdByTextTool
+        separateTyping
         && nextEditor.liveHistoryCaptured
         && documentTextHistoryInteractionId
       ) {
@@ -61848,14 +62050,14 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return true;
     }
 
-    function syncLocalTextEditorInput(textarea) {
+    function syncLocalTextEditorInput(textarea, nativeEdit = null) {
       const editor = state.localTextEditor;
       const object = editor?.objectId ? localObjectForId(editor.objectId) : null;
       if (!(textarea instanceof HTMLTextAreaElement) || object?.kind !== 'text') {
         return false;
       }
       const text = String(textarea.value || '').replace(/\r\n/g, '\n');
-      const nextTextStyleRuns = remapTextStyleRuns(
+      const nextTextStyleRuns = nativeEdit?.textStyleRuns ?? remapTextStyleRuns(
         String(object.text || ''),
         text,
         Array.isArray(editor.textStyleRuns) ? editor.textStyleRuns : object.textStyleRuns,
@@ -61871,6 +62073,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       };
       const metrics = nativeDocumentTextResizeMetrics(source, text, source.textAutoResize, {
         metricBaseline: editor.textMetricBaseline,
+        previousTextStyleRuns: editor.originalTextStyleRuns?.length ? editor.originalTextStyleRuns : object.textStyleRuns,
       });
       const historyCursor = captureLocalHistoryCursor();
       let liveHistoryCaptured = editor.liveHistoryCaptured === true;
@@ -61898,6 +62101,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
         ...editor,
         text,
         textStyleRuns: nextTextStyleRuns,
+        pendingTypingStyle: nativeEdit?.pendingTypingStyle ?? null,
+        selectionStart: textarea.selectionStart,
+        selectionEnd: textarea.selectionEnd,
         authoredTextStyleRuns: nextTextStyleRuns,
         decodedTextStyleRuns: [],
         width: metrics.width,
@@ -102988,7 +103194,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         String(node?.type || '').toUpperCase() === 'TEXT'
         && sceneTextMetricCalibrationCurrent(node)
         && Number.isFinite(calibratedLineHeight)
-        && calibratedLineHeight >= fontSize
+        && calibratedLineHeight >= 1
         && calibratedLineHeight <= fontSize * 4
       ) {
         return `${roundMetric(calibratedLineHeight)}px`;
@@ -102998,8 +103204,17 @@ async function bootstrapViewer(data, viewerContext = {}) {
         ? Number(node.lineHeightPercent)
         : Number(node?.lineHeight);
       const lineHeight = lineHeightUnit === 'PERCENT' ? percentLineHeight : Number(node?.lineHeight);
+      const resolvedPx = Number(node.lineHeightPx);
       if (lineHeightUnit === 'AUTO') {
-        return `${roundMetric(Number.isFinite(lineHeight) && lineHeight > 0 ? lineHeight : fontSize * (4 / 3))}px`;
+        // The text tool and imported styles can have an exact line advance.
+        // An earlier numeric value may still use the previous Inspector unit.
+        const fallback = Number.isFinite(lineHeight) && lineHeight > 0 ? lineHeight : fontSize * (4 / 3);
+        return `${roundMetric(Number.isFinite(resolvedPx) && resolvedPx > 0 ? resolvedPx : fallback)}px`;
+      }
+      if (lineHeightUnit === 'PIXELS') {
+        // Only legacy values without units need ratio/percent heuristics.
+        const pixels = Number.isFinite(lineHeight) && lineHeight > 0 ? lineHeight : resolvedPx;
+        if (Number.isFinite(pixels) && pixels > 0) return `${roundMetric(pixels)}px`;
       }
       if (!Number.isFinite(lineHeight) || lineHeight <= 0) {
         return `${Math.round(fontSize * 1.4)}px`;
@@ -109164,10 +109379,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
         compensateFlip: true,
       });
       const fillPaint = visibleSolidPaint(node.fills || []) || visibleRenderablePaints(node.fills || [])[0] || null;
-      const color = paintDisplayColor(fillPaint, fallbackVectorColor(node, state.selectedId === node.id || state.hoveredId === node.id));
-      const opacity = roundMetric(
-        utils.clampUnitOpacity(node.opacity, 1) * utils.clampUnitOpacity(fillPaint?.opacity, 1),
-      );
+      // A span can override the base paint, so only layer opacity belongs
+      // on the parent. Fill alpha travels with each text color.
+      const color = paintCssColorWithOpacity(fillPaint, fallbackVectorColor(node, state.selectedId === node.id || state.hoveredId === node.id));
+      const opacity = roundMetric(utils.clampUnitOpacity(node.opacity, 1));
       const paintBlendMode = cssMixBlendModeForPaint(fillPaint);
       const horizontalAlign = textHorizontalAlign(node);
       const verticalAlign = documentDomTextOverlayVerticalAlign(node);
@@ -109180,12 +109395,14 @@ async function bootstrapViewer(data, viewerContext = {}) {
         renderedText,
         `${sceneTextEffectiveLetterSpacingPx(node)}px`,
       );
-      const trailingTrackingMargin = String(node.textAutoResize || '').toUpperCase() === 'WIDTH_AND_HEIGHT'
+      const trailingTrackingMargin = !/[\r\n\u2028\u2029]/.test(renderedText)
+        && String(node.textAutoResize || '').toUpperCase() === 'WIDTH_AND_HEIGHT'
         ? documentDomTextOverlayTrailingTrackingMarginCss(renderedText, letterSpacing)
         : '0px';
       const fontWeight = textFontWeight(node);
       const fontStyle = textFontStyle(node.fontStyle);
-      const textDecoration = textDecorationCss(node);
+      const hasRuns = sceneTextHasAuthoredStyleRuns(node);
+      const textDecoration = hasRuns ? 'none' : textDecorationCss(node);
       const direction = textDirectionForNode(node);
       const clipStyle = clipInsetStyle(node, { compensateFlip: true });
       const autoResize = String(node.textAutoResize || '').toUpperCase();
@@ -109243,16 +109460,17 @@ async function bootstrapViewer(data, viewerContext = {}) {
         >
           <div
             class="text-overlay-content"
+            ${paintedRenderedText.endsWith('\n') ? 'data-trailing-break="true"' : ''}
             dir="${direction}"
             style="color:${escapeHtml(color)};font-family:${escapeHtml(fontFamily)};font-size:${fontSize}px;line-height:${lineHeight};letter-spacing:${letterSpacing};margin-inline-end:${trailingTrackingMargin};font-weight:${fontWeight};font-style:${fontStyle};text-decoration:${textDecoration};${textDecorationAdvancedCss(node)}text-align:${textPaintAlign};direction:${direction};unicode-bidi:${textUnicodeBidi(node)};font-synthesis:style;font-feature-settings:${escapeHtml(textFontFeatureSettingsCss(node))};font-kerning:${textKerningCss(node)};${decodedTextTransform}${inlineSizingStyle}${textFlowStyle}"
-          >${sceneTextHasAuthoredStyleRuns(node) ? sceneTextRichMarkup(node, paintedRenderedText) : escapeHtml(paintedRenderedText)}</div>
+          >${hasRuns ? sceneTextRichMarkup(node, paintedRenderedText) : escapeHtml(paintedRenderedText)}</div>
         </div>
       `;
     }
 
     // Standalone SVG images can silently substitute a different font for
     // locally authored text. Reuse the editor's font and spans for simple
-    // one-line labels. Imported metrics and composited paint stay in scene.
+    // labels across line breaks. Imported metrics and composited paint stay in scene.
     function documentTextSupportsInlinePaint(node) {
       if (
         textTruncationEnabled(node) ||
@@ -109293,13 +109511,15 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const fontSize = Math.max(Number(node.fontSize) || 0, 0);
       if (fontSize < SCENE_DOCUMENT_DOM_TEXT_OVERLAY_MIN_FONT_SIZE) return false;
       const fixed = autoResize !== 'WIDTH_AND_HEIGHT' && autoResize !== 'HEIGHT';
-      if ((fixed || sceneTextHasAuthoredStyleRuns(node)) && !documentTextSupportsInlinePaint(node)) {
-        return false;
-      }
+      const needsInlinePaint = fixed || sceneTextHasAuthoredStyleRuns(node);
+      if (needsInlinePaint && !documentTextSupportsInlinePaint(node)) return false;
       const lines = sceneDocumentWrappedTextLines(node);
-      if (!Array.isArray(lines) || lines.length !== 1) {
-        return false;
-      }
+      if (!lines?.length) return false;
+      if (lines.length > 1 && (
+        (!needsInlinePaint && !documentTextSupportsInlinePaint(node))
+        || Number(node.paragraphSpacing)
+        || node.textListStyle && node.textListStyle !== 'NONE'
+      )) return false;
       // Complete decoded glyph outlines normally remain the authoritative
       // imported paint. The narrow exception is macOS SF Pro Text 11/400 when
       // this conversion job has no exact Text face: the generated fallback is
@@ -109325,7 +109545,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const height = sceneDocumentNodeLocalHeight(node);
       const text = renderedTextContent(node);
       const lines = sceneDocumentWrappedTextLines(node);
-      if (!origin || !(width > 0) || !(height > 0) || !text || !lines?.length || !sceneDocumentTextMeasureContext) {
+      if (!origin || !(width > 0) || !(height > 0) || !text || lines?.length !== 1 || !sceneDocumentTextMeasureContext) {
         return normalizedInteractionRect(visibleRectForNode(node) || displayRectForNode(node));
       }
       const fontFamily = documentDomTextOverlayFontFamily(node);
@@ -126209,8 +126429,17 @@ async function bootstrapViewer(data, viewerContext = {}) {
         const documentMinHeight = Math.max(Number(textarea.dataset.minHeight) || 1, 1);
         textarea.style.width = `${Math.max(Number(textarea.dataset.minWidth) || 1, 1)}px`;
         textarea.style.height = 'auto';
-        const nextHeight = Math.max(textarea.scrollHeight, documentMinHeight, 1);
+        // The hidden native glyphs can have a different line count or ink
+        // overhang than the preview. Never let them shift a centered label.
+        const nextHeight = textarea.classList?.contains('local-text-editor--rich')
+          ? documentMinHeight
+          : Math.max(textarea.scrollHeight, documentMinHeight, 1);
         textarea.style.height = `${nextHeight}px`;
+        const overhang = nextHeight - documentMinHeight;
+        if (overhang || textarea.style.marginBottom) {
+          textarea.style.marginBottom = overhang < Number.parseFloat(textarea.style.lineHeight) * 0.5
+            ? `${-overhang}px` : '';
+        }
         return;
       }
       const resizeMode = normalizeTextAutoResizeMode(textarea.dataset.textAutoResize);
@@ -126261,7 +126490,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
               const selectionEnd = Number.isFinite(state.localTextEditor?.selectionEnd)
                 ? Math.max(selectionStart, Math.min(state.localTextEditor.selectionEnd, length))
                 : selectionStart;
-              textEditor.setSelectionRange(selectionStart, selectionEnd);
+              textEditor.setSelectionRange(selectionStart, selectionEnd, state.localTextEditor.selectionDirection);
             }
           });
         }
@@ -126276,6 +126505,16 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const input = el.sceneStageContent?.querySelector('[data-local-text-editor-input="true"]');
       if (!input?.value || !state.localTextEditor || !input.parentElement
           || input.classList.contains('local-text-editor--on-path')) return;
+      if (input.classList.contains('local-text-editor--rich')) {
+        const offset = richOffsetAtPoint(input, event.clientX, event.clientY);
+        if (offset !== null) {
+          state.localTextEditor.selectionStart = offset;
+          state.localTextEditor.selectionEnd = offset;
+          input.setSelectionRange(offset, offset);
+          refreshRichTextSelection(input);
+          return;
+        }
+      }
       const mirror = document.createElement('div');
       mirror.className = 'local-text-editor';
       mirror.dir = input.dir;
@@ -127966,7 +128205,11 @@ async function bootstrapViewer(data, viewerContext = {}) {
           const preservedInspectorPreviewNodes = preserveInspectorPreviewAcrossStageRender(previousBoard);
           const preservedRealtimeIngressPreviewNodes = preserveRealtimeIngressPreviewAcrossStageRender(previousBoard);
           const preservedPendingLayoutTextNodes = preservePendingLayoutTextOverlaysAcrossStageRender(previousBoard, bounds);
-          el.sceneStageContent.innerHTML = nextSceneStageHtml;
+          if (localTextEditor && previousBoard) {
+            replaceStageWithTextEditor(el.sceneStageContent, nextSceneStageHtml);
+          } else {
+            el.sceneStageContent.innerHTML = nextSceneStageHtml;
+          }
           sceneStageDomCommitCount += 1;
           const nextBoard = el.sceneStageContent.querySelector('#scene-root .scene-board');
           if ((preservedInteractiveFillPreviewNodes.length || preservedInspectorPreviewNodes.length) && nextBoard) {
@@ -128057,6 +128300,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
         ? performance.now()
         : 0;
       syncSceneTransientEditors();
+      if (state.localTextEditor) {
+        refreshRichTextSelection(el.sceneStageContent?.querySelector('[data-local-text-editor-input="true"]'));
+      }
       if (renderCanvasTransientEditorsStartedAt) {
         window.FigmaViewerLoadingAuditMark?.(
           'renderCanvasTransientEditorsDuration',
@@ -129853,40 +130099,38 @@ async function bootstrapViewer(data, viewerContext = {}) {
     }, true);
 
 
-    const nativeTextHistory = new WeakMap();
+    const nativeTextHistory = createTextInputHistory();
+    el.sceneStageContent?.addEventListener('beforeinput', (event) => {
+      const textarea = event.target.closest?.('[data-local-text-editor-input="true"]');
+      if (textarea instanceof HTMLTextAreaElement) nativeTextHistory.beforeInput(textarea);
+    });
     el.sceneStageContent?.addEventListener('input', (event) => {
-      const textEditor = event.target.closest('[data-local-text-editor-input="true"]');
-      if (textEditor instanceof HTMLTextAreaElement) {
-        // Undoing back to the original value does not end the textarea's
-        // native history. Keep its redo separate from document history.
-        nativeTextHistory.set(textEditor, event.inputType);
-        if (state.localTextEditor?.multiEditDocumentNodeIds?.length > 1) {
-          // Keep the draft in the input until commit so the first selected
-          // node never gets a separate, partial history transaction.
-          const editor = state.localTextEditor;
-          editor.textStyleRuns = remapTextStyleRuns(editor.text, textEditor.value, editor.textStyleRuns);
-          editor.text = textEditor.value;
-          const primary = nodeById.get(editor.documentNodeId);
-          if (primary) syncActiveTextEditorPresentationDom(primary);
-          autosizeSceneTextarea(textEditor);
-          return;
-        }
-        if (syncDocumentTextEditorInput(textEditor)) {
-          return;
-        }
-        if (syncLocalTextEditorInput(textEditor)) {
-          return;
-        }
-        state.localTextEditor = {
-          ...(state.localTextEditor || {}),
+      const textEditor = event.target.closest?.('[data-local-text-editor-input="true"]');
+      const editor = state.localTextEditor;
+      if (!(textEditor instanceof HTMLTextAreaElement) || !editor) return;
+      const nativeEdit = nativeTextHistory.update(textEditor, editor, event);
+      if (editor.multiEditDocumentNodeIds?.length > 1) {
+        // Keep the draft in the input until commit so the first selected
+        // node never gets a separate, partial history transaction.
+        Object.assign(editor, nativeEdit, {
           text: textEditor.value,
-        };
+          selectionStart: textEditor.selectionStart,
+          selectionEnd: textEditor.selectionEnd,
+        });
+        const primary = nodeById.get(editor.documentNodeId);
+        if (primary) syncActiveTextEditorPresentationDom(primary);
         autosizeSceneTextarea(textEditor);
         return;
       }
-      });
+      if (event.inputType === 'historyUndo' && !nativeTextHistory.ownsShortcut(textEditor, false)) {
+        nativeEdit.undoAtStart = true;
+      }
+      if (syncDocumentTextEditorInput(textEditor, nativeEdit) || syncLocalTextEditorInput(textEditor, nativeEdit)) return;
+      state.localTextEditor = { ...editor, ...nativeEdit, text: textEditor.value };
+      autosizeSceneTextarea(textEditor);
+    });
 
-
+    if (el.sceneStageContent) bindRichTextSelection(el.sceneStageContent);
 
     el.sceneStageContent?.addEventListener('select', (event) => {
       const textEditor = event.target.closest?.('[data-local-text-editor-input="true"]');
@@ -129902,11 +130146,17 @@ async function bootstrapViewer(data, viewerContext = {}) {
     // deterministic insertion contract.
     el.sceneStageContent?.addEventListener('compositionstart', (event) => {
       const textarea = event.target.closest?.('[data-local-text-editor-input="true"]');
-      if (textarea instanceof HTMLTextAreaElement) setInspectorTypographyTextRangeComposing(textarea, true);
+      if (textarea instanceof HTMLTextAreaElement && state.localTextEditor) {
+        nativeTextHistory.startComposition(textarea, state.localTextEditor);
+        setInspectorTypographyTextRangeComposing(textarea, true);
+      }
     });
     el.sceneStageContent?.addEventListener('compositionend', (event) => {
       const textarea = event.target.closest?.('[data-local-text-editor-input="true"]');
-      if (textarea instanceof HTMLTextAreaElement) setInspectorTypographyTextRangeComposing(textarea, false);
+      if (textarea instanceof HTMLTextAreaElement) {
+        nativeTextHistory.endComposition(textarea);
+        setInspectorTypographyTextRangeComposing(textarea, false);
+      }
     });
     for (const eventName of ['keyup', 'compositionend', 'pointerup']) {
       el.sceneStageContent?.addEventListener(eventName, (event) => {
@@ -129928,7 +130178,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (textEditor) {
         if (event.isComposing || event.keyCode === 229) return;
         const primaryShortcut = event.metaKey || event.ctrlKey;
-        const key = String(event.key || '').toLowerCase();
+        const key = nativeTextEditorShortcutKey(event);
         const terminalAction = nativeTextEditorTerminalAction(event);
         const redoShortcut = primaryShortcut && !event.altKey && (
           (event.shiftKey && key === 'z') ||
@@ -129944,20 +130194,17 @@ async function bootstrapViewer(data, viewerContext = {}) {
           );
           return;
         }
+        // A style or document restore ends native undo ownership. Typing
+        // back to the original string does not clear a live input's undo.
         if (undoShortcut || redoShortcut) {
-          const editorValue = localTextEditorValue().replace(/\r\n/g, '\n');
-          const originalValue = typeof state.localTextEditor?.originalText === 'string'
-            ? state.localTextEditor.originalText
-            : String(state.localTextEditor?.text || '');
-          // Restored history recreates the input, so it has no browser
-          // undo stack even if its value differs from the original draft.
-          const nativeRedo = redoShortcut && nativeTextHistory.get(textEditor) === 'historyUndo';
-          if (!nativeTextHistory.has(textEditor) || (editorValue === originalValue && !nativeRedo)) {
-            event.preventDefault();
-            event.stopPropagation();
+          event.preventDefault();
+          event.stopPropagation();
+          if (nativeTextHistory.ownsShortcut(textEditor, redoShortcut)) {
+            nativeTextHistory.restore(textEditor, state.localTextEditor, redoShortcut);
+          } else {
             runEditorShortcutCommand(redoShortcut ? 'history.redo' : 'history.undo', event);
-            return;
           }
+          return;
         }
         if (terminalAction === 'escape') {
           event.preventDefault();
