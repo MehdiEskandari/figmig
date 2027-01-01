@@ -490,7 +490,9 @@ test('single-frame constraint resize derives the complete branch from immutable 
   assert.match(constraintEntries, /const sourceById = snapshotById instanceof Map \? snapshotById : nodeById/);
   assert.match(constraintEntries, /constrainedDescendantEntriesForParentResize\(/);
   assert.match(constraintEntries, /recordsEquivalent: documentRecordsEquivalent/);
-  assert.match(constraintEntries, /resizeChild: constrainedChildNodeForParentResize/);
+  assert.match(constraintEntries, /resizeChild: \(child, before, after\) => \{[\s\S]*constrainedChildNodeForParentResize\(child, before, after\)/);
+  assert.match(constraintEntries, /!resolveAutoLayoutChildContext\(child, before\)\.isAbsolute[\s\S]*return layout\.drafts\.get\(child\.id\) \|\| child/);
+  assert.match(constraintEntries, /resizeLayoutPlan\(sourceById, next\)[\s\S]*nestedLayouts\.set\(id, nested\)/);
   assert.doesNotMatch(constraintEntries, /documentNodeSelectableForMove\(sourceChild\)/);
   assert.match(start, /const constraintResizeBranchSnapshots = !scaleMode && !multiResize && !groupResize/);
   assert.match(start, /constraintResizeBranchSnapshots,/);
@@ -837,7 +839,9 @@ test('interactive inspector position keeps paint and DOM selection chrome on one
   assert.match(previewBegin, /originalSelectionNode:[\s\S]*cloneNodeRecord\(selected\)/);
   assert.match(baseNode, /preview\?\.inspectorPositionSelectionBaseNode/);
   assert.match(baseNode, /state\.inspectorMutationPreview\?\.kind === 'position'/);
-  assert.match(frameMarkup, /inspectorPositionSelectionBaseNode\(activeInspectorPreviewNode\(\) \|\| selected\)/);
+  const previewNode = viewerFunctionSource(viewerSource, 'activeInspectorPreviewNode');
+  assert.match(previewNode, /includeLayoutBranch && state\.inspectorMutationPreview\.layoutResizeRootId/);
+  assert.match(frameMarkup, /inspectorPositionSelectionBaseNode\(activeInspectorPreviewNode\(false\) \|\| selected\)/);
   assert.match(frameSync, /const chromeNode = inspectorPositionSelectionBaseNode\(node\);/);
   assert.match(previewLayer, /positionPreview\.style\.transform = inspectorPositionPreviewTransform\(dx, dy\);/);
   assert.match(positionCommit, /inspectorPositionSelectionBaseNode: cloneNodeRecord\(/);

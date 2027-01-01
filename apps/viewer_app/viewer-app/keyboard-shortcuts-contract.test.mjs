@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 
 import { build } from 'esbuild';
+import { viewerFunctionSource } from './viewer-function-test-support.mjs';
 import { createAssetsContractHarness } from './assets-react-test-utils.mjs';
 import { createAssetsReactAdapter } from './assets-react-adapter.js';
 import { createCommentsDomainController } from './comments-domain-controller.js';
@@ -173,7 +174,10 @@ test('context-only shortcuts are wired at their document and local gesture paths
   assert.match(viewerSource, /const cropImage = !multiResize && primaryResizeModifier && imageFillIndex >= 0/);
   assert.match(viewerSource, /const ignoreConstraints = primaryResizeModifier && !cropImage/);
   assert.match(viewerSource, /imageCropTransformForFixedSourceWorldRect/);
-  assert.match(viewerSource, /ignoreConstraints\s*\? \[\]\s*:\s*childConstraintResizeEntries/);
+  const resize = viewerFunctionSource(viewerSource, 'updateNodeResize');
+  assert.match(resize, /state\.nodeResize\.layoutResizeRootId && !ignoreConstraints[\s\S]*canvasResizeLayoutEntries\(/);
+  assert.match(resize, /multiResize\s*\? \(ignoreConstraints\s*\? \[\]\s*:\s*\(multiResizeRootEntries \|\| \[\]\)\.flatMap/);
+  assert.match(resize, /ignoreConstraints\s*\? \[\]\s*:\s*layoutEntries \?\? childConstraintResizeEntries\(/);
 
   assert.equal(
     (viewerSource.match(/altDuplicateRequested = event\.altKey === true/g) || []).length >= 2,

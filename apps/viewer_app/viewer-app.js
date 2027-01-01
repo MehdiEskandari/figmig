@@ -144518,6 +144518,12 @@ async function bootstrapViewer(data, viewerContext = {}) {
         const hsv = pickerPointerHsv(currentPickerHsv(current, collection, index, stopIndex), kind, input, utils.clamp);
         rgb = hsvToRgb(hsv.h, hsv.s, hsv.v);
         legacyPickerPosition = { ...rgb, hsv, collection, index, stopIndex, editor: state.activeColorEditor };
+        if (rgb.r === current.r && rgb.g === current.g && rgb.b === current.b) {
+          // A hue-only move over gray must not detach a variable or rewrite
+          // gradient stops when the stored color did not change.
+          updateActiveColorPickerPreviewControls(collection, index);
+          return;
+        }
       }
       const dragging = state.colorPickerDrag?.pointerId === event.pointerId;
       const options = { interactive: dragging, skipFlyoutRender: dragging, skipCanvasRefresh: dragging };

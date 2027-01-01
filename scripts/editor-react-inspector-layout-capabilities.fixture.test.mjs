@@ -10,6 +10,8 @@ import {
   INSPECTOR_LAYOUT_CAPABILITIES_MARKER, INSPECTOR_LAYOUT_CAPABILITIES_PAGE,
   INSPECTOR_LAYOUT_CAPABILITIES_LOCAL_TEXT,
 } from './editor-react-inspector-layout-capabilities.mjs';
+import { materializeCanvasResizeFixedSizing } from '../apps/viewer_app/viewer-app/auto-layout-child-utils.js';
+import { createLocalObjectUtils } from '../apps/viewer_app/viewer-app/local-object-utils.js';
 import { createLocalObjectRecordUtils } from '../apps/viewer_app/viewer-app/local-object-record-utils.js';
 import { createNodeTypeUtils } from '../apps/viewer_app/viewer-app/node-type-utils.js';
 import { inspectorComponentSetSpacingEntries } from '../apps/viewer_app/viewer-app/inspector-layout-native-commands.js';
@@ -34,7 +36,7 @@ const fail = () => { throw new Error('Fixture does not exercise this unrelated n
 const source = readFileSync(new URL('../apps/viewer_app/viewer-app.js', import.meta.url), 'utf8');
 const declarations = new Map(), wanted = new Set(['moveNodeRecord', 'transformWithTranslatedOrigin',
   'normalizedNativeToolGeometryNode', 'nodeWithDiscreteTextChoice', 'nodeWithDetachedLayoutNumericValue',
-  'nodeWithoutLayoutVariableBindings', 'resizedNodeWithAspectLock']);
+  'inspectorAutoLayoutParentNode', 'nodeWithoutLayoutVariableBindings', 'resizedNodeWithAspectLock']);
 function visit(node) {
   if (!node || typeof node !== 'object') return;
   if (node.type === 'FunctionDeclaration' && wanted.has(node.id?.name)) declarations.set(node.id.name, source.slice(node.start, node.end));
@@ -43,8 +45,11 @@ function visit(node) {
   }
 }
 visit(parseAst(source));
-function nativeGeometry() {
-  const env = { roundMetric: round, layoutVariableFieldsForProperty,
+function nativeGeometry(value) {
+  const nodeById = nodesOf(value);
+  const { localObjectForId, sanitizeLocalObjectParentId } = createLocalObjectUtils({ state: value.figmigEditorState, nodeById });
+  const env = { nodeById, localObjectForId, sanitizeLocalObjectParentId, materializeCanvasResizeFixedSizing,
+    roundMetric: round, layoutVariableFieldsForProperty,
     isFigmaConnectorNode: () => false, isFigmaNativeLineNode: () => false,
     isNativeToolDocumentNode: () => false, isAspectRatioLocked: () => false,
     currentPage: () => ({ id: PAGE }), resizeAffineRecordDimensions: fail, connectorNodeTranslated: fail };
@@ -139,7 +144,7 @@ test('frozen native markup and actual React projection expose both real componen
 });
 
 test('actual component spacing planner and native move preserve family/order/metadata and move only the expected row or column', () => {
-  const value = fixture(), before = structuredClone(value), nodes = nodesOf(value), native = nativeGeometry();
+  const value = fixture(), before = structuredClone(value), nodes = nodesOf(value), native = nativeGeometry(value);
   const children = id => value.nodes.filter(node => node.parentId === id);
   const family = nodes.get('layout-capabilities-set');
   for (const [axis, spacing, suffixes, delta] of [['x', 40, ['b', 'd'], 20], ['y', 45, ['c', 'd'], 15]]) {
@@ -192,7 +197,7 @@ test('local fixed dimensions and resize choices are distinct native commands wit
   const value = fixture(), local = value.figmigEditorState.localObjects.at(-1), node = localTools(value).inspectorNodeForLocalObject(local);
   const renderer = await nativeRenderer(value), markup = renderer.designTextLayoutSectionMarkup(node);
   const snapshot = createLayoutTestPresentation().read({ node, route: 'text' }), react = renderLayoutSnapshot(snapshot);
-  const native = nativeGeometry(), command = createInspectorLayoutRecordCommand({ textChoice: native.nodeWithDiscreteTextChoice });
+  const native = nativeGeometry(value), command = createInspectorLayoutRecordCommand({ textChoice: native.nodeWithDiscreteTextChoice });
   for (const [label, mode] of [['Auto width', 'WIDTH_AND_HEIGHT'], ['Auto height', 'HEIGHT'], ['Fixed size', 'NONE']]) {
     assert.match(markup, new RegExp(`aria-label="${label}" role="radio"`));
     assert.match(react, new RegExp(`role="radio" aria-label="${label}"`));

@@ -1,6 +1,7 @@
 import { build } from 'esbuild';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { materializeCanvasResizeFixedSizing } from '../viewer-app/auto-layout-child-utils.js';
 import { createInspectorLayoutPresentation } from '../viewer-app/inspector-layout-presentation.js';
 
 // Actual Atomic components and UI store, bundled in memory only for Node tests.
@@ -83,7 +84,7 @@ export async function createLayoutNumericTestHarness(options = {}) {
     import('./layout-variable-binding-utils.js'), import('../viewer-app/inspector-numeric-expression.js'),
   ]);
   const source = numericNativeDeclarations ? '' : readFileSync(new URL('../viewer-app.js', import.meta.url), 'utf8'), declarations = numericNativeDeclarations || new Map();
-  const wanted = new Set(['resizedNodeWithAspectLock', 'nodeWithoutLayoutVariableBindings',
+  const wanted = new Set(['inspectorAutoLayoutParentNode', 'resizedNodeWithAspectLock', 'nodeWithoutLayoutVariableBindings',
     'nodeWithDetachedLayoutNumericValue', 'isAutoLayoutPaddingProperty',
     'autoLayoutNumericPropertyRequiresReflow', 'autoLayoutNumericPropertyUsesDirectReflow']);
   function visit(value) {
@@ -96,7 +97,7 @@ export async function createLayoutNumericTestHarness(options = {}) {
   }
   if (!numericNativeDeclarations) { visit(parseAst(source));numericNativeDeclarations = declarations; }
   const failUnsupported = () => { throw new Error('This fixture does not model affine, line, group or text geometry'); };
-  const env = { layoutVariableFieldsForProperty, isFigmaNativeLineNode: () => false,
+  const env = { layoutVariableFieldsForProperty, materializeCanvasResizeFixedSizing, isFigmaNativeLineNode: () => false,
     isAspectRatioLocked: node => node.aspectRatioLocked === true,
     normalizedNativeToolGeometryNode: failUnsupported, resizeAffineRecordDimensions: failUnsupported,
     roundMetric: value => Math.round(value * 1000) / 1000 };
@@ -107,6 +108,7 @@ export async function createLayoutNumericTestHarness(options = {}) {
   const original = structuredClone(options.records || [{ id: 'rect', pageId: 'page', type: 'RECTANGLE',
     x: 10, y: 20, width: 300, height: 80, metadata: { untouched: ['a', 'b'] }, ...options.node }]);
   const records = new Map(original.map(record => [record.id, structuredClone(record)]));
+  env.nodeById = records;
   const selectedIds = options.selectedIds || [original[0].id], versions = new Map(original.map(record => [record.id, 0]));
   const context = { scopeKey: 'actor:doc', pageId: 'page', selectionKey: selectedIds.join(','), available: true, editable: true };
   const childrenById = new Map();

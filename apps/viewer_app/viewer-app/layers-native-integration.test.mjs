@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
+import {createVisibilityLockUtils} from '../core/visibility-lock-utils.js';
+import {sectionParentAcceptsSection} from './section-lifecycle-utils.js';
 const source=readFileSync(new URL('../viewer-app.js',import.meta.url),'utf8');
 const section=(start,end)=>{const a=source.indexOf(start),b=source.indexOf(end,a+start.length);assert.ok(a>=0&&b>a,start);return source.slice(a,b);};
 const execute=(code,name,deps)=>Function(...Object.keys(deps),`${code}\nreturn ${name};`)(...Object.values(deps));
@@ -51,7 +53,14 @@ function dropHarness(){
  const nodes=new Map([{id:'a',type:'FRAME'},{id:'child',parentId:'a',type:'RECTANGLE'},{id:'b',type:'FRAME'},{id:'instance',type:'INSTANCE'},{id:'virtual',layerVirtual:true,type:'RECTANGLE'}].map(n=>[n.id,n]));
  const tree={byId:nodes,roots:['a','b','instance','virtual'],childrenById:new Map([['a',['child']]])};
  const rows=[...nodes.values()].map((n,i)=>({id:n.id,depth:n.parentId?1:0,left:0,top:i*24,bottom:i*24+24,height:24}));
- const drop=execute(section('    function sidebarLayerDropDepthFromPoint','    function commitInspectorTextContentDraft'),'sidebarLayerDropTargetFromPoint',{nodeById:nodes,localObjectForId:()=>null,localObjectAcceptsChildren:()=>true,isContainerSelectionNode:n=>n.type==='FRAME',isComponentInstanceNode:n=>n.type==='INSTANCE',sceneKeyForLayerTreeNode:n=>n?'document:'+n.id:'',layerTreeIdForSceneKey:key=>key.replace('document:',''),displayLayerOrder:ids=>ids});
+ const code=section('    function layerAcceptsChildren','    function reparentLayerNodes')
+   + section('    function sidebarLayerDropDepthFromPoint','    function commitInspectorTextContentDraft');
+ const drop=execute(code,'sidebarLayerDropTargetFromPoint',{
+   ...createVisibilityLockUtils({getNodeById:id=>nodes.get(id)}),sectionParentAcceptsSection,
+   nodeById:nodes,localObjectForId:()=>null,localObjectAcceptsChildren:()=>true,
+   isContainerSelectionNode:n=>['FRAME','INSTANCE','SECTION'].includes(n.type),
+   sceneKeyForLayerTreeNode:n=>n?'document:'+n.id:'',layerTreeIdForSceneKey:key=>key.replace('document:',''),displayLayerOrder:ids=>ids,
+ });
  return {nodes,tree,rows,drop:(x,y,ids=['a'])=>drop(x,y,tree,ids,rows)};
 }
 test('measured row drops preserve before/inside/after and horizontal outdent hierarchy',()=>{
@@ -66,6 +75,16 @@ test('drop resolver rejects source/descendant/virtual targets and never nests in
  const instance=h.drop(60,84);assert.equal(instance.placement,'after');assert.equal(instance.parentKey,'');
  assert.doesNotMatch(section('    function sidebarLayerDropTargetFromPoint','    function commitInspectorTextContentDraft'),/querySelector|getBoundingClientRect|\.dataset|HTMLElement/);
  const mutation=section('    function reparentLayerNodes','    function structuralMutationFinalize');assert.match(mutation,/layerNodeLockState\(targetLayerNode, layerTree\.byId\)\.effectiveLocked/);
+});
+test('drop previews reject a locked frame, its descendants, and a locked destination',()=>{
+ const h=dropHarness();
+ h.nodes.get('a').locked=true;
+ assert.equal(h.drop(60,60),null);
+ assert.equal(h.drop(60,60,['child']),null);
+ assert.equal(h.drop(60,12,['b']),null);
+ assert.equal(h.drop(60,47,['b']),null);
+ h.nodes.get('a').locked=false;
+ assert.equal(h.drop(60,60,['child']).parentKey,'document:b');
 });
 function renameHarness(){
  const nodes=new Map([['node',{id:'node',name:'Original'}],['master',{id:'master',name:'Master'}],['instance',{id:'instance',name:'Instance',override:null}]]);

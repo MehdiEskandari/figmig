@@ -15,6 +15,7 @@ import { createInspectorPositionPresentation } from './inspector-position-presen
 import { selectionUsesPeerChrome } from './selection-peer-chrome-utils.js';
 import { createLocalObjectRecordUtils } from './local-object-record-utils.js';
 import { applyTypographyDraftToLocalTextRecord } from './typography-mutation-utils.js';
+import { nativeLineLocalMetrics } from './native-line-geometry-utils.js';
 import { rotateAffineRecord } from './multi-selection-transform-utils.js';
 
 const { outputFiles } = await build({
@@ -578,7 +579,7 @@ function fullSelectionFrameHarness({ committed = true, geometry = 'axis', parent
   frameElement.querySelectorAll = () => [];
   Object.assign(env, {
     el: { sceneStageContent: { querySelector: () => frameElement } }, renderHosts: { overlay: { isReady: () => true } },
-    activeInspectorPreviewNode: () => primary, isFigmaConnectorNode: () => false,
+    activeInspectorPreviewNode: () => primary, isFigmaConnectorNode: () => false, nativeLineLocalMetrics,
     selectedRotatedNodeUsesDomSelectionChrome: node => Math.abs(node.rotation || 0) > 0,
     documentNodeSupportsRadiusHandles: () => false, restingSelectionMetadataVisible: () => false,
     localChromeCustomPropertyStyle: () => '', isTextOnPathNode: () => false, autoLayoutInfo: node => parentContext && node?.layoutMode ? { layoutMode: node.layoutMode } : null,
@@ -599,6 +600,7 @@ function fullSelectionFrameHarness({ committed = true, geometry = 'axis', parent
   });
   env.CONST.FRAME_LABEL_TYPES = new Set();
   for (const name of ['affineDocumentSelectionPlacement', 'nativeLineSelectionPlacement', 'documentNodeHandleKind',
+    'documentSelectionFrameGeometry', 'documentLineGuideStyle',
     'renderDocumentSelectionFrameMarkup', 'syncDocumentSelectionFrameDomForNode']) env[name] = native(name, env);
   const html = env.renderDocumentSelectionFrameMarkup(sceneBounds, { extraStyle: `transform:${env.documentNodePreviewTransformValue(preview)};` });
   const attributes = html.match(/<div\s+id="document-selection-frame"([\s\S]*?)>/)?.[1];

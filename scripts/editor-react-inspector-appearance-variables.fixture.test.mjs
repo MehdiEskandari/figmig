@@ -18,7 +18,7 @@ import { createInspectorAppearanceLocalRecord } from '../apps/viewer_app/viewer-
 import { createLocalObjectRecordUtils } from '../apps/viewer_app/viewer-app/local-object-record-utils.js';
 import { createSceneHierarchyModel, createLiveSceneHierarchyView, sceneNodeKey } from '../apps/viewer_app/viewer-app/scene-hierarchy-model.js';
 import { computeAutoLayoutReflow, resolveAutoLayoutSpec } from '../apps/viewer_app/viewer-app/auto-layout-reflow-utils.js';
-import { explicitAutoLayoutMode } from '../apps/viewer_app/viewer-app/auto-layout-child-utils.js';
+import { explicitAutoLayoutMode, resolveAutoLayoutChildContext } from '../apps/viewer_app/viewer-app/auto-layout-child-utils.js';
 import { inferLegacyAutoLayoutAlignment } from '../apps/viewer_app/viewer-app/auto-layout-alignment-utils.js';
 import { applyTypographyDraftToLocalTextRecord } from '../apps/viewer_app/viewer-app/typography-mutation-utils.js';
 import { resizeAffineRecordDimensions } from '../apps/viewer_app/viewer-app/multi-selection-transform-utils.js';
@@ -117,7 +117,7 @@ test('fixture Wide and inherit commands execute real captured mixed reflow and m
   const project = (owner, record) => owner === 'document' ? record : localRecords.read(record);
   const env = { state, nodeById: c.nodes, pageById: c.pages, childrenById: childrenOf(c.fixture.nodes), ...records,
     createSceneHierarchyModel, createLiveSceneHierarchyView, sceneNodeKey, computeAutoLayoutReflow,
-    explicitAutoLayoutMode, inferLegacyAutoLayoutAlignment, applyTypographyDraftToLocalTextRecord, resizeAffineRecordDimensions,
+    explicitAutoLayoutMode, resolveAutoLayoutChildContext, inferLegacyAutoLayoutAlignment, applyTypographyDraftToLocalTextRecord, resizeAffineRecordDimensions,
     currentPage: () => page, localObjectForId: id => read('local', id).record,
     nodeEffectivelyVisible: node => node.visible !== false, layerTreeSceneOrderFromPageRoots: ids => ids,
     cloneNodeRecord: clone, roundMetric: value => Math.round(value * 100) / 100,
@@ -130,7 +130,7 @@ test('fixture Wide and inherit commands execute real captured mixed reflow and m
   }
   visit(parseAst(source));
   for (const name of ['autoLayoutInfo', 'autoLayoutVisibleChildren', 'createAutoLayoutReflowHierarchyModel', 'currentAutoLayoutReflowHierarchyView',
-    'autoLayoutReflowEntriesForDraft', 'localObjectFromInspectorDraft']) env[name] = Function('env', `with(env){return (${functions.get(name)});}`)(env);
+    'autoLayoutPaintGeometry', 'autoLayoutReflowEntriesForDraft', 'localObjectFromInspectorDraft']) env[name] = Function('env', `with(env){return (${functions.get(name)});}`)(env);
   const selected = c.nodes.get('appearance-variable-layout'), entry = { key: `document:${selected.id}`, owner: 'document', sourceId: selected.id, pageId: page.id, record: selected };
   const capture = createInspectorAppearanceCapture({ readTarget: read, projectTarget: project, cloneRecord: (_owner, record) => clone(record),
     readRadii: decodedCornerRadiiValues, getHierarchy: () => env.createAutoLayoutReflowHierarchyModel(page),

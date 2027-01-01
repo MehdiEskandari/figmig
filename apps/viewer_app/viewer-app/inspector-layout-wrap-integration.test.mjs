@@ -8,7 +8,8 @@ import { createInspectorLayoutCommandExecutor } from './inspector-layout-command
 import { layoutReactApi, createLayoutTestPresentation } from '../inspector/inspector-layout-react-test-support.mjs';
 import { createSceneHierarchyModel, createLiveSceneHierarchyView, sceneNodeKey } from './scene-hierarchy-model.js';
 import { computeAutoLayoutReflow } from './auto-layout-reflow-utils.js';
-import { explicitAutoLayoutMode } from './auto-layout-child-utils.js';
+import { explicitAutoLayoutMode, resolveAutoLayoutChildContext } from './auto-layout-child-utils.js';
+import { resizeAffineRecordDimensions } from './multi-selection-transform-utils.js';
 import { inferLegacyAutoLayoutAlignment } from './auto-layout-alignment-utils.js';
 import { layerTreeSceneIndexForStoredSibling, layerTreeSceneOrderFromPageRoots } from './layer-tree-order-utils.js';
 import { createLocalObjectRecordUtils } from './local-object-record-utils.js';
@@ -38,7 +39,7 @@ function harness() {
   const env={state,nodeById:documents,pageById:new Map([['page',page]]),pageNodeIds:new Map([['page',['a','b']]]),
     childrenById:new Map([['page',['b','a']],['a',[]]]),currentPage:()=>page,localHistory,inspectorRecordBatchDepth:0,
     autoLayoutLooseSelectionPlan,planInspectorLayoutWrap,planInspectorRecords,createSceneHierarchyModel,createLiveSceneHierarchyView,sceneNodeKey,
-    computeAutoLayoutReflow,explicitAutoLayoutMode,inferLegacyAutoLayoutAlignment,layerTreeSceneIndexForStoredSibling,layerTreeSceneOrderFromPageRoots,
+    computeAutoLayoutReflow,resolveAutoLayoutChildContext,resizeAffineRecordDimensions,explicitAutoLayoutMode,inferLegacyAutoLayoutAlignment,layerTreeSceneIndexForStoredSibling,layerTreeSceneOrderFromPageRoots,
     ...locals,applyTypographyDraftToLocalTextRecord,cloneNodeRecord:clone,cloneLocalObject:clone,documentRecordsEquivalent:equivalent,
     roundMetric:value=>Math.round(value*1000)/1000,localObjectForId:id=>state.localObjects.find(record=>record.id===id),
     nodeEffectivelyLocked:node=>!!node.locked,nodeEffectivelyVisible:node=>node.visible!==false,
@@ -58,7 +59,7 @@ function harness() {
     persistLocalScene:()=>{events.push(['persist']);env.afterPersist?.();},flashToolHint:()=>events.push(['hint']),
   };
   for(const name of ['autoLayoutInfo','autoLayoutVisibleChildren','enableAutoLayoutNode','directChildLocalTransform',
-    'autoLayoutReflowEntriesForDraft','localObjectFromInspectorDraft','addNodeToPageIndex','wrapLooseSelectionInAutoLayoutFrame']) env[name]=native(name,env);
+    'autoLayoutPaintGeometry','autoLayoutReflowEntriesForDraft','localObjectFromInspectorDraft','addNodeToPageIndex','wrapLooseSelectionInAutoLayoutFrame']) env[name]=native(name,env);
   const solve=env.autoLayoutReflowEntriesForDraft;
   env.autoLayoutReflowEntriesForDraft=(...args)=>{events.push(['solve']);assert.equal(documents.has('wrapper'),false,'reflow plan precedes first canonical write');return solve(...args);};
   const plan=()=>autoLayoutLooseSelectionPlan({nodeById:documents,childrenById:env.childrenById,selectedIds:['a','b'],isLocked:node=>!!node.locked});

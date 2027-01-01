@@ -236,10 +236,7 @@ test('Auto Layout padding and gap pointer gestures publish one interaction lifec
     'function applyMixedAutoLayoutEntries(nextEntries, options = {})',
     'function syncSelectedNodeFast(mutator, options = {})',
   );
-  const previewRelease = sourceBetween(
-    'function scheduleInspectorMutationPreviewRelease()',
-    'function activeInspectorPreviewNode()',
-  );
+  const previewRelease = viewerFunctionSource(viewerSource, 'scheduleInspectorMutationPreviewRelease');
 
   assert.match(helper, /autoLayoutPointerInteractionSequence \+= 1/);
   assert.match(helper, /function autoLayoutPointerRestoreState\(node\)/);
@@ -492,17 +489,19 @@ test('shared mutation entry points reject terminal-stale interactions before cha
 
   const sinks = [
     ['syncSelectedNodeFast', 'const rawDraft = mutator(selected);'],
-    ['syncNodeBranchRecords', 'const changedNodes = nextNodes.map((entry) => {'],
-    ['syncNodeBranchRecordsFast', 'const changedNodes = nextNodes.map((entry) => {'],
+    ['syncNodeBranchRecords', 'changedBranchRecords(nextNodes)', 'pushLocalHistorySnapshot(', 'writeBranchRecords(changedNodes)', 'publishImmediateDocumentPresentation('],
+    ['syncNodeBranchRecordsFast', 'changedBranchRecords(nextNodes)', 'writeBranchRecords(changedNodes)', 'publishImmediateDocumentPresentation('],
+    ['syncNodeBranchRecordsFast', 'changedBranchRecords(nextNodes)', 'prepareInspectorRecordPlan(', 'installInspectorRecordPlan(', 'publishImmediateDocumentPresentation('],
   ];
-  for (const [name, firstMutationPreparation] of sinks) {
-    const source = functionSource(name);
-    const guardIndex = source.indexOf('immediateLocalPresentation.guardInteraction(options)');
-    assert.ok(guardIndex >= 0, `${name} must consult the presenter interaction guard`);
-    assert.ok(
-      guardIndex < source.indexOf(firstMutationPreparation),
-      `${name} must reject stale updates before preparing or applying mutations`,
-    );
+  for (const [name, ...stages] of sinks) {
+    const source = viewerFunctionSource(viewerSource, name);
+    let previous = source.indexOf('immediateLocalPresentation.guardInteraction(options)');
+    assert.ok(previous >= 0, `${name} must consult the presenter interaction guard`);
+    for (const stage of stages) {
+      const index = source.indexOf(stage);
+      assert.ok(index > previous, `${name} must run ${stage} after the interaction guard and preceding stages`);
+      previous = index;
+    }
   }
 });
 
@@ -697,8 +696,13 @@ test('native document resize owns one guarded start, atomic update, cancel, and 
   );
 
   const guardIndex = liveSink.indexOf('immediateLocalPresentation.guardInteraction(options)');
-  const captureIndex = liveSink.indexOf('const changedNodes = nextNodes.map');
-  const mutationIndex = liveSink.indexOf('withRealtimeNodeMirrorSuppressed');
+  const capture = viewerFunctionSource(viewerSource, 'changedBranchRecords');
+  const writer = viewerFunctionSource(viewerSource, 'writeBranchRecords');
+  assert.match(capture, /previousNode: nodeById\.get\(entry\?\.nodeId\)[\s\S]*!documentRecordsEquivalent\(entry\.previousNode, entry\.node\)/);
+  assert.match(writer, /withRealtimeNodeMirrorSuppressed\([\s\S]*withLocalHistorySuppressed\([\s\S]*syncNodeRecord\(entry\.nodeId, entry\.node,/);
+  assert.match(writer, /if \(mirror && written\.length\)[\s\S]*mirrorNodeMutationBatchToRealtime\(/);
+  const captureIndex = liveSink.indexOf('const changedNodes = changedBranchRecords(nextNodes);');
+  const mutationIndex = liveSink.indexOf('writeBranchRecords(changedNodes, { mirror: false })');
   const publicationIndex = liveSink.indexOf('publishImmediateDocumentPresentation({');
   assert.ok(guardIndex >= 0 && guardIndex < captureIndex);
   assert.ok(captureIndex < mutationIndex);
@@ -712,7 +716,7 @@ test('native document resize owns one guarded start, atomic update, cancel, and 
   assert.match(commitSink, /syncNodeBranchRecordsFast\(\[\{/);
   assert.match(commitSink, /interactionId: options\.interactionId/);
   assert.match(commitSink, /phase: options\.phase/);
-  for (const source of [start, nativeCancel, update, finish, liveSink]) {
+  for (const source of [start, nativeCancel, update, finish, capture, writer, liveSink]) {
     assert.doesNotMatch(
       source,
       /requestAnimationFrame|setTimeout|queueMicrotask|Promise\.resolve/,

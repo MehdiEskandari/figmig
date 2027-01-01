@@ -51,7 +51,12 @@ test('Prototype runtime build collapses the source graph and production publishe
   assert.match(prototypeBuildSource, /minify: true/);
   assert.match(prototypeBuildSource, /\.figmig-cache'[\s\S]*?'prototype-player'[\s\S]*?'viewer-app\.js'/);
   assert.match(productionBuildSource, /\{ source: 'apps\/viewer_app', route: 'design', kind: 'viewer' \}/);
-  assert.match(productionBuildSource, /\{ source: 'apps\/viewer_app', route: 'proto', kind: 'viewer' \}/);
+  const stage = sourceBetween(productionBuildSource, 'async function stagePrototypeRoute()', 'async function copyVendorFile(');
+  assert.match(stage, /walkFiles\(design\)/);
+  assert.match(stage, /path\.join\(outputRoot, 'proto', path\.relative\(design, source\)\)/);
+  assert.match(stage, /offline-service-worker\.js[\s\S]*?fs\.copyFile\(source, target\)/);
+  assert.match(stage, /fs\.link\(source, target\)/);
+  assert.match(productionBuildSource, /await stagePrototypeRoute\(\);[\s\S]*?publishStaticAssets\(outputRoot/);
   assert.match(productionNginxSource, /location = \/proto \{ return 308 \/proto\/; \}/);
   assert.match(productionNginxSource, /location \/proto\/ \{ try_files \$uri \$uri\/ \/proto\/index\.html; \}/);
   assert.match(productionVerifySource, /'\/proto\/'/);

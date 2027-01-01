@@ -45,8 +45,11 @@ test('constraint choice retains history, persistence, realtime, preview, and par
   assert.match(sync, /mirrorNodeMutationToRealtime\(nodeId, nextNode, previousNode\)/);
 
   const branchSync = viewerFunctionSource(viewerSource, 'syncNodeBranchRecordsFast');
-  assert.match(branchSync, /syncNodeRecord\(nodeId, nextNode\)/);
-  assert.match(branchSync, /publishImmediateDocumentPresentation\(\{/);
+  const write = viewerFunctionSource(viewerSource, 'writeBranchRecords');
+  assert.match(branchSync, /writeBranchRecords\(changedNodes\)[\s\S]*publishImmediateDocumentPresentation\(\{/);
+  assert.match(write, /mirror = true/);
+  assert.match(write, /withRealtimeNodeMirrorSuppressed\([\s\S]*syncNodeRecord\(entry\.nodeId, entry\.node,[\s\S]*written\.push\(entry\)/);
+  assert.match(write, /if \(mirror && written\.length\)[\s\S]*mirrorNodeMutationBatchToRealtime\(written, new Map\(written\.map\(entry => \[entry\.nodeId, entry\.previousNode\]\)\)\)/);
 
   const resize = viewerFunctionSource(viewerSource, 'constrainedChildNodeForParentResize');
   assert.match(resize, /constrainedChildRecordForParentResize\(/);

@@ -25,12 +25,12 @@ const native = [
   'agentsProfessionalPayload', 'agentsProfessionalFinite', 'agentsProfessionalPaint', 'agentsProfessionalEffect',
   'agentsProfessionalCreateNode', 'agentsProfessionalPatchedNode', 'agentsProfessionalPlaceNode', 'applyAgentsProfessionalPlan',
   'normalizeSiblingOrder', 'moveNodeRecord', 'transformWithTranslatedOrigin', 'addNodeToPageIndex', 'withLocalHistorySuppressed',
-  'duplicatedDocumentBranchDraftMap', 'rewriteDuplicatedDocumentBranchReferences', 'duplicateNodeBranch', 'deleteNodeBranch',
+  'writeBranchRecords', 'nextDocumentNodeName', 'duplicatedDocumentBranchDraftMap', 'rewriteDuplicatedDocumentBranchReferences', 'duplicateNodeBranch', 'deleteNodeBranch',
   'assertAgentsCaptureContext', 'withRealtimeNodeMirrorSuppressed',
   'nodeWithoutLayoutVariableBindings', 'nodeWithDetachedLayoutNumericValue', 'setNodeLayoutSizing',
   'inspectorAutoLayoutParentNode', 'normalizedLayoutSizingMode', 'effectiveLayoutSizingModeForAxis',
   'isHugSizingToken', 'isFillSizingToken', 'importedAutoLayoutAxisMatchesHugSize', 'autoLayoutVisibleChildren',
-  'autoLayoutInfo', 'autoLayoutReflowEntriesForDraft', 'createAutoLayoutReflowHierarchyModel',
+  'autoLayoutInfo', 'autoLayoutPaintGeometry', 'autoLayoutReflowEntriesForDraft', 'createAutoLayoutReflowHierarchyModel',
   'currentAutoLayoutReflowHierarchyView', 'applyMixedAutoLayoutEntries',
   'textNodeWithInspectorMutationAutoSize', 'textNodeWithTypographyAutoSize', 'nativeDocumentTextResizeMetrics',
   'textContentForNode', 'lineHeightCss', 'letterSpacingCss', 'textFontWeight', 'textFontStyle',
@@ -59,7 +59,7 @@ function canvas(empty = false) {
   const events = [];
   let serial = 0;
   const env = {
-    state, localHistory, utils, nodeById, childrenById, pageNodeIds, pageById: new Map([[page.id, page]]), window: {}, instancesByMasterId: new Map(),
+    state, localHistory, utils, nodes: existing, nodeById, childrenById, pageNodeIds, pageById: new Map([[page.id, page]]), window: {}, instancesByMasterId: new Map(),
     documentRecordsEquivalent, documentRecordReparentedToParent, translatedDocumentDuplicateRecord, resizeAffineRecordDimensions,
     prepareAgentsOperations, prepareAgentImageFills, agentImagePaint, nodeWithDetachedPaintStyle, roundMetric: utils.roundMetric, nodeEffectivelyLocked: n => n.locked,
     currentPage: () => page, selectedNode: () => nodeById.get(state.selectedId), viewerSessionAllowsMutation: () => true,

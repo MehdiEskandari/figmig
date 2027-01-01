@@ -10,7 +10,7 @@ import { createInspectorAppearanceTransaction } from './inspector-appearance-tra
 import { createLocalObjectRecordUtils } from './local-object-record-utils.js';
 import { createSceneHierarchyModel, createLiveSceneHierarchyView, sceneNodeKey } from './scene-hierarchy-model.js';
 import { computeAutoLayoutReflow, resolveAutoLayoutSpec } from './auto-layout-reflow-utils.js';
-import { explicitAutoLayoutMode } from './auto-layout-child-utils.js';
+import { explicitAutoLayoutMode, resolveAutoLayoutChildContext } from './auto-layout-child-utils.js';
 import { inferLegacyAutoLayoutAlignment } from './auto-layout-alignment-utils.js';
 import { applyTypographyDraftToLocalTextRecord } from './typography-mutation-utils.js';
 import { resizeAffineRecordDimensions } from './multi-selection-transform-utils.js';
@@ -91,7 +91,7 @@ function harness() {
   const env = { state, nodeById: documents, pageById: new Map([[page.id, page]]),
     childrenById: new Map([[page.id, page.topLevelIds], ['frame', ['child']]]), ...local,
     createSceneHierarchyModel, createLiveSceneHierarchyView, sceneNodeKey, computeAutoLayoutReflow,
-    explicitAutoLayoutMode, inferLegacyAutoLayoutAlignment, applyTypographyDraftToLocalTextRecord, resizeAffineRecordDimensions,
+    explicitAutoLayoutMode, resolveAutoLayoutChildContext, inferLegacyAutoLayoutAlignment, applyTypographyDraftToLocalTextRecord, resizeAffineRecordDimensions,
     currentPage: () => page, layerTreeSceneOrderFromPageRoots: ids => ids, localObjectForId: id => read('local', id).record,
     nodeEffectivelyVisible: node => node.visible !== false, cloneNodeRecord: clone, roundMetric,
     documentRecordsEquivalent: equivalent, planInspectorRecords,
@@ -109,7 +109,7 @@ function harness() {
     persistLocalScene: () => events.push(['persist']),
   };
   for (const name of ['autoLayoutInfo', 'autoLayoutVisibleChildren', 'createAutoLayoutReflowHierarchyModel',
-    'currentAutoLayoutReflowHierarchyView', 'autoLayoutReflowEntriesForDraft', 'localObjectFromInspectorDraft',
+    'currentAutoLayoutReflowHierarchyView', 'autoLayoutPaintGeometry', 'autoLayoutReflowEntriesForDraft', 'localObjectFromInspectorDraft',
     'prepareInspectorRecordPlan', 'installInspectorRecordPlan', 'publishInspectorRecordPlan', 'syncInspectorSelectionRecordsFast']) env[name] = native(name, env);
   const commands = createInspectorAppearanceNativeCommands({ readRadii: decodedCornerRadiiValues, withRoundedRectPath: node => node,
     roundMetric, blendModes: ['NORMAL', 'SCREEN'], localRecords, resolveNodeBindings: node => node,

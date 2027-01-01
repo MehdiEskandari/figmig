@@ -11,7 +11,7 @@ import { normalizeGridTracksForNode, updateGridTrack, addGridTrack, removeGridTr
 import { resizeDocumentBranchRecords, resizeAffineRecordDimensions } from './multi-selection-transform-utils.js';
 import { isFigmaNativeLineNode } from './native-line-geometry-utils.js';
 import { layoutVariableFieldsForProperty, layoutVariableBindingForProperty } from '../inspector/layout-variable-binding-utils.js';
-import { explicitAutoLayoutMode, effectiveAutoLayoutChildSizingMode, setAutoLayoutChildSizingMode } from './auto-layout-child-utils.js';
+import { explicitAutoLayoutMode, effectiveAutoLayoutChildSizingMode, setAutoLayoutChildSizingMode, resolveAutoLayoutChildContext, materializeCanvasResizeFixedSizing } from './auto-layout-child-utils.js';
 import { inferLegacyAutoLayoutAlignment } from './auto-layout-alignment-utils.js';
 import { createInspectorLayoutCommandExecutor, inspectorLayoutCommandAllowed } from './inspector-layout-command-executor.js';
 import { createInspectorLayoutTransaction, inspectorLayoutNumericTarget } from './inspector-layout-transaction.js';
@@ -168,7 +168,7 @@ function mixedLocalLayoutHarness() {
     localObjectForId: id => state.localObjects.find(record => record.id === id),
     ...localTools, applyTypographyDraftToLocalTextRecord,
     explicitAutoLayoutMode, inferLegacyAutoLayoutAlignment, nodeEffectivelyVisible: node => node.visible !== false,
-    materializeInferredHugSizingForReflow,
+    materializeInferredHugSizingForReflow, resolveAutoLayoutChildContext, materializeCanvasResizeFixedSizing, resizeAffineRecordDimensions,
     materializeResolvedAutoLayoutAlignment: node => node,
     importedAutoLayoutAxisMatchesHugSize: () => false,
     cloneNodeRecord: clone, cloneLocalObject: clone, documentRecordsEquivalent: equivalent,
@@ -198,9 +198,9 @@ function mixedLocalLayoutHarness() {
   };
   for (const name of [
     'autoLayoutInfo', 'autoLayoutVisibleChildren', 'autoLayoutReflowMode', 'stableAutoLayoutDraftForReflow', 'createAutoLayoutReflowHierarchyModel',
-    'currentAutoLayoutReflowHierarchyView', 'autoLayoutReflowEntriesForDraft', 'localObjectFromInspectorDraft',
+    'currentAutoLayoutReflowHierarchyView', 'autoLayoutPaintGeometry', 'autoLayoutReflowEntriesForDraft', 'localObjectFromInspectorDraft',
     'reflowLocalAutoLayoutObjects', 'applyMixedAutoLayoutEntries', 'updateSelectedLocalObjectFromInspector',
-    'prepareInspectorRecordPlan', 'installInspectorRecordPlan', 'publishInspectorRecordPlan', 'syncInspectorSelectionRecordsFast',
+    'changedBranchRecords', 'writeBranchRecords', 'prepareInspectorRecordPlan', 'installInspectorRecordPlan', 'publishInspectorRecordPlan', 'syncInspectorSelectionRecordsFast',
   ]) env[name] = native(name, env);
   installSessionCoordinator(env);
   return { env, state, documents, events,

@@ -1,3 +1,5 @@
+import { createOpacityShortcut } from './selection-shortcut-utils.js';
+import { createDuplicatePlacement } from './document-duplicate-placement.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -47,12 +49,14 @@ export function toolbarHarness(value = {}) {
   const search = { editable: true, closest: selector => selector === '[data-toolbar-menu="actions"]' ? {} : null };
   const input = { editable: true, closest: () => null };
   const deps = {
+    opacityShortcut: createOpacityShortcut(), duplicatePlacement: createDuplicatePlacement(),
     state: {}, toolbarUi: adapter, isVectorEditToolbarMode: () => false,
     readKeyboardShortcutFeedbackEvent: () => null,
     quickActionsToggleShortcutFromEditableTarget, viewerShortcutEditableTarget: target => target?.editable === true,
     shortcutCommandForKeydown: event => (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k' ? 'toolbar.actions' : '',
   };
   const ingress = new Function('deps', `
+    const { opacityShortcut, duplicatePlacement } = deps;
     const {state,toolbarUi,isVectorEditToolbarMode,readKeyboardShortcutFeedbackEvent,quickActionsToggleShortcutFromEditableTarget,viewerShortcutEditableTarget,shortcutCommandForKeydown}=deps;
     let documentNudgeShortcutBurst=null,localTextShortcutBurst=null,localDuplicateShortcutBurst=null;
     const finishLocalTextShortcutBurst=()=>false,finishLocalDuplicateShortcutBurst=()=>false,finishDocumentNudgeShortcutBurst=()=>false;

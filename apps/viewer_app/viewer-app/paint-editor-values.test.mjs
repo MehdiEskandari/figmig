@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { pickerHsv, pickerPointerHsv } from './color-model-data.js';
 import { createPaintEditorValues } from './paint-editor-values.js';
 import { viewerFunctionSource } from './viewer-function-test-support.mjs';
 import { parseAst } from 'rolldown/parseAst';
@@ -59,6 +60,7 @@ function harness(initial, context = {}) {
   const state = { colorPickerColorModel: context.model || 'hex', colorPickerActiveGradientStop: context.activeGradientStop || 0,
     colorPickerGradientStopColorOpen: null, colorPickerDrag: null, imageToolbarMode: 'crop' };
   const env = {
+    pickerHsv, pickerPointerHsv, legacyPickerPosition: null,
     utils, state, paintWithoutColorVariableBinding, imagePaintForScaleMode, imagePaintForTileScalePercent, imagePaintAfterQuarterTurn,
     selectedNode: () => ({ fills: [paint] }), currentPage: () => ({ id: 'page' }),
     colorPickerCollectionPaint: () => paint, activeDrawPaint: () => paint, pageBackgroundSyntheticPaint: () => paint,
@@ -71,7 +73,7 @@ function harness(initial, context = {}) {
     clearPaintMutationRefresh() {}, schedulePaintMutationRefresh() {}, focusColorPickerMediaScaleTrigger() {},
     enterImageToolbarMode() {},
   };
-  for (const name of ['colorPickerCollectionIsSupported', 'colorPickerControlIsCurrent', 'rgbaParts', 'figmaColorChannelByte', 'rgbaToHex', 'rgbaFromParts', 'rgbaFromPreciseParts',
+  for (const name of ['pickerPaint', 'currentPickerHsv', 'colorPickerCollectionIsSupported', 'colorPickerControlIsCurrent', 'rgbaParts', 'figmaColorChannelByte', 'rgbaToHex', 'rgbaFromParts', 'rgbaFromPreciseParts',
     'rgbToHsv', 'hsvToRgb', 'paintDisplayColor', 'defaultGradientCompanionColor', 'defaultPaintForType',
     'gradientStopsForPaint', 'paintWithGradientStops', 'paintWithPickerColor', 'gradientStopInsertIndex',
     'gradientStopColorAtPosition', 'gradientStopColorIndexFromDataset', 'colorPickerCommitOptions',

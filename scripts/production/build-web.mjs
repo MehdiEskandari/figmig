@@ -30,7 +30,6 @@ if (outputRoot === repositoryRoot || !outputRoot.startsWith(`${repositoryRoot}${
 
 const applicationRoutes = [
   { source: 'apps/viewer_app', route: 'design', kind: 'viewer' },
-  { source: 'apps/viewer_app', route: 'proto', kind: 'viewer' },
   { source: 'apps/files_app', route: 'files', kind: 'files' },
   { source: 'apps/login_app', route: 'login', kind: 'auth' },
   {
@@ -81,7 +80,6 @@ const executableScriptTypes = new Set([
   'text/ecmascript',
   'module',
 ]);
-const copiedFiles = [];
 
 function posixPath(value) {
   return value.split(path.sep).join('/');
@@ -127,40 +125,6 @@ async function walkFiles(directory) {
     }
   }
   return result;
-}
-
-function relativeImportSpecifiers(source) {
-  const specifiers = new Set();
-  const patterns = [
-    /\b(?:from)\s*["']([^"']+)["']/g,
-    /\bimport\s*["']([^"']+)["']/g,
-    /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,
-  ];
-  for (const pattern of patterns) {
-    for (const match of source.matchAll(pattern)) {
-      if (match[1].startsWith('.')) specifiers.add(match[1]);
-    }
-  }
-  return specifiers;
-}
-
-async function collectViewerModuleClosure() {
-  const viewerRoot = path.join(repositoryRoot, 'apps/viewer_app');
-  const pending = ['viewer-app.js', 'engine-host.js'];
-  const closure = new Set();
-  while (pending.length > 0) {
-    const relativePath = pending.pop();
-    if (closure.has(relativePath)) continue;
-    const fullPath = path.join(viewerRoot, relativePath);
-    const source = await fs.readFile(fullPath, 'utf8');
-    closure.add(relativePath);
-    for (const specifier of relativeImportSpecifiers(source)) {
-      const cleanSpecifier = specifier.split(/[?#]/, 1)[0];
-      const resolved = posixPath(path.normalize(path.join(path.dirname(relativePath), cleanSpecifier)));
-      if (!resolved.startsWith('../') && !closure.has(resolved)) pending.push(resolved);
-    }
-  }
-  return closure;
 }
 
 async function transformJavaScript(source, sourceFile, options = {}) {
@@ -241,34 +205,6 @@ function normalizeRuntimeReference(value) {
     .replace(/^\/+/, '');
 }
 
-function replaceClassicBundleScripts(html, bundle, sourcePath) {
-  if (!bundle) return html;
-
-  const expectedSources = new Set(bundle.sources.map(normalizeRuntimeReference));
-  const matchedSources = new Set();
-  let inserted = false;
-  const scriptPattern = /<script\b([^>]*)\bsrc\s*=\s*(["'])([^"']+)\2([^>]*)>\s*<\/script>/gi;
-  const processed = html.replace(
-    scriptPattern,
-    (fullMatch, beforeSource, _quote, sourceValue) => {
-      const normalizedSource = normalizeRuntimeReference(sourceValue);
-      if (!expectedSources.has(normalizedSource)) return fullMatch;
-      matchedSources.add(normalizedSource);
-      if (inserted) return '';
-      inserted = true;
-      return `<script src="./${bundle.output}"></script>`;
-    },
-  );
-
-  const missingSources = [...expectedSources].filter((source) => !matchedSources.has(source));
-  if (missingSources.length > 0) {
-    throw new Error(
-      `${posixPath(path.relative(repositoryRoot, sourcePath))} is missing classic bundle scripts: ${missingSources.join(', ')}`,
-    );
-  }
-  return processed;
-}
-
 function removeExcludedScriptReferences(html, excludedFiles = new Set()) {
   if (!excludedFiles.size) return html;
   const scriptPattern = /<script\b([^>]*)\bsrc\s*=\s*(["'])([^"']+)\2([^>]*)>\s*<\/script>/gi;
@@ -321,12 +257,10 @@ async function processHtml(source, sourcePath, destinationPath, options = {}) {
     inlineIndex += 1;
     const outputPath = path.join(destinationDirectory, outputName);
     await fs.writeFile(outputPath, await transformJavaScript(content, sourcePath), 'utf8');
-    copiedFiles.push(path.relative(outputRoot, outputPath));
     const cleanAttributes = attributes.replace(/\s*src\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/ig, '');
     processed += `<script${cleanAttributes} src="./${outputName}"></script>`;
   }
   processed += source.slice(cursor);
-  processed = replaceClassicBundleScripts(processed, options.classicBundle, sourcePath);
   processed = removeExcludedScriptReferences(processed, options.excludedFiles);
   const runtimeConfigTag = '  <script src="/runtime-config.js"></script>\n';
   if (!processed.includes('/runtime-config.js')) {
@@ -369,29 +303,6 @@ async function copyRuntimeFile(sourcePath, destinationPath, options = {}) {
   } else {
     await fs.copyFile(sourcePath, destinationPath);
   }
-  copiedFiles.push(path.relative(outputRoot, destinationPath));
-}
-
-async function buildClassicBundle(sourceRoot, destinationRoot, bundle) {
-  const chunks = [];
-  for (const relativePath of bundle.sources) {
-    const sourcePath = path.join(sourceRoot, relativePath);
-    chunks.push(
-      `\n/* ${relativePath} */\n${await fs.readFile(sourcePath, 'utf8')}\n`,
-    );
-  }
-
-  const destinationPath = path.join(destinationRoot, bundle.output);
-  await fs.mkdir(path.dirname(destinationPath), { recursive: true });
-  await fs.writeFile(
-    destinationPath,
-    await transformJavaScript(
-      chunks.join('\n;\n'),
-      path.join(sourceRoot, bundle.output),
-    ),
-    'utf8',
-  );
-  copiedFiles.push(path.relative(outputRoot, destinationPath));
 }
 
 async function copyApplication(config) {
@@ -402,13 +313,7 @@ async function copyApplication(config) {
     if (config.kind === 'auth') await buildAuthReact(rendererRoot, { production: true });
     else if (config.kind === 'viewer') await buildEditorReact(rendererRoot);
     else await buildFilesReact(rendererRoot);
-    for (const file of await walkFiles(rendererRoot)) {
-      copiedFiles.push(path.relative(outputRoot, file));
-    }
   }
-  const bundledSources = new Set(
-    (config.classicBundle?.sources || []).map(normalizeRuntimeReference),
-  );
   for (const sourcePath of await walkFiles(sourceRoot)) {
     const relativePath = posixPath(path.relative(sourceRoot, sourcePath));
     if (isTestPath(relativePath) || !isRuntimeExtension(relativePath)) continue;
@@ -416,19 +321,29 @@ async function copyApplication(config) {
     if (config.kind === 'viewer' && !viewerPathAllowed(relativePath)) continue;
     if (config.kind === 'files' && !filesPathAllowed(relativePath)) continue;
     if (config.kind === 'auth' && relativePath !== 'index.html' && relativePath !== 'auth.css' && !relativePath.startsWith('assets/')) continue;
-    if (bundledSources.has(normalizeRuntimeReference(relativePath))) continue;
     await copyRuntimeFile(
       sourcePath,
       path.join(destinationRoot, relativePath),
       {
-        classicBundle: config.classicBundle,
         excludedFiles: config.excludedFiles,
         preserveClassicGlobals: false,
       },
     );
   }
-  if (config.classicBundle) {
-    await buildClassicBundle(sourceRoot, destinationRoot, config.classicBundle);
+}
+
+// The prototype and design shells use the same build. Both keep their own
+// URLs and offline caches. Only share files that publication won't rewrite.
+async function stagePrototypeRoute() {
+  const design = path.join(outputRoot, 'design');
+  for (const source of await walkFiles(design)) {
+    const target = path.join(outputRoot, 'proto', path.relative(design, source));
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    if (/\.(css|html)$/i.test(source) || path.basename(source) === 'offline-service-worker.js') {
+      await fs.copyFile(source, target);
+    } else {
+      await fs.link(source, target);
+    }
   }
 }
 
@@ -452,31 +367,20 @@ async function buildWeb(previous) {
     path.join(outputRoot, 'favicon.svg'),
   );
 
-  for (const viewerRoute of ['design', 'proto']) {
-    for (const engineFile of ['figma_viewer_engine.js', 'figma_viewer_engine_bg.wasm']) {
-      await copyRuntimeFile(
-        path.join(enginePackageRoot, engineFile),
-        path.join(outputRoot, viewerRoute, 'engine/pkg', engineFile),
-      );
-    }
+  for (const engineFile of ['figma_viewer_engine.js', 'figma_viewer_engine_bg.wasm']) {
+    await copyRuntimeFile(path.join(enginePackageRoot, engineFile), path.join(outputRoot, 'design/engine/pkg', engineFile));
   }
-
-  const yjsLicense = path.join(repositoryRoot, 'apps/viewer_app/vendor/yjs.bundle.LICENSE.txt');
-  for (const viewerRoute of ['design', 'proto']) {
-    await copyVendorFile(
-      'apps/viewer_app/vendor/yjs.bundle.mjs',
-      `${viewerRoute}/vendor/yjs.bundle.mjs`,
+  await copyVendorFile('apps/viewer_app/vendor/yjs.bundle.mjs', 'design/vendor/yjs.bundle.mjs');
+  try {
+    await fs.copyFile(
+      path.join(repositoryRoot, 'apps/viewer_app/vendor/yjs.bundle.LICENSE.txt'),
+      path.join(outputRoot, 'design/vendor/yjs.bundle.LICENSE.txt'),
     );
-    try {
-      await fs.access(yjsLicense);
-      await fs.copyFile(
-        yjsLicense,
-        path.join(outputRoot, viewerRoute, 'vendor/yjs.bundle.LICENSE.txt'),
-      );
-    } catch (_error) {
-      // The JS banner remains intact even when the optional aggregate license file is absent.
-    }
+  } catch (error) {
+    // The JS banner remains intact if the optional aggregate license is absent.
+    if (error.code !== 'ENOENT') throw error;
   }
+  await stagePrototypeRoute();
   await fs.copyFile(
     path.join(repositoryRoot, 'apps/viewer_app/vendor/paper-core.min.js'),
     path.join(outputRoot, 'design/vendor/paper-core.min.js'),
@@ -496,7 +400,6 @@ async function buildWeb(previous) {
     paperOffsetSource.replace(/\n?\/\/# sourceMappingURL=[^\r\n]*(?:\r?\n)?$/u, ''),
     'utf8',
   );
-  copiedFiles.push('vendor/paperjs-offset/dist/index.umd.js');
   await fs.copyFile(
     path.join(repositoryRoot, 'node_modules/paperjs-offset/LICENSE'),
     path.join(outputRoot, 'vendor/paperjs-offset/LICENSE'),
@@ -522,7 +425,6 @@ async function buildWeb(previous) {
     await transformJavaScript(runtimeConfigSource, 'runtime-config.js'),
     'utf8',
   );
-  copiedFiles.push('runtime-config.js');
 
   const staticRelease = await publishStaticAssets(outputRoot, {
     minifyJavaScript: (source) => transformJavaScript(source, 'runtime-config.js'),

@@ -30,7 +30,8 @@ import { variableDefinitionAvailableForBinding } from '../data/variable-lifecycl
 import { variableModeEntriesWithOverride, variableModeOverrideRequiresAutoLayoutReflow } from './variable-mode-override.js';
 import { createSceneHierarchyModel, createLiveSceneHierarchyView, sceneNodeKey } from './scene-hierarchy-model.js';
 import { computeAutoLayoutReflow, resolveAutoLayoutSpec } from './auto-layout-reflow-utils.js';
-import { explicitAutoLayoutMode } from './auto-layout-child-utils.js';
+import { explicitAutoLayoutMode, resolveAutoLayoutChildContext } from './auto-layout-child-utils.js';
+import { resizeAffineRecordDimensions } from './multi-selection-transform-utils.js';
 import { inferLegacyAutoLayoutAlignment } from './auto-layout-alignment-utils.js';
 import { applyTypographyDraftToLocalTextRecord } from './typography-mutation-utils.js';
 
@@ -139,6 +140,7 @@ function harness({ type = 'RECTANGLE', bound = false, local = false, mixed = fal
     isTextDesignSelection: node => node.type === 'TEXT', currentPage: () => page,
     localObjectForId: id => state.localObjects.find(item => item.id === id),
     ...localRecords, cloneNodeRecord: copy, cloneLocalObject: copy, cloneHistoryValue: copy,
+    resolveAutoLayoutChildContext, resizeAffineRecordDimensions,
     documentRecordsEquivalent: equivalent, decodedCornerRadiiValues, APPEARANCE_BLEND_MODE_GROUPS,
     figmaCornerRadiiValues: decodedCornerRadiiValues,
     nodeWithGeneratedRoundedRectPath: node => node,
@@ -209,6 +211,7 @@ function harness({ type = 'RECTANGLE', bound = false, local = false, mixed = fal
     'readInspectorAppearancePresentation', 'inspectorAppearanceField', 'inspectorAppearanceRecordMutation',
     'inspectorAppearanceNativeCommandAllowed', 'captureInspectorAppearance', 'applyInspectorAppearanceValue', 'finishInspectorAppearance',
     'cancelInspectorAppearanceBeforeTransition', 'readInspectorPositionTarget', 'prepareInspectorSessionMutation',
+    'autoLayoutPaintGeometry', 'changedBranchRecords', 'writeBranchRecords',
     'prepareInspectorRecordPlan', 'installInspectorRecordPlan', 'publishInspectorRecordPlan', 'syncInspectorSelectionRecordsFast',
     'documentNodeChangesHistorySnapshot', 'pushDocumentNodeChangesHistorySnapshot', 'refreshInspectorDocumentHistorySnapshot',
     'resolveNodeVariableBindings', 'resolvedVariableBindingScalar', 'resolveNodeVariablePaints',

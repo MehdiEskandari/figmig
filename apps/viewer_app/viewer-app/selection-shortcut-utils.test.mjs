@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { viewerFunctionSource } from './viewer-function-test-support.mjs';
 
 import {
   concreteSingleDocumentSelectionId,
@@ -369,6 +370,39 @@ test('primary R resolves rename for one document, local, or virtual Layers row',
   assert.equal(localUtils.viewerShortcutLayerRenameCommand(primaryEvent), '');
 });
 
+test('Layers search follows visible children without changing saved disclosure', async () => {
+  const source = await readFile(new URL('../viewer-app.js', import.meta.url), 'utf8');
+  const tree = {
+    byId: new Map([['frame', { id: 'frame', parentId: 'root' }]]),
+    childrenById: new Map([['frame', ['first', 'second', 'filtered-out']]]),
+  };
+  const state = { sidebarTab: 'layers', pageId: 'p', query: 'match', visibleTreeIds: ['root', 'frame', 'second', 'first'] };
+  const visits = [], writes = [];
+  let expanded = false;
+  const env = {
+    state, currentPage: () => ({ id: 'p' }), buildLayerTreeForPage: () => tree,
+    currentLayerSelectionId: () => 'frame', displayLayerOrder: ids => [...ids].reverse(),
+    layersUi: { hasExpandedLayer: () => expanded, changeLayerDisclosure: patch => writes.push(patch) },
+    persistSidebarUiPrefs: () => writes.push('persist'), renderSidebarPanel: () => writes.push('render'),
+    navigateLayerTreeSelection: id => visits.push(id),
+    setMixedSceneCommandSelection: (ids, options) => visits.push([ids, options.primaryTreeId]),
+  };
+  const run = Function(...Object.keys(env), viewerFunctionSource(source, 'runLayerNavigationShortcutCommand')
+    + '\nreturn runLayerNavigationShortcutCommand;')(...Object.values(env));
+  for (expanded of [false, true]) {
+    assert.equal(run('layer.expand-or-enter', { key: 'ArrowRight' }), true);
+    assert.equal(run('layer.expand-or-enter', { key: 'Enter' }), true);
+    assert.equal(run('layer.collapse-or-parent', { key: 'ArrowLeft' }), true);
+    assert.deepEqual(visits.splice(0), ['second', [['second', 'first'], 'second'], 'root']);
+    assert.deepEqual(writes, []);
+  }
+  state.query = '';
+  expanded = false;
+  assert.equal(run('layer.expand-or-enter', { key: 'ArrowRight' }), true);
+  assert.deepEqual(writes, [{ pageId: 'p', add: ['frame'] }, 'persist', 'render']);
+  assert.deepEqual(visits, []);
+});
+
 test('editor shortcut resolver preserves plain R as the rectangle tool', async () => {
   const source = await readFile(new URL('../viewer-app.js', import.meta.url), 'utf8');
   const locationStateSource = source.slice(
@@ -378,7 +412,7 @@ test('editor shortcut resolver preserves plain R as the rectangle tool', async (
   assert.match(source, /const layerRenameCommand = viewerShortcutLayerRenameCommand\(event\);/);
   assert.match(source, /if \(noPrimary && !event\.altKey && !event\.shiftKey && key === 'r'\) return 'tool\.rectangle';/);
   assert.match(source, /event\.key === 'Enter'[\s\S]*?&& layerNavigationTarget\) return 'layer\.expand-or-enter';/);
-  assert.match(source, /childIds\.length && !layersUi\.hasExpandedLayer\(state\.pageId, currentId\)[\s\S]*?event\?\.key !== 'Enter'[\s\S]*?renderSidebarPanel\(\)/);
+  assert.match(source, /childIds\.length && !matchingRows && !layersUi\.hasExpandedLayer\(state\.pageId, currentId\)[\s\S]*?event\?\.key !== 'Enter'[\s\S]*?renderSidebarPanel\(\)/);
   assert.match(locationStateSource, /selectionController\.commit\(/);
   assert.match(locationStateSource, /resolveViewerLayerTreeSelection\(/);
   assert.match(locationStateSource, /expandLayerSelectionTrail\(layerTree, restoredLayerTreeId\)/);

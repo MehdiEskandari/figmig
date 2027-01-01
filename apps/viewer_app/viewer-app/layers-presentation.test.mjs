@@ -117,7 +117,12 @@ test('concrete/local/virtual fields retain inherited tone, direct checkbox state
   assert.equal(rows[1].visibility, 'hidden-inherited'); assert.equal(rows[1].lock, 'locked-inherited');
   assert.equal(rows[1].directlyHidden, false); assert.equal(rows[1].directlyLocked, false); assert.equal(rows[1].mask, true); assert.equal(rows[1].accent, true);
   assert.equal(rows[1].name, '<img src=x>'); assert.equal(rows[2].accent, false, 'ordinary text inside components retains normal text tone');
-  assert.equal(rows[3].owner, 'local'); assert.equal(rows[3].sourceId, 'pen-1'); assert.equal(rows[3].name, 'Pen: Stroke'); assert.equal(rows[3].canDrag, true);
+  assert.equal(rows[3].owner, 'local'); assert.equal(rows[3].sourceId, 'pen-1'); assert.equal(rows[3].name, 'Pen: Stroke'); assert.equal(rows[3].canDrag, false);
+  assert.equal(rows[0].canDrag, false); assert.equal(rows[1].canDrag, false);
+  h.tree.byId.get('component').locked = false;
+  const unlocked = h.snapshot({ expandedIds: ['component'] }).rows;
+  assert.equal(unlocked[0].canDrag, true); assert.equal(unlocked[1].canDrag, true);
+  assert.equal(unlocked[3].canDrag, true); assert.equal(unlocked[4].canDrag, false);
   assert.equal(rows[4].owner, 'virtual'); assert.equal(rows[4].sourceId, 'master-child'); assert.equal(rows[4].canDrag, false); assert.equal(rows[4].canLock, false); assert.equal(rows[4].canRename, true);
   assert.equal(rows[4].visibility, 'hidden-direct'); assert.equal(rows[4].directlyHidden, true);
   for (const row of rows) { assert.equal(Object.isFrozen(row), true); assert.equal('vectorPaths' in row, false); assert.equal('layerLocalObjectId' in row, false); }

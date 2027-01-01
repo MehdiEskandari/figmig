@@ -11,7 +11,7 @@ import * as library from './color-variable-library-picker.js';
 import * as styleCatalog from './page-style-catalog-utils.js';
 import { providerFillStylesForFilter } from './provider-fill-style-catalogs.js';
 import { documentStyleDescription } from './document-style-metadata.js';
-import { COLOR_MODELS, colorModelLabelForValue } from './color-model-data.js';
+import { COLOR_MODELS, colorModelLabelForValue, pickerHsv } from './color-model-data.js';
 import { imageEditorScaleMode } from './image-toolbar-presets.js';
 import { APPEARANCE_BLEND_MODE_GROUPS, DESIGN_FILL_SWATCHES } from './inspector-options-data.js';
 import { ASSET_LIBRARY_SWATCHES } from './assets-data.js';
@@ -29,7 +29,7 @@ const defaultUi = { tab: 'custom', model: 'hex' };
 const uiToState = { tab: 'colorPickerTab', model: 'colorPickerColorModel', blendMenuOpen: 'colorPickerBlendMenuOpen', modelMenuOpen: 'colorPickerModelMenuOpen', contrastOpen: 'colorPickerContrastOpen', contrastDetailsOpen: 'colorPickerContrastDetailsOpen', contrastSettingsOpen: 'colorPickerContrastSettingsOpen', contrastCategory: 'colorPickerContrastCategory', contrastLevel: 'colorPickerContrastLevel', activeGradientStop: 'colorPickerActiveGradientStop', gradientTypeMenuOpen: 'colorPickerGradientTypeMenuOpen', gradientStopColorOpen: 'colorPickerGradientStopColorOpen', mediaScaleMenuOpen: 'colorPickerMediaScaleMenuOpen', patternSourcePicking: 'colorPickerPatternSourcePicking', librarySearch: 'colorPickerLibrarySearch', libraryFilter: 'colorPickerLibraryFilter', libraryMenuOpen: 'colorPickerLibraryMenuOpen', librariesGrid: 'colorPickerLibrariesGrid', swatchSet: 'colorPickerSwatchSet', swatchMenuOpen: 'colorPickerSwatchMenuOpen', shaderOpen: 'colorPickerShaderOpen', shaderSearch: 'colorPickerShaderSearch', shaderUpgradeOpen: 'colorPickerShaderUpgradeOpen', providerStyleViewerId: 'providerFillStyleViewerId' };
 function fixture({ variables = [], variableCollections = [], styles = [], providerStyles = [], libraries = [], modes = new Map(), node = shape(), editor = { collection: 'fills', index: 0 }, input = {}, ui = {}, background = '#ffffff' } = {}) {
   const calls = [], state = Object.fromEntries(Object.entries({ ...defaultUi, ...ui }).map(([key, value]) => [uiToState[key] || key, value]));
-  const env = { nativeColorStyleEditor: null, ...library, ...styleCatalog, ...contrast, utils, state, COLOR_MODELS, colorModelLabelForValue, imageEditorScaleMode, APPEARANCE_BLEND_MODE_GROUPS,
+  const env = { pickerHsv, legacyPickerPosition: null, nativeColorStyleEditor: null, ...library, ...styleCatalog, ...contrast, utils, state, COLOR_MODELS, colorModelLabelForValue, imageEditorScaleMode, APPEARANCE_BLEND_MODE_GROUPS,
     DESIGN_FILL_SWATCHES, ASSET_LIBRARY_SWATCHES, DRAW_COLOR_SWATCHES, DESIGN_SHADER_FILL_PRESETS: shaderPresets, shaderPresets,
     variableManagerValueForMode, variableManagerValueRecord, fontWeightForStyle, paintColorVariableId, providerFillStylesForFilter, documentStyleDescription,
     window: { innerWidth: 1440, innerHeight: 1000 }, figmaIconMarkup: () => '',
@@ -55,7 +55,7 @@ function fixture({ variables = [], variableCollections = [], styles = [], provid
     currentPageColorSwatches: () => [{ hex: '000000', bordered: true, usageCount: 3 }, { hex: 'FF0000', opacity: .5, checker: true }],
     wcagContrastRatio: contrast.contrastRatio,
   };
-  for (const name of ['colorPickerCollectionIsSupported', 'rgbaParts', 'figmaColorChannelByte', 'rgbaToHex', 'colorHexToken', 'rgbaFromParts', 'rgbaFromPreciseParts', 'rgbToHsv', 'hsvToRgb', 'paintDisplayColor', 'paintPreviewBackground', 'assetPreviewUrlForPaint', 'videoPreviewUrlForPaint', 'designColorPickerVariantForEditor', 'gradientStopsForPaint', 'defaultGradientCompanionColor', 'defaultPaintForType', 'roundMetric', 'imageAdjustmentValues', 'imageAdjustmentFilter', 'imageAdjustmentFilterStyle', 'imageTransformRotationDegrees', 'normalizeLayoutGuide', 'selectedLayoutGuides', 'variableResolvedType', 'variableValueForMode', 'variableValueColor', 'colorContrastRatio', 'paintCssColorWithOpacity']) env[name] = native(name, env);
+  for (const name of ['currentPickerHsv', 'colorPickerCollectionIsSupported', 'rgbaParts', 'figmaColorChannelByte', 'rgbaToHex', 'colorHexToken', 'rgbaFromParts', 'rgbaFromPreciseParts', 'rgbToHsv', 'hsvToRgb', 'paintDisplayColor', 'paintPreviewBackground', 'assetPreviewUrlForPaint', 'videoPreviewUrlForPaint', 'designColorPickerVariantForEditor', 'gradientStopsForPaint', 'defaultGradientCompanionColor', 'defaultPaintForType', 'roundMetric', 'imageAdjustmentValues', 'imageAdjustmentFilter', 'imageAdjustmentFilterStyle', 'imageTransformRotationDegrees', 'normalizeLayoutGuide', 'selectedLayoutGuides', 'variableResolvedType', 'variableValueForMode', 'variableValueColor', 'colorContrastRatio', 'paintCssColorWithOpacity']) env[name] = native(name, env);
   const projector = createPaintEditorPresentation(env), args = { active: true, editable: true, node, editor, ...input }, currentUi = { ...defaultUi, ...ui };
   const result = () => projector.read(args, currentUi);
   const html = () => native('designFillColorPickerMarkup', env)(node, editor, { left: 900, right: 920, top: 100, bottom: 124 }, {

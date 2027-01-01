@@ -8,7 +8,7 @@ import { layerTreeSceneIndexForStoredSibling } from './layer-tree-order-utils.js
 import { sectionParentAcceptsSection } from './section-lifecycle-utils.js';
 import {
   documentRecordReparentedToParent, documentDuplicateSelectionOffset, documentDuplicateSiblingOrder,
-  translatedDocumentDuplicateRecord, duplicatedDocumentPrimaryRootId,
+  translatedDocumentDuplicateRecord, duplicatedDocumentPrimaryRootId, createDuplicatePlacement,
 } from './document-duplicate-placement.js';
 import { dragPointerPosition } from './canvas-transform-gesture-utils.js';
 import { viewerFunctionSource } from './viewer-function-test-support.mjs';
@@ -384,10 +384,10 @@ function mixedFrameGesture() {
   const batches = [];
   const undo = Array.from({ length: CONST.LOCAL_HISTORY_LIMIT }, (_, n) => ({ n }));
   const history = { undo: undo.slice(), redo: [{ n: 81 }] };
-  let staging = false;
+  let staging = 0;
   Object.assign(env, {
     documentDuplicateSelectionOffset, documentDuplicateSiblingOrder, translatedDocumentDuplicateRecord,
-    duplicatedDocumentPrimaryRootId, duplicatedDocumentBranchDrafts: new WeakMap(),
+    duplicatedDocumentPrimaryRootId, duplicatedDocumentBranchDrafts: new WeakMap(), duplicatePlacement: createDuplicatePlacement(),
     localHistory: history, nodeKind: n => n.type, canCreateInstanceFromNode: () => false,
     autoLayoutInfo: () => null, localObjectKindLabel: kind => kind, performanceAuditBeaconEnabled: false,
     rewriteClipboardNodeReferences: n => n, normalizeLocalObjectRecord: item => item,
@@ -415,19 +415,21 @@ function mixedFrameGesture() {
       return true;
     },
     withRealtimeNodeMirrorSuppressed(run) {
-      staging = true;
-      try { return run(); } finally { staging = false; }
+      staging++;
+      try { return run(); } finally { staging--; }
     },
     syncNodeRecord(id, record) {
       if (!staging) batches.push([id]);
       nodeById.set(id, record);
+      return true;
     },
     syncNodeBranchRecordsFast(entries) {
       entries.forEach(({ nodeId, node }) => env.syncNodeRecord(nodeId, node));
       return true;
     },
-    mirrorNodeMutationBatchToRealtime: (entries, before) => batches.push({ entries, before }),
+    mirrorNodeMutationBatchToRealtime(entries, before) { if (!staging) batches.push({ entries, before }); },
   });
+  Object.defineProperty(env, 'nodes', { get: () => [...nodeById.values()] });
   const api = lift(env, [
     'documentNodeCommandEligible', 'branchSnapshotsForRootIds', 'collectBranchNodeIds', 'moveNodeBranchSnapshots',
     'moveNodeBranchSnapshotsWithGroupFits', 'roundMetric', 'moveLocalObject', 'moveNodeRecord', 'translateWorldRect',
@@ -435,6 +437,7 @@ function mixedFrameGesture() {
     'nudgeSelectionRecordMaps', 'cloneLocalObject', 'localChildrenOfDocumentBranch', 'moveDocumentDragLocalChildren',
     'nextDuplicatedLocalObjectId', 'cloneLocalBranchRecords', 'duplicateDocumentRootIds', 'duplicateNodeBranch',
     'normalizeSiblingOrder', 'duplicatedDocumentBranchDraftMap', 'rewriteDuplicatedDocumentBranchReferences',
+    'writeBranchRecords', 'nextDocumentNodeName',
     'captureLocalHistoryCursor', 'restoreLocalHistoryCursor', 'activateAltDuplicateNodeDrag', 'rollbackAltDuplicateNodeDrag',
     'captureDuplicateDragWrites', 'documentMovePreviewForDrag', 'unionRenderRects', 'finishNodeDrag', 'commitNodeDrag', 'cancelNodeDrag',
     'restoreAltDuplicateNodeDragToOriginal',
@@ -469,6 +472,19 @@ test('frame duplication remaps document and local parent IDs, including children
   assert.equal(ink.points[0].x, 127 + 160);
   assert.equal(t.nodeById.get(innerCopy).x, 112 + 160);
   assert.deepEqual(t.childrenById.get('p'), ['title', 'local-node-a', copy, 'frame']);
+});
+
+test('frame copies increment generated root names while keeping named roots and numbered descendants intact', () => {
+  for (const [name, expected] of [['Frame 7', 'Frame 8'], ['Account settings', 'Account settings']]) {
+    const t = mixedFrameGesture();
+    t.nodeById.get('frame').name = name;
+    t.nodeById.get('inner').name = 'Frame 12';
+    const [copy] = t.duplicateDocumentRootIds(['frame']);
+    const [child] = t.childrenById.get(copy);
+    assert.equal(t.nodeById.get(copy).name, expected);
+    assert.equal(t.nodeById.get(child).name, 'Frame 12');
+    assert.equal(t.nodeById.get('frame').name, name);
+  }
 });
 
 test('Option-drag Escape at the history limit removes the entire preview without publishing it', () => {
@@ -537,14 +553,14 @@ test('hit tests only visit the current cell, preserving repeated owners and fall
     documentPreviewSpatialBuckets: new Map([['-1,1', nodes.slice(1)]])};
   const query = lift({CONST, renderDeriveCache:cache, documentContentRevision:8, currentDocumentSceneNodes:nodes},
     ['documentHitSceneNodes'], 'documentHitSceneNodes');
-  const point = {x:-20, y:CONST.SCENE_DOC_SPATIAL_CELL + 50};
-  assert.deepEqual(query(page, point), [nodes[1], nodes[2]]);
-  assert.deepEqual(query(page, {x: 10, y: 7}), []);
-  assert.equal(query(page, {x: -0.01, y: 7}), nodes);
-  assert.equal(query({id:'other'}, point), nodes);
+  const x = -20, y = CONST.SCENE_DOC_SPATIAL_CELL + 50;
+  assert.deepEqual(query(page, x, y), [nodes[1], nodes[2]]);
+  assert.deepEqual(query(page, 10, 7), []);
+  assert.equal(query(page, -0.01, 7), nodes);
+  assert.equal(query({id:'other'}, x, y), nodes);
   cache.rev = 7;
-  assert.equal(query(page, point), nodes);
+  assert.equal(query(page, x, y), nodes);
   cache.rev = 8;
   cache.documentSceneNodes = [...nodes];
-  assert.equal(query(page, point), nodes);
+  assert.equal(query(page, x, y), nodes);
 });
