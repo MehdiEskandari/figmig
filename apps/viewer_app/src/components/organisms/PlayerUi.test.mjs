@@ -296,10 +296,18 @@ test('native UI mutations, raw injected markup, global services, geometry math a
   for(const path of paths){const source=await readFile(new URL(path,import.meta.url),'utf8');for(const forbidden of ['dangerouslySetInnerHTML','innerHTML','window.','document.','nodeById','requestAnimationFrame','requestFullscreen','postMessage','getBoundingClientRect','key={snapshot.version}','key={s.version}'])assert.ok(!source.includes(forbidden),`${path}: ${forbidden}`);}
 });
 
-test('prototype file browser renders Figmig’s two rings in the active theme', () => {
+test('prototype file browser and loader share the outlined Figmig mark in the active theme', async () => {
   const logo = render(ui.PlayerIcon, {name:'files'});
   assert.match(logo, /data-figmig-mark=""/);
   assert.match(logo, /stroke="currentColor"/);
-  assert.equal(logo.match(/<circle /g)?.length, 2);
-  assert.doesNotMatch(logo, /<path|<image/);
+  assert.equal(logo.match(/<rect /g)?.length, 2);
+  assert.equal(logo.match(/<path /g)?.length, 4);
+  const loader = render(ui.PlayerIcon, {name:'loading'});
+  assert.match(loader, /prototype-inline-preview__loading-mark/);
+  const beforeMount = await readFile(new URL('../../../assets/figmig.svg', import.meta.url), 'utf8');
+  const favicon = await readFile(new URL('../../../../figmig-favicon.svg', import.meta.url), 'utf8');
+  for (const mark of [loader, beforeMount, favicon]) {
+    assert.deepEqual(mark.match(/ d="[^"]+"/g), logo.match(/ d="[^"]+"/g));
+    assert.deepEqual(mark.match(/stroke-width="[^"]+"/g), logo.match(/stroke-width="[^"]+"/g));
+  }
 });

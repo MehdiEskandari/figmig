@@ -1,4 +1,4 @@
-<img src="apps/figmig-favicon.svg" width="56" height="56" alt="Figmig logo">
+<img src="apps/viewer_app/assets/figmig.svg" width="88" height="88" alt="Figmig logo">
 
 # Figmig
 

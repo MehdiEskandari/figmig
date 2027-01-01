@@ -1,8 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="-152.5 -57.5 720 720" fill="none">
   <title>Figmig</title>
-  <rect width="24" height="24" rx="5" fill="#000"/>
+  <rect x="-152.5" y="-57.5" width="720" height="720" rx="157.5" fill="#06070a" />
   <g stroke="#fff">
-    <circle cx="12" cy="12" r="7.17" stroke-width="1.66"/>
-    <circle cx="12" cy="12" r="3.74" stroke-width="2.29"/>
+    <path d="M112.5 17.5H302.5a95 95 0 0 1 0 190h-190a95 95 0 0 1 0-190Z" stroke-width="35" />
+    <path d="M207.5 207.5v190h-95a95 95 0 0 1 0-190Z" stroke-width="35" />
+    <path d="M228.75 302.5a73.75 73.75 0 1 1 147.5 0a73.75 73.75 0 1 1-147.5 0Z" stroke-width="77.5" />
+    <path d="M192.25 412.75v79.75a79.75 79.75 0 1 1-79.75-79.75Z" stroke-width="65.5" />
+  </g>
+  <g fill="#fff">
+    <rect x="64.5" y="77.5" width="282" height="70" rx="35" />
+    <rect x="64.5" y="267.5" width="95" height="70" rx="35" />
   </g>
 </svg>

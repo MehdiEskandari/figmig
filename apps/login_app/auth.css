@@ -1995,6 +1995,19 @@ header[data-v-a11e3200] {
   .figmig-login-logo svg {
     display: block;
   }
+  @media (prefers-reduced-motion: no-preference) {
+    .figmig-login-logo path {
+      stroke-dasharray: 1;
+      animation: figmigSignIn .75s cubic-bezier(.22,.74,.28,1) backwards;
+    }
+    .figmig-login-logo path:nth-child(n+3) { animation-delay: .14s; }
+    .figmig-login-logo svg { transition: transform .28s cubic-bezier(.22,1.5,.4,1); }
+    .figmig-login-logo:is(:hover,:focus-visible) svg { transform: rotate(-6deg) scale(1.06); }
+  }
+  @keyframes figmigSignIn {
+    from { stroke-dashoffset: 1; opacity: .25; }
+    to { stroke-dashoffset: 0; opacity: 1; }
+  }
   .login-language-toggle {
     position: fixed;
     top: 24px;

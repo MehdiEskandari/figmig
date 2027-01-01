@@ -15,7 +15,12 @@ final class NativeWebChromeTests: XCTestCase {
     }
 
     func testCanonicalWebSVGPathsAreUsedInsteadOfPlatformSymbols() {
-        XCTAssertEqual(NativeWebIconCatalog.main.components(separatedBy: "<circle ").count - 1, 2)
+        XCTAssertTrue(NativeWebIconCatalog.main.contains("M207.5 302.5C207.5 277.305"))
+        XCTAssertTrue(NativeWebIconCatalog.main.contains("M17.5 492.5C17.5 467.304"))
+        XCTAssertEqual(NativeWebIconCatalog.main.components(separatedBy: "<mask ").count - 1, 2)
+        XCTAssertEqual(NativeWebIconCatalog.main.components(separatedBy: "height=\"70\" rx=\"35\"").count - 1, 2)
+        XCTAssertFalse(NativeWebIconCatalog.image(NativeWebIconCatalog.main).isTemplate)
+        XCTAssertTrue(NativeWebIconCatalog.image(NativeWebIconCatalog.file).isTemplate)
         XCTAssertTrue(NativeWebIconCatalog.file.contains("M12.598 5.01"))
         XCTAssertTrue(NativeWebIconCatalog.present.contains("M6 5.903"))
         XCTAssertTrue(NativeWebIconCatalog.modeDesign.contains("M12.11 13.956"))
