@@ -10,7 +10,7 @@ import { createVectorToolbeltNativePorts } from './viewer-app/vector-toolbelt-na
 import { createVectorToolbeltTransaction } from './viewer-app/vector-toolbelt-transaction.js';
 import { createVectorToolbeltReactAdapter } from './viewer-app/vector-toolbelt-react-adapter.js';
 import { createInspectorGuidesCommands, restoreInspectorGuides, GUIDE_OWNED_FIELDS } from './viewer-app/inspector-guides-native-commands.js';
-import { resolveLayoutGuideNumbers, layoutGuideNumberVariableId } from './data/layout-guide-variable-bindings.js';
+import { resolveLayoutGuideNumbers } from './data/layout-guide-variable-bindings.js';
 import { createLayoutGuideColorPolicy } from './viewer-app/layout-guide-color-policy.js';
 import { createInspectorGuidesReactAdapter } from './viewer-app/inspector-guides-react-adapter.js';
 import { createInspectorGuidesPresentation } from './viewer-app/inspector-guides-presentation.js';
@@ -64,6 +64,7 @@ import { createSelectionSpacingPlan, selectionSpacingTranslations, selectionTidy
 import { parseInspectorNumericExpression } from './viewer-app/inspector-numeric-expression.js';
 import { normalizeUrlImportCoordinates } from './viewer-app/normalize-url-import.js';
 import { sceneDrawableSourceSignature } from './engine-host/batches.js';
+import { pointHitsRect } from './engine-host/camera.js';
 import { collectNodeBranchPrefix, existingNodeIdPrefix } from './viewer-app/bounded-node-traversal.js';
 import {
   incrementRequestedPageResourceRevisions,
@@ -121,7 +122,6 @@ import {
   lazyHistorySnapshot,
   historyReloadStateForStorage,
   readHistoryReloadCursor,
-  readHistoryReloadState,
 } from './viewer-app/history-reload-state.js';
 import { LazyJsonRecordMap } from './viewer-app/lazy-json-record-map.js';
 import {
@@ -166,7 +166,7 @@ import {
   colorVariableLibraryProviderControlWidth,
   normalizeColorVariableLibraryFilter,
 } from './viewer-app/color-variable-library-picker.js';
-import { MENU_CHECK_ICON_MARKUP, MENU_SUBMENU_CHEVRON_MARKUP, SIDEBAR_MAIN_MENU_HINTS, SIDEBAR_MAIN_MENU_READONLY_HINT, SIDEBAR_MAIN_NESTED_SUBMENUS, SIDEBAR_MAIN_SUBMENUS } from './viewer-app/menu-data.js';
+import { SIDEBAR_MAIN_MENU_HINTS, SIDEBAR_MAIN_MENU_READONLY_HINT, SIDEBAR_MAIN_NESTED_SUBMENUS, SIDEBAR_MAIN_SUBMENUS } from './viewer-app/menu-data.js';
 import { QUICK_TOOL_CONFIG, MOVE_TOOL_CONFIG, FRAME_TOOL_CONFIG, SHAPE_TOOL_CONFIG, PEN_TOOL_CONFIG, TYPE_TOOL_CONFIG, TOOLBAR_GROUP_CONFIG } from './viewer-app/toolbar-data.js';
 import {
   quickActionsToggleShortcutFromEditableTarget,
@@ -185,7 +185,7 @@ import {
   instanceSwapSearchMatches,
 } from './viewer-app/instance-swap-keyboard-utils.js';
 import { createSidebarFindReactAdapter, createSidebarFindSearch } from './viewer-app/sidebar-find-react-adapter.js';
-import { DESIGN_FILL_SWATCHES, STROKE_ALIGN_OPTIONS, STROKE_ENDPOINT_OPTIONS, STROKE_JOIN_OPTIONS, STROKE_SIDE_OPTIONS, MASK_TYPE_OPTIONS, APPEARANCE_BLEND_MODE_GROUPS, EFFECT_TYPE_OPTIONS, EFFECT_BLEND_MODE_GROUPS, FRAME_LAYOUT_OPTIONS, FRAME_PRESET_GROUPS, DEFAULT_FRAME_PRESET_PANEL_GROUP_ID,  TEXT_STYLE_PRESETS, TEXT_DECORATION_OPTIONS, TEXT_CASE_OPTIONS, TEXT_LIST_STYLE_OPTIONS, TEXT_TRUNCATION_OPTIONS, TEXT_VERTICAL_TRIM_OPTIONS, LAYOUT_GUIDE_TYPE_OPTIONS, LAYOUT_GUIDE_STRIPE_TYPE_OPTIONS, EXPORT_CONSTRAINT_OPTIONS, EXPORT_FORMAT_OPTIONS, EXPORT_COLOR_PROFILE_OPTIONS, EXPORT_RESAMPLING_OPTIONS } from './viewer-app/inspector-options-data.js';
+import { DESIGN_FILL_SWATCHES, STROKE_ALIGN_OPTIONS, STROKE_ENDPOINT_OPTIONS, STROKE_JOIN_OPTIONS, STROKE_SIDE_OPTIONS, MASK_TYPE_OPTIONS, APPEARANCE_BLEND_MODE_GROUPS, EFFECT_TYPE_OPTIONS, EFFECT_BLEND_MODE_GROUPS, FRAME_LAYOUT_OPTIONS, FRAME_PRESET_GROUPS, DEFAULT_FRAME_PRESET_PANEL_GROUP_ID,  TEXT_STYLE_PRESETS, TEXT_DECORATION_OPTIONS, TEXT_CASE_OPTIONS, TEXT_LIST_STYLE_OPTIONS, TEXT_TRUNCATION_OPTIONS, TEXT_VERTICAL_TRIM_OPTIONS, EXPORT_CONSTRAINT_OPTIONS, EXPORT_FORMAT_OPTIONS, EXPORT_COLOR_PROFILE_OPTIONS, EXPORT_RESAMPLING_OPTIONS } from './viewer-app/inspector-options-data.js';
 import * as CONST from './core/constants.js';
 import * as utils from './core/utils.js';
 import {
@@ -270,7 +270,6 @@ import {
   prototypeModeShortcutMatches,
 } from './viewer-app/prototype-mode-visibility.js';
 import {
-  normalizePrototypeCustomDeviceDimension,
   prototypeDeviceSettings,
   prototypePageWithCustomDeviceSetting,
   prototypePageWithDeviceValue,
@@ -360,7 +359,6 @@ import {
   waitForPrototypeFlowPreviewFramePaint,
 } from './viewer-app/prototype-flow-preview-load.js';
 import {
-  prototypeFlowDescriptionModel,
   prototypeStartingPointWithDescription,
 } from './viewer-app/prototype-flow-description.js';
 import {
@@ -545,15 +543,6 @@ import {
 } from './data/paint-variable-bindings.js';
 import {
   buildVariableManagerRows,
-  variableManagerGroups,
-  variableManagerModeContextActionState,
-  variableManagerNameInGroup,
-  variableManagerSummary,
-  variableManagerTableRows,
-  variableManagerVariablesForGroup,
-  variableManagerVisibleCollectionRows,
-  variableManagerScopeOptionsForType,
-  variableManagerScopesAfterToggle,
   variableManagerValueForMode,
   variableManagerValueRecord,
 } from './viewer-app/variable-manager-model.js';
@@ -603,26 +592,11 @@ import { inspectorExportSettingSignature, restoreInspectorExportSettings } from 
 import { installInspectorExportRecords } from './viewer-app/inspector-export-record-install.js';
 import { PENCIL_STROKE_PREFERENCE_FIELDS } from './viewer-app/design-pencil-stroke-preferences.js';
 import {
-  addVariableModeDefinition,
   cloneVariableDefinitionState,
   createVariableCollectionDefinition,
   createVariableDefinition,
-  defaultVariableModeValueDefinition,
-  deleteVariableCollectionDefinition,
-  deleteVariableDefinition,
-  deleteVariableModeDefinition,
-  duplicateVariableDefinition,
   mergePersistedLocalVariableDefinitionState,
   normalizeVariableDefinitionState,
-  renameVariableCollectionDefinition,
-  renameVariableDefinition,
-  renameVariableModeDefinition,
-  reorderVariableModeDefinition,
-  setVariableCodeSyntaxDefinition,
-  setVariableDescriptionDefinition,
-  setVariableModeValueDefinition,
-  setVariablePublishabilityDefinition,
-  setVariableScopesDefinition,
   variableCollectionAvailableForBinding,
   variableDefinitionAvailableForBinding,
   variableDefinitionPersistenceState,
@@ -664,7 +638,7 @@ import {
   vectorPointNormalAt,
   vectorPolygonPathData,
 } from './viewer-app/vector-width-utils.js';
-import { COLOR_MODELS, colorModelLabelForValue } from './viewer-app/color-model-data.js';
+import { COLOR_MODELS, colorModelLabelForValue, pickerHsv, pickerPointerHsv } from './viewer-app/color-model-data.js';
 import {
   IMAGE_TOOLBAR_CROP_PRESETS,
   imageEditorScaleMode,
@@ -698,7 +672,6 @@ import { readDevModeInspectorPresentation } from './viewer-app/dev-mode-presenta
 import { calculateDevModePluginResult } from './viewer-app/dev-mode-plugin-result.js';
 import { createDevModeNativeAdapter } from './viewer-app/dev-mode-native-adapter.js';
 import {
-  frameReadyDevControlMarkup,
   frameReadyDevMenuMarkup,
   nodeDevModeCompleted,
 } from './viewer-app/frame-ready-dev-controls.js';
@@ -865,7 +838,6 @@ import {
   partitionPrototypeInstanceInteractions,
   resolvePrototypeInstanceInteractions,
   prototypePresentationFrameForNode,
-  prototypePrimaryAction,
   prototypeOverflowScrollGestureDelta,
   prototypeScrollPositionTranslation,
   prototypeScrollOffsetAfterDelta,
@@ -1078,7 +1050,6 @@ import {
   nodeWithoutTypographyVariableBindings,
   typographyVariableBindingForProperty,
   typographyVariableFieldsForProperty,
-  typographyVariableMenuIdForProperty,
   typographyVariablePropertyFromMenuId,
 } from './inspector/typography-variable-binding-utils.js';
 import {
@@ -1103,6 +1074,7 @@ import { createSelectionStateUtils } from './viewer-app/selection-state-utils.js
 import { canvasSelectionAccessibilitySemantics } from './viewer-app/canvas-accessibility-utils.js';
 import {
   concreteSingleDocumentSelectionId,
+  createOpacityShortcut,
   createSelectionShortcutUtils,
   layerTreeNavigationCommandForKey,
   siblingSelectionTarget,
@@ -1149,6 +1121,7 @@ import { createClipboardCommandController } from './viewer-app/clipboard-command
 import { createClipboardTextController } from './viewer-app/clipboard-text-controller.js';
 import { rewriteClipboardNodeReferences } from './viewer-app/clipboard-dependencies.js';
 import {
+  createDuplicatePlacement,
   documentDuplicateSelectionOffset,
   documentDuplicateSiblingOrder,
   documentRecordReparentedToParent,
@@ -1262,11 +1235,7 @@ import { gradientTransformForPaint, invertGradientTransformForPaint, linearGradi
 import { createParentResolutionUtils } from './viewer-app/parent-resolution-utils.js';
 import { applyNativeNodeStableDefaults } from './viewer-app/native-node-default-utils.js';
 import {
-  nativeCountableShapeKind,
-  nativeCountableShapePatch,
   nativeShapeClickCreationRect,
-  nativeStarRatioPatch,
-  nativeStarRatioValue,
 } from './viewer-app/native-shape-tool-utils.js';
 import {
   NATIVE_TEXT_TOOL_DEFAULTS,
@@ -4116,7 +4085,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
           && state.nodeResize.nodeId === snapshot.targetId && state.selectedId === snapshot.targetId;
       const rotating = snapshot.source === 'canvas-rotate' && state.nodeRotate?.active
         && !state.nodeRotate.multiRotate && state.nodeRotate.nodeId === snapshot.targetId && state.selectedId === snapshot.targetId;
-      if (movingLocal || droppingDocument) publishInspectorPosition();
+      if (movingLocal || droppingDocument || snapshot.source === 'history-document-position') publishInspectorPosition();
       else if (snapshot.phase === 'update' && (resizing || rotating) && !snapshot.derived.multiSelection) {
         publishInspectorPosition();
         publishInspectorLayout();
@@ -5076,6 +5045,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
 
     const {
       sceneDocumentTransformedAncestorChain,
+      sceneDocumentReparentedPlacement,
       sceneDocumentRotatedAncestorChain,
       sceneDocumentNodeHasRotatedAncestor,
       sceneDocumentFlippedAncestorChain,
@@ -5246,7 +5216,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         focusOwned: !!document.activeElement?.closest?.('#editor-layers-root .layer-tree,#editor-layers-root .draw-layer-tree'),
       });
     }
-    function getLayerCapabilities(id, layerTree = buildLayerTreeForPage(currentPage())) {
+    function getLayerCapabilities(id, layerTree = buildLayerTreeForPage(currentPage()), projectedLock = null) {
       const node = layerTree.byId.get(id);
       if (!node) return null;
       const mutable = viewerSessionAllowsMutation();
@@ -5255,7 +5225,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
         : nodeById.get(node.layerVirtual ? node.layerSelectionTargetId : id);
       return {
         canRename: mutable && !layersUseDrawMode() && !!liveRecord,
-        canDrag: mutable && !layersUseDrawMode() && !node.layerVirtual && !!liveRecord,
+        canDrag: mutable && !layersUseDrawMode() && !node.layerVirtual && !!liveRecord
+          && (projectedLock ? projectedLock === 'unlocked' : !layerNodeLockState(node, layerTree.byId).effectiveLocked),
         canLock: mutable && !node.layerVirtual && !!liveRecord,
         canChangeVisibility: mutable && !!liveRecord,
       };
@@ -5265,7 +5236,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const snapshot = layersUseDrawMode() ? projectDrawModeLayersTree(layerTree, page, expandedIds) : layersPresentation.tree({ layerTree, pageId: page?.id || '', query: state.query, expandedIds,
         selectionOptions: { revealId: state.pendingScrollNodeId || '', focusOwned: !!document.activeElement?.closest?.('#editor-layers-root .layer-tree') },
       });
-      const rows = snapshot.rows.map(row => Object.freeze({ ...row, ...getLayerCapabilities(row.id, layerTree) }));
+      const rows = snapshot.rows.map(row => Object.freeze({ ...row, ...getLayerCapabilities(row.id, layerTree, row.lock) }));
       sidebarLayerDragAudit.renderCount++;
       sidebarLayerDragAudit.lastRenderMs = roundMetric(performance.now() - startedAt);
       sidebarLayerDragAudit.lastRenderRowCount = rows.length;
@@ -8540,7 +8511,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
     let imageAdjustmentDirtyRegionToken = 0;
     let imageAdjustmentCoverOverlayKey = '';
     let pageBackgroundMutationHistorySnapshot = null;
-    let opacityShortcutZeroArmedUntil = 0;
+    const opacityShortcut = createOpacityShortcut();
+    const duplicatePlacement = createDuplicatePlacement();
+    document.addEventListener('pointerdown', opacityShortcut.clear, true);
 
     let sceneGraphStore = null;
     let sceneGraphView = null;
@@ -9038,12 +9011,13 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const safePaddingX = Math.max(Number(paddingX) || 0, 0);
       const safePaddingTop = Math.max(Number(paddingTop) || 0, 0);
       const safePaddingBottom = Math.max(Number(paddingBottom) || 0, 0);
-      const fitScale = Math.max(
+      const fitScale = utils.clamp(
         Math.min(
           (usableWidth - safePaddingX * 2) / safeBounds.w,
           (usableHeight - safePaddingTop - safePaddingBottom) / safeBounds.h,
         ),
         CONST.CANVAS_ZOOM_MIN_SCALE,
+        CONST.CANVAS_ZOOM_MAX_SCALE,
       );
       return {
         fitScale,
@@ -9066,41 +9040,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
         return queryHost;
       }
       return primaryHost || queryHost || null;
-    }
-
-    function existingCanvasMathHost(stageRect = null, syncViewport = false, preferredKind = 'base') {
-      const host = canvasQueryHost?.isReady?.()
-        ? canvasQueryHost
-        : (
-            preferredKind === 'overlay'
-              ? (renderHosts.overlay || renderHosts.base)
-              : (renderHosts.base || renderHosts.overlay)
-          );
-      if (!host?.isReady?.()) {
-        return null;
-      }
-      const insets = canvasChromeInsets();
-      const dpr = window.devicePixelRatio || 1;
-      const width = stageRect?.width ?? host.camera?.viewportWidth ?? 0;
-      const height = stageRect?.height ?? host.camera?.viewportHeight ?? 0;
-      if (syncViewport && stageRect) {
-        const widthChanged = Math.abs((host.camera?.viewportWidth || 0) - stageRect.width) > 0.01;
-        const heightChanged = Math.abs((host.camera?.viewportHeight || 0) - stageRect.height) > 0.01;
-        const dprChanged = Math.abs((host.camera?.dpr || 1) - dpr) > 0.01;
-        if (widthChanged || heightChanged || dprChanged) {
-          host.resize?.(stageRect.width, stageRect.height, dpr);
-        }
-      }
-      host.setCamera?.({
-        panX: state.viewport.panX + insets.left,
-        panY: state.viewport.panY + insets.top,
-        zoom: state.viewport.scale,
-        fitScale: state.viewport.fitScale,
-        viewportWidth: width,
-        viewportHeight: height,
-        dpr,
-      });
-      return host;
     }
 
     function sceneDocumentRasterPixelSize(width, height, maxPixels) {
@@ -17546,97 +17485,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       };
     }
 
-    function sceneDocumentRasterImagePaintedRect(documentSnapshot) {
-      if (
-        !documentSnapshot?.bounds ||
-        !sceneDocumentRasterState.image ||
-        sceneDocumentRasterState.pageId !== documentSnapshot.pageId ||
-        !sceneDocumentRasterState.markup
-      ) {
-        return null;
-      }
-      const stageRect = el.sceneStage?.getBoundingClientRect?.();
-      const canvasCssWidth = el.sceneDocumentCanvas?.clientWidth || stageRect?.width || 1;
-      const canvasCssHeight = el.sceneDocumentCanvas?.clientHeight || stageRect?.height || 1;
-      if (!(canvasCssWidth > 0) || !(canvasCssHeight > 0)) {
-        return null;
-      }
-      const insets = canvasChromeInsets();
-      const screenRect = rectInViewportSpace(
-        documentSnapshot.bounds,
-        documentSnapshot.bounds,
-        state.viewport.scale,
-        state.viewport.panX + insets.left,
-        state.viewport.panY + insets.top,
-      );
-      if (!screenRect || !(screenRect.width > 0) || !(screenRect.height > 0)) {
-        return null;
-      }
-      const visibleX = Math.max(screenRect.x, 0);
-      const visibleY = Math.max(screenRect.y, 0);
-      const visibleRight = Math.min(screenRect.x + screenRect.width, canvasCssWidth);
-      const visibleBottom = Math.min(screenRect.y + screenRect.height, canvasCssHeight);
-      const visibleWidth = Math.max(visibleRight - visibleX, 0);
-      const visibleHeight = Math.max(visibleBottom - visibleY, 0);
-      if (!(visibleWidth > 0) || !(visibleHeight > 0)) {
-        return null;
-      }
-      const sourceWidth = sceneDocumentRasterState.image.naturalWidth || sceneDocumentRasterState.image.width || 1;
-      const sourceHeight = sceneDocumentRasterState.image.naturalHeight || sceneDocumentRasterState.image.height || 1;
-      const uvMinX = utils.clamp((visibleX - screenRect.x) / Math.max(screenRect.width, 1), 0, 1);
-      const uvMinY = utils.clamp((visibleY - screenRect.y) / Math.max(screenRect.height, 1), 0, 1);
-      const uvMaxX = utils.clamp((visibleRight - screenRect.x) / Math.max(screenRect.width, 1), 0, 1);
-      const uvMaxY = utils.clamp((visibleBottom - screenRect.y) / Math.max(screenRect.height, 1), 0, 1);
-      const revision = [
-        sceneDocumentRasterState.cacheKey || '',
-        sceneDocumentRasterState.markupSignature || '',
-        roundMetric(sceneDocumentRasterState.rasterScale || 0),
-        roundMetric(state.viewport.scale || 0),
-        roundMetric(state.viewport.panX + insets.left),
-        roundMetric(state.viewport.panY + insets.top),
-        roundMetric(canvasCssWidth),
-        roundMetric(canvasCssHeight),
-        sourceWidth,
-        sourceHeight,
-      ].join(':');
-      return {
-        x: roundMetric(visibleX),
-        y: roundMetric(visibleY),
-        w: roundMetric(visibleWidth),
-        h: roundMetric(visibleHeight),
-        drawOrder: 1,
-        fillKind: 'image',
-        imageId: SCENE_DOCUMENT_RASTER_IMAGE_ID,
-        screenSpace: true,
-        imageSourceKey: `scene-document-raster-image:${documentSnapshot.pageId}:${revision}`,
-        imageSource: {
-          image: sceneDocumentRasterState.image,
-          revision,
-          width: sourceWidth,
-          height: sourceHeight,
-          // This SVG-backed Image and the quad UVs both use top-down rows.
-          flipY: false,
-        },
-        imageOpacity: 1,
-        uvMin: [uvMinX, uvMinY],
-        uvMax: [uvMaxX, uvMaxY],
-        strokeColor: [0, 0, 0, 0],
-        strokeWidth: 0,
-        cornerRadius: 0,
-        sourceVersion: `${documentSnapshot.pageId || state.pageId || ''}:${revision}:document-raster-image`,
-        cacheVersion: `${documentSnapshot.pageId || state.pageId || ''}:${revision}:document-raster-image`,
-        approximation: 'fullPageRasterImageEquivalence',
-      };
-    }
-
-    function sceneDocumentRasterPaintedRect(documentSnapshot) {
-      const imageRect = sceneDocumentRasterImagePaintedRect(documentSnapshot);
-      if (imageRect) {
-        return imageRect;
-      }
-      return null;
-    }
-
     // A simple solid-filled box (single visible SOLID fill, optional solid
     // stroke, uniform corner radius, no effects) can render as a GPU primitive
     // with NO rasterization — so editing it redraws next frame (real-time).
@@ -23316,13 +23164,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return node?.id || sceneNode?.sourceId || sceneNode?.id || '';
     }
 
-    function filterSceneDocumentGpuPromotedNodes(tileNodes = [], promotedNodeIds = null) {
-      if (!(promotedNodeIds instanceof Set) || !promotedNodeIds.size) {
-        return tileNodes || [];
-      }
-      return (tileNodes || []).filter((sceneNode) => !promotedNodeIds.has(sceneDocumentNodeId(sceneNode)));
-    }
-
     function sceneDocumentNodeHasRenderableVisual(node) {
       if (!node || !sceneDocumentSourceEffectivelyVisible(node) || nodeBelongsToRenderMaskSource(node)) {
         return false;
@@ -26955,19 +26796,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
         return false;
       }
       return true;
-    }
-
-    function imageAdjustmentLocalWorldRect(entry) {
-      if (!entry?.node) {
-        return null;
-      }
-      const origin = sceneDocumentNodeRenderOrigin(entry.node);
-      return {
-        x: roundMetric(origin.x || 0),
-        y: roundMetric(origin.y || 0),
-        w: roundMetric(Math.max(entry.width || entry.node.width || 1, 1)),
-        h: roundMetric(Math.max(entry.height || entry.node.height || 1, 1)),
-      };
     }
 
     function imageAdjustmentWorldRect(entry) {
@@ -30934,10 +30762,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       setActiveToolbarGroupItem('shape', nextShape, options);
     }
 
-    function setShapeMenuOpen(nextValue) {
-      setToolbarMenuOpen(nextValue ? TOOLBAR_GROUP_CONFIG.shape.menuName : '');
-    }
-
     function setToolbarMode(nextMode, options = {}) {
       if (!cancelInspectorSessionsBeforeTransition()) return false;
       const requestedMode = nextMode === 'illustration' || nextMode === 'motion' || nextMode === 'handoff'
@@ -31206,16 +31030,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       state.imageToolbarSelectAreaRect = null;
       state.imageToolbarSelectAreaPath = null;
       state.imageToolbarSelectAreaDrag = null;
-    }
-
-    function imageToolbarModeLabel(mode = state.imageToolbarMode) {
-      if (mode === 'crop') {
-        return 'Crop';
-      }
-      if (mode === 'select-area') {
-        return 'Select area';
-      }
-      return 'Image';
     }
 
     function imageToolbarModeActionLabel(action) {
@@ -33031,10 +32845,12 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const worldX = bounds.x + sceneX;
       const worldY = bounds.y + sceneY;
       return {
-        sceneX: roundMetric(sceneX),
-        sceneY: roundMetric(sceneY),
-        worldX: roundMetric(worldX),
-        worldY: roundMetric(worldY),
+        // Preserve the actual pointer position through hit testing and dragging.
+        // At 256× zoom one screen pixel maps to 0.00390625 world units.
+        sceneX,
+        sceneY,
+        worldX,
+        worldY,
         bounds,
         coordinateOwner: paintedMetrics ? 'scene-root' : 'viewport-fallback',
       };
@@ -33240,10 +33056,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const point = scenePointFromClient(event.clientX, event.clientY);
       const rawPosition = orientation === 'vertical' ? point.worldX : point.worldY;
       return rulerGuideMagnetPosition(orientation, rawPosition, scopeNodeId);
-    }
-
-    function rulerGuideWorldPositionFromEvent(orientation, event) {
-      return rulerGuidePositionFromEvent(orientation, event).position;
     }
 
     function guideScopeEligibleFrame(node, worldX, worldY, page) {
@@ -36119,7 +35931,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         const dy = endY - startY;
         const signX = dx < 0 ? -1 : 1;
         const signY = dy < 0 ? -1 : 1;
-        const size = Math.max(Math.abs(dx), Math.abs(dy), 8);
+        const size = Math.max(Math.abs(dx), Math.abs(dy), CONST.DOCUMENT_RESIZE_MIN_SIZE);
         endX = startX + size * signX;
         endY = startY + size * signY;
       }
@@ -36264,7 +36076,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         : [];
     }
 
-    function commitLineSegment(startX, startY, endX, endY, minLength = 8) {
+    function commitLineSegment(startX, startY, endX, endY, minLength = CONST.DOCUMENT_RESIZE_MIN_SIZE) {
       const projectedLine = canvasMathHost(null, false, 'overlay')?.commitLineSegment?.(
         startX,
         startY,
@@ -36883,13 +36695,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return updateLocalObjectById(objectId, (item) => ({
         ...item,
         label: String(nextName || '').trim() || item.label || localObjectKindLabel(item.kind),
-      }));
-    }
-
-    function toggleLocalObjectVisibility(objectId) {
-      return updateLocalObjectById(objectId, (item) => ({
-        ...item,
-        visible: item.visible === false,
       }));
     }
 
@@ -40017,9 +39822,25 @@ async function bootstrapViewer(data, viewerContext = {}) {
           state.activeMoveTool = 'move';
           state.activeLocalObjectId = null;
         }
+        // Reuse the drag projection only if this is still the exact same
+        // single selection. Other history operations can change inspector
+        // sections, the parent or the selection itself.
+        const positionOnly = snapshot.presentation?.source === 'document-branch-mutation'
+          && snapshot.presentation.previewKind === 'position'
+          && snapshot.pageId === state.pageId && snapshot.selectedId === state.selectedId
+          && snapshot.selectedLayerTreeId === state.selectedLayerTreeId
+          && snapshot.selectedLayerTreeIds?.length === 1 && state.selectedLayerTreeIds?.length === 1
+          && snapshot.selectedLayerTreeIds[0] === state.selectedLayerTreeIds[0]
+          && !state.activeLocalObjectId && !state.localTextEditor && !state.vectorEditNodeId
+          && state.activeToolbarMode === 'design' && inspectorUiValue().tab === 'design'
+          && nextEntries.some(({ nodeId, node }) => {
+            const current = nodeById.get(nodeId);
+            return nodeId === state.selectedId && current && current.parentId === node.parentId
+              && current.width === node.width && current.height === node.height && current.rotation === node.rotation;
+          });
         const didRestore = syncNodeBranchRecordsFast(nextEntries, {
           preserveViewportBounds: false,
-          source: presentation ? historyPresentationSource : undefined,
+          source: positionOnly ? 'history-document-position' : presentation ? historyPresentationSource : undefined,
           kind: presentation?.kind,
           interactionId: presentation?.interactionId,
           phase: presentation
@@ -40080,11 +39901,13 @@ async function bootstrapViewer(data, viewerContext = {}) {
         if (options.render === false) {
           return true;
         }
-        // Live inputs mutate DOM values without replacing the cached markup.
-        // Undo may return to that exact old markup, so force reconciliation
-        // just as the full-document history path does.
-        initializeInspectorModules()?.core?.invalidateInspector?.();
-        renderInspector();
+        if (positionOnly) {
+          syncInspectorSelectionDebugDataset();
+        } else {
+          // A live input may have changed without replacing the cached markup.
+          initializeInspectorModules()?.core?.invalidateInspector?.();
+          renderInspector();
+        }
         renderQuickToolbar();
         renderCanvas(false, {
           skipInspector: true,
@@ -42128,24 +41951,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
         y: Number.isFinite(Number(bounds.y)) ? Number(bounds.y) : 0,
         width,
         height,
-      };
-    }
-
-    function drawPencilVectorBounds(vector) {
-      const bounds = vector?.bounds || {};
-      const sourceSize = vector?.sourceSize || {};
-      const sourceWidth = Math.max(Number(sourceSize.width) || (Number(bounds.width) || 1), 1);
-      const sourceHeight = Math.max(Number(sourceSize.height) || (Number(bounds.height) || 1), 1);
-      const width = Math.max(Number(bounds.width) || sourceWidth, 1);
-      const height = Math.max(Number(bounds.height) || sourceHeight, 1);
-      return {
-        x: Number.isFinite(Number(bounds.x)) ? Number(bounds.x) : 0,
-        y: Number.isFinite(Number(bounds.y)) ? Number(bounds.y) : 0,
-        width,
-        height,
-        sourceWidth,
-        sourceHeight,
-        centerY: sourceHeight / 2,
       };
     }
 
@@ -45487,7 +45292,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
 
       const kind = draft.tool === 'frame' ? (draft.frameTool || 'frame') : draft.shapeId;
       if (kind === 'line' || kind === 'arrow') {
-        const segment = commitLineSegment(draft.startX, draft.startY, draft.endX, draft.endY, 8);
+        const segment = commitLineSegment(draft.startX, draft.startY, draft.endX, draft.endY);
         if (!segment) {
           return null;
         }
@@ -45507,7 +45312,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
         });
       }
 
-      const rect = commitRect(draft.startX, draft.startY, draft.endX, draft.endY, 8, 8);
+      const rect = commitRect(draft.startX, draft.startY, draft.endX, draft.endY,
+        CONST.DOCUMENT_RESIZE_MIN_SIZE, CONST.DOCUMENT_RESIZE_MIN_SIZE);
       if (!rect) {
         return null;
       }
@@ -45543,7 +45349,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const defaults = localObjectDefaultsForKind(kind, page);
       const nextId = createLocalNodeId();
       if (kind === 'line' || kind === 'arrow') {
-        const segment = commitLineSegment(draft.startX, draft.startY, draft.endX, draft.endY, 8);
+        const segment = commitLineSegment(draft.startX, draft.startY, draft.endX, draft.endY);
         if (!segment) {
           return null;
         }
@@ -45595,7 +45401,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
         nextLine.strokes = [localSolidPaint(nativeLineInkColorForParent(parentId, page))];
         return nextLine;
       }
-      const rect = commitRect(draft.startX, draft.startY, draft.endX, draft.endY, 8, 8);
+      const rect = commitRect(draft.startX, draft.startY, draft.endX, draft.endY,
+        CONST.DOCUMENT_RESIZE_MIN_SIZE, CONST.DOCUMENT_RESIZE_MIN_SIZE);
       if (!rect) {
         return null;
       }
@@ -46587,21 +46394,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       );
     }
 
-    function nativeFrameNodeUsesDomSelectionChrome(node = selectedNode(), page = currentPage()) {
-      return !!(
-        node &&
-        page &&
-        node.pageId === page.id &&
-        node.type === 'FRAME' &&
-        (
-          String(node.nativeToolKind || '').toLowerCase() === 'frame' ||
-          String(node.id || '').startsWith('local-node-')
-        ) &&
-        !state.activeLocalObjectId &&
-        !state.localTextEditor?.documentNodeId
-      );
-    }
-
     function isNativeToolDocumentNode(node = selectedNode(), page = currentPage()) {
       const pageId = page?.id || state.pageId || '';
       const type = String(node?.type || '').toUpperCase();
@@ -46693,27 +46485,38 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const cos = Math.cos(visualRadians);
       const sin = Math.sin(visualRadians);
       const origin = { x: Number(node.x) || 0, y: Number(node.y) || 0 };
-      const width = Math.max(Number(node.width) || 0.01, 0.01);
-      const nodeHeight = Math.max(Number(node.height) || 0, 0);
-      const selectionHeight = nodeHeight > 0 ? nodeHeight : 1;
-      const widthAxis = { x: origin.x + (cos * width), y: origin.y + (sin * width) };
-      const heightAxis = {
-        x: origin.x - (sin * selectionHeight),
-        y: origin.y + (cos * selectionHeight),
-      };
-      const toScene = (point) => {
-        const world = applySceneDocumentAncestorTransformToPoint(point, node) || point;
-        return { x: sceneOffsetX(world.x, sceneBounds), y: sceneOffsetY(world.y, sceneBounds) };
-      };
-      const start = toScene(origin);
-      const end = toScene(widthAxis);
-      const normal = toScene(heightAxis);
-      const transform = `matrix(${roundScaleMetric((end.x - start.x) / width)}, ${roundScaleMetric((end.y - start.y) / width)}, ${roundScaleMetric((normal.x - start.x) / selectionHeight)}, ${roundScaleMetric((normal.y - start.y) / selectionHeight)}, ${roundMetric(start.x)}, ${roundMetric(start.y)})`;
+      const width = Math.max(Number(node.width) || 0, 0);
+      const height = Math.max(Number(node.height) || 0, 0);
+      // A zero-size axis still needs a basis vector for the matrix, but
+      // must stay zero in the selection frame and its size badge.
+      const basisX = width || 1;
+      const basisY = height || 1;
+      const toWorld = (point) => applySceneDocumentAncestorTransformToPoint(point, node) || point;
+      const start = toWorld(origin);
+      const end = toWorld({ x: origin.x + cos * basisX, y: origin.y + sin * basisX });
+      const normal = toWorld({ x: origin.x - sin * basisY, y: origin.y + cos * basisY });
+      const transform = `matrix(${roundScaleMetric((end.x - start.x) / basisX)}, ${roundScaleMetric((end.y - start.y) / basisX)}, ${roundScaleMetric((normal.x - start.x) / basisY)}, ${roundScaleMetric((normal.y - start.y) / basisY)}, ${sceneOffsetX(start.x, sceneBounds)}, ${sceneOffsetY(start.y, sceneBounds)})`;
       return {
         width,
-        height: selectionHeight,
+        height,
         transform,
         style: `left:0px;top:0px;transform:${transform};transform-origin:0 0;`,
+      };
+    }
+
+    function documentLineGuideStyle(metrics) {
+      const dx = metrics.x2 - metrics.x1;
+      const dy = metrics.y2 - metrics.y1;
+      // Scale only the guide thickness with the inverse camera zoom.
+      return `position:absolute;left:0;top:0;width:1px;height:1.5px;background:var(--document-selection-color);pointer-events:none;transform-origin:0 0;transform:translate(${metrics.x1}px, ${metrics.y1}px) rotate(${Math.atan2(dy, dx)}rad) scale(${Math.hypot(dx, dy)}, var(--local-chrome-inverse-scale, 1)) translateY(-50%);`;
+    }
+
+    function documentSelectionFrameGeometry(node, bounds) {
+      const line = nativeLineLocalMetrics(node);
+      return {
+        line,
+        width: line ? Math.max(line.x1, line.x2, 0) : Math.max(Number(bounds.width ?? bounds.w) || 1, 1),
+        height: line ? Math.max(line.y1, line.y2, 0) : Math.max(Number(bounds.height ?? bounds.h) || 1, 1),
       };
     }
 
@@ -48814,7 +48617,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (state.vectorEditNodeId === selected.id && isDocumentVectorEditMode()) {
         return '';
       }
-      const chromeNode = inspectorPositionSelectionBaseNode(activeInspectorPreviewNode() || selected);
+      const chromeNode = inspectorPositionSelectionBaseNode(activeInspectorPreviewNode(false) || selected);
       if (isFigmaConnectorNode(chromeNode)) {
         return renderConnectorSelectionChromeMarkup(chromeNode, sceneBounds);
       }
@@ -48843,8 +48646,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (!bounds) {
         return '';
       }
-      const width = Math.max(bounds.width || bounds.w || 1, 1);
-      const height = Math.max(bounds.height || bounds.h || 1, 1);
+      const { width, height, line } = documentSelectionFrameGeometry(chromeNode, bounds);
       const rotation = Number(chromeNode.rotation) || 0;
       const isRotated = Math.abs(rotation) > 0.01;
       const label = selected.name || shortType(selected.type);
@@ -48954,7 +48756,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
           aria-hidden="true"
         ></div>
       ` : '';
-      const handlesOnly = showRadiusHandles && renderHosts.overlay?.isReady?.() && !domSelectionChrome;
+      const handlesOnly = !!line || (showRadiusHandles && renderHosts.overlay?.isReady?.() && !domSelectionChrome);
       const chromeStyle = `${(domSelectionChrome || showHandles || showRadiusHandles || showTextPathControls) ? localChromeCustomPropertyStyle() : ''}--document-selection-color:${selectionChromeStrokeColorForNode(selected)};--selection-size-badge-color:${selectionSizeBadgeColorForNode(selected)};`;
       return `
         <div
@@ -48966,6 +48768,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
           aria-hidden="true"
         >
           ${autoLayoutParentContextMarkup}
+          ${line && !connectionSelectionActive ? `<span data-document-line-guide style="${documentLineGuideStyle(line)}"></span>` : ''}
           ${documentTextMaskSelectionInkMarkup(chromeNode, width, height)}
           ${documentTextSelectionBaselineMarkup(chromeNode, width, height)}
           ${documentVideoSelectionControlMarkup(chromeNode)}
@@ -49091,6 +48894,13 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const kind = documentNodeHandleKind(node);
       if (nodeEffectivelyLocked(node)) {
         return '';
+      }
+      if (isFigmaNativeLineNode(node)) {
+        const metrics = nativeLineLocalMetrics(node);
+        return `
+          <span class="local-resize-handle" data-document-handle="start" style="left:${metrics.x1}px;top:${metrics.y1}px;"></span>
+          <span class="local-resize-handle" data-document-handle="end" style="left:${metrics.x2}px;top:${metrics.y2}px;"></span>
+        `;
       }
       if (!isNativeToolDocumentNode(node, currentPage())) {
         const item = {
@@ -49224,8 +49034,11 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (!chromeBounds) {
         return false;
       }
-      const width = Math.max(Number(chromeBounds.width ?? chromeBounds.w) || 1, 1);
-      const height = Math.max(Number(chromeBounds.height ?? chromeBounds.h) || 1, 1);
+      const { width, height, line } = documentSelectionFrameGeometry(chromeNode, chromeBounds);
+      if (line) {
+        const guide = selectionFrame.querySelector('[data-document-line-guide]');
+        if (guide) guide.style.cssText = documentLineGuideStyle(line);
+      }
       const rotation = Number(chromeNode.rotation) || 0;
       const isRotated = Math.abs(rotation) > 0.01;
       let selectionBaseTransform = '';
@@ -49267,8 +49080,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
         selectionFrame.style.transform = '';
         selectionFrame.style.transformOrigin = '';
       }
-      selectionFrame.style.width = `${roundMetric(width)}px`;
-      selectionFrame.style.height = `${roundMetric(height)}px`;
+      selectionFrame.style.width = `${line ? width : roundMetric(width)}px`;
+      selectionFrame.style.height = `${line ? height : roundMetric(height)}px`;
       selectionFrame.style.borderRadius = '0';
       selectionFrame.dataset.selectionBaseTransform = selectionBaseTransform;
       selectionFrame.dataset.affineSelection = affinePlacement ? 'true' : 'false';
@@ -49292,14 +49105,14 @@ async function bootstrapViewer(data, viewerContext = {}) {
 
       const sizePill = selectionFrame.querySelector('.local-frame-size-pill');
       if (sizePill) {
-        sizePill.textContent = `${formatLineMeasure(width)} × ${formatLineMeasure(height)}`;
+        sizePill.textContent = line ? selectionSizeText(chromeNode) : `${formatLineMeasure(width)} × ${formatLineMeasure(height)}`;
         sizePill.style.cssText = `--local-label-inverse-scale:${localChromeInverseScale()};${selectionSizePillTransformStyle(affinePlacement ? chromeNode.absoluteTransform : null)}`;
       }
       const frameStyledAt = audit ? performance.now() : 0;
       const handleKind = documentNodeHandleKind(chromeNode);
-      const lineMetrics = handleKind === 'line' || handleKind === 'arrow'
+      const lineMetrics = line || (handleKind === 'line' || handleKind === 'arrow'
         ? documentLineHandleMetrics(chromeNode)
-        : null;
+        : null);
       const handlePositions = lineMetrics
         ? {
             start: [lineMetrics.x1, lineMetrics.y1],
@@ -49318,8 +49131,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
       Object.entries(handlePositions).forEach(([handle, position]) => {
         const handleEl = selectionFrame.querySelector(`[data-document-handle="${handle}"]`);
         if (handleEl) {
-          handleEl.style.left = `${roundMetric(position[0])}px`;
-          handleEl.style.top = `${roundMetric(position[1])}px`;
+          handleEl.style.left = `${line ? position[0] : roundMetric(position[0])}px`;
+          handleEl.style.top = `${line ? position[1] : roundMetric(position[1])}px`;
           if (!['start', 'end'].includes(handle)) {
             handleEl.style.cursor = transformedResizeCursor(
               handle,
@@ -50406,7 +50219,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (state.showDimensionsOnObjects === false) {
         return '';
       }
-      const inverseScale = roundMetric(1 / Math.max(Number(state.viewport.scale) || 1, 0.001), 6);
+      const inverseScale = localChromeInverseScale();
       return `<span class="local-vector-size-pill" style="--local-label-inverse-scale:${inverseScale};">${escapeHtml(`${formatLineMeasure(Number(width) || 0)} × ${formatLineMeasure(Number(height) || 0)}`)}</span>`;
     }
 
@@ -52222,9 +52035,11 @@ async function bootstrapViewer(data, viewerContext = {}) {
           width = Math.max(width, height * aspectRatio);
           height = Math.max(width / aspectRatio, minSize);
         } else if (handle.includes('w') || handle.includes('e')) {
-          height = Math.max(width / aspectRatio, minSize);
+          width = Math.max(width, minSize * aspectRatio);
+          height = width / aspectRatio;
         } else if (handle.includes('n') || handle.includes('s')) {
-          width = Math.max(height * aspectRatio, minSize);
+          height = Math.max(height, minSize / aspectRatio);
+          width = height * aspectRatio;
         }
 
         if (fromCenter) {
@@ -52766,7 +52581,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (!lines) {
         return '';
       }
-      const inverseScale = roundMetric(1 / Math.max(Number(state.viewport?.scale) || 1, 0.01));
+      const inverseScale = localChromeInverseScale();
       return `<div class="dev-mode-measurement-root${devModeMeasurementAltActive ? ' is-option-measuring' : ''}" style="--dev-measure-inverse-scale:${inverseScale};--dev-measure-line-width:${inverseScale}px;" aria-hidden="true">${devModeMeasurementRectMarkup(activeDevModeMeasurement.sourceRect, sceneBounds, 'source')}${devModeMeasurementRectMarkup(activeDevModeMeasurement.targetRect, sceneBounds, 'target')}${lines}</div>`;
     }
 
@@ -54052,12 +53867,87 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return nextChild;
     }
 
-    function childConstraintResizeEntries(parentBefore, parentAfter, snapshotById = null) {
+    function canvasResizeLayoutRoot(node) {
+      // Siblings can move when an in-flow child is resized. Continue through
+      // Hug ancestors, stopping at the first independently sized container.
+      let root = explicitAutoLayoutMode(node) ? node : null;
+      const seen = new Set();
+      for (let child = node; child?.parentId && !seen.has(child.id); child = root) {
+        seen.add(child.id);
+        const parent = nodeById.get(child.parentId);
+        const context = resolveAutoLayoutChildContext(child, parent);
+        if (!context.isAutoLayoutChild || context.isAbsolute) break;
+        root = parent;
+        const outer = nodeById.get(parent.parentId);
+        if (effectiveAutoLayoutChildSizingMode(parent, outer, 'width') !== 'HUG'
+          && effectiveAutoLayoutChildSizingMode(parent, outer, 'height') !== 'HUG') break;
+      }
+      return root;
+    }
+
+    function resizeLayoutPlan(snapshots, draft, includeAncestors = false) {
+      const source = snapshots.get(draft.id);
+      const plan = computeAutoLayoutReflow({
+        rootKey: draft.id,
+        rootDraft: draft,
+        getRecord: id => snapshots.get(id),
+        getChildKeys: id => childrenById.get(id) || [],
+        // A Fill container can be the snapshot boundary. Read its outer
+        // parent's orientation without reflowing that parent's siblings.
+        getLayoutParent: id => nodeById.get(id),
+        resolveLayout: node => autoLayoutInfo(node, snapshots),
+        includeAncestors,
+        reflowDescendants: false,
+        round: roundMetric,
+      });
+      // Recompute from the press snapshot, never the last pointer sample.
+      // Moving a top/left handle also moves the child's coordinate origin.
+      for (const [id, record] of plan.drafts) {
+        const before = snapshots.get(id);
+        if ((id === draft.id || record.parentId === draft.id) && (source.x !== draft.x || source.y !== draft.y)
+          && !source.affineTransformOwned) {
+          const dx = record.x - before.x;
+          const dy = record.y - before.y;
+          const parent = plan.drafts.get(record.parentId);
+          const oldParent = snapshots.get(record.parentId);
+          const localDx = dx - (parent && oldParent ? parent.x - oldParent.x : 0);
+          const localDy = dy - (parent && oldParent ? parent.y - oldParent.y : 0);
+          for (const key of ['localTransform', 'transform', 'absoluteTransform']) {
+            const matrix = before[key];
+            if (!Number.isFinite(matrix?.m02) || !Number.isFinite(matrix?.m12)) continue;
+            record[key] = {
+              ...record[key],
+              m02: roundMetric(matrix.m02 + (key === 'absoluteTransform' ? dx : localDx)),
+              m12: roundMetric(matrix.m12 + (key === 'absoluteTransform' ? dy : localDy)),
+            };
+          }
+        }
+        plan.drafts.set(id, autoLayoutPaintGeometry(record, before));
+      }
+      return plan;
+    }
+
+    function canvasResizeLayoutEntries(resize, draft) {
+      const snapshots = resize.constraintResizeBranchSnapshots;
+      const root = snapshots.get(resize.layoutResizeRootId);
+      const plan = resizeLayoutPlan(snapshots, draft, true);
+      const next = plan.drafts.get(draft.id);
+      const nextRoot = plan.drafts.get(root.id) || root;
+      const entries = childConstraintResizeEntries(root, nextRoot, snapshots, plan)
+        .filter(entry => entry.nodeId !== draft.id);
+      if (root.id !== draft.id && !documentRecordsEquivalent(root, nextRoot)) {
+        entries.push({ nodeId: root.id, node: nextRoot });
+      }
+      return { next, entries };
+    }
+
+    function childConstraintResizeEntries(parentBefore, parentAfter, snapshotById = null, plan = null) {
       if (!parentBefore?.id || !parentAfter?.id) {
         return [];
       }
       const sourceById = snapshotById instanceof Map ? snapshotById : nodeById;
-      const layoutOwnsChildren = !!autoLayoutInfo(parentAfter);
+      const layoutOwnsChildren = !!explicitAutoLayoutMode(parentAfter);
+      const nestedLayouts = new Map();
       return constrainedDescendantEntriesForParentResize(
         parentBefore,
         parentAfter,
@@ -54067,8 +53957,24 @@ async function bootstrapViewer(data, viewerContext = {}) {
           minSize: CONST.DOCUMENT_RESIZE_MIN_SIZE,
           roundMetric,
           recordsEquivalent: documentRecordsEquivalent,
-          resizeChild: constrainedChildNodeForParentResize,
-          shouldResizeChild: (child, sourceParent) => !layoutOwnsChildren
+          resizeChild: (child, before, after) => {
+            const layout = nestedLayouts.get(before.id) || plan;
+            if (layout?.geometry.has(before.id) && child.visible !== false
+              && !resolveAutoLayoutChildContext(child, before).isAbsolute) {
+              return layout.drafts.get(child.id) || child;
+            }
+            // An ordinary frame's constraints can resize an Auto Layout
+            // descendant. Its own in-flow children must then use that layout.
+            if (!nodeRecordGeometryChanged(before, after)) return child;
+            const next = constrainedChildNodeForParentResize(child, before, after);
+            if (explicitAutoLayoutMode(child) && (child.width !== next.width || child.height !== next.height)) {
+              const nested = resizeLayoutPlan(sourceById, next);
+              for (const id of nested.geometry.keys()) nestedLayouts.set(id, nested);
+              return nested.drafts.get(child.id);
+            }
+            return next;
+          },
+          shouldResizeChild: (child, sourceParent) => !!plan || !layoutOwnsChildren
             || sourceParent.id !== parentBefore.id
             || String(child.layoutPositioning || child.positioning || '').toUpperCase() === 'ABSOLUTE',
         },
@@ -54191,12 +54097,17 @@ async function bootstrapViewer(data, viewerContext = {}) {
         return false;
       }
       const historyCursor = captureLocalHistoryCursor();
-      const localStyleLiveGeometry = !multiScale && !multiResize && documentNodeUsesLocalStyleLiveGeometry(node, page);
+      const layoutRoot = !scaleMode && !multiResize && !groupResize ? canvasResizeLayoutRoot(node) : null;
+      const localStyleLiveGeometry = !layoutRoot && !multiScale && !multiResize && documentNodeUsesLocalStyleLiveGeometry(node, page);
       if (localStyleLiveGeometry && !scaleMode) {
         pushLocalHistorySnapshot(scaleMode ? 'scale node' : 'resize node');
       } else if (!localStyleLiveGeometry && !multiScale && !multiResize) {
-        beginInspectorMutationPreview(scaleMode ? 'scale' : 'layout');
-        cacheInteractiveInspectorSourceElements(node.id);
+        const preview = beginInspectorMutationPreview(scaleMode ? 'scale' : 'layout');
+        if (preview && layoutRoot && layoutRoot.id !== node.id) {
+          preview.layoutResizeRootId = layoutRoot.id;
+          preview.originalRect = normalizedRenderRect(visibleRectForNode(layoutRoot) || displayRectForNode(layoutRoot));
+        }
+        cacheInteractiveInspectorSourceElements(layoutRoot?.id || node.id);
       }
       const scaleRootIds = scaleMode
         ? (scaleSession?.rootIds?.length ? scaleSession.rootIds.slice() : [node.id])
@@ -54207,7 +54118,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         ? branchSnapshotsForRootIds([node.id]).branchSnapshots
         : null;
       const constraintResizeBranchSnapshots = !scaleMode && !multiResize && !groupResize
-        ? branchSnapshotsForRootIds([node.id]).branchSnapshots
+        ? branchSnapshotsForRootIds([layoutRoot?.id || node.id]).branchSnapshots
         : null;
       const resizeGroupAncestorSnapshots = !multiScale && !multiResize
         ? groupAncestorRecordSnapshots(node)
@@ -54271,6 +54182,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         groupResize,
         groupResizeBranchSnapshots,
         constraintResizeBranchSnapshots,
+        layoutResizeRootId: layoutRoot?.id,
         resizeGroupAncestorSnapshots,
         currentSelectionRecord: multiResize ? cloneNodeRecord(resizeSnapshot) : null,
         lastPresentedRecord: localStyleLiveGeometry ? cloneNodeRecord(node) : null,
@@ -54431,6 +54343,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
       } else if (resizeState.constraintResizeBranchSnapshots instanceof Map) {
         withLocalHistorySuppressed(() => {
           resizeState.constraintResizeBranchSnapshots.forEach((snapshot, nodeId) => {
+            if (resizeState.layoutResizeRootId && nodeId !== resizeState.nodeId
+              && !resizeState.previewChildIds?.has(nodeId)) return;
             syncNodeRecord(nodeId, cloneNodeRecord(snapshot));
           });
           resizeState.resizeGroupAncestorSnapshots?.forEach((snapshot, nodeId) => {
@@ -54646,6 +54560,13 @@ async function bootstrapViewer(data, viewerContext = {}) {
             state.nodeResize.groupResizeBranchSnapshots,
           )
         : null;
+      let layoutEntries = null;
+      if (state.nodeResize.layoutResizeRootId && !ignoreConstraints
+        && nodeRecordGeometryChanged(state.nodeResize.snapshot, nextResizeNode)) {
+        const layout = canvasResizeLayoutEntries(state.nodeResize, nextResizeNode);
+        nextResizeNode = layout.next;
+        layoutEntries = layout.entries;
+      }
       const nextGeometryChanged = nodeRecordGeometryChanged(state.nodeResize.snapshot, nextResizeNode);
       if (!nextGeometryChanged && !state.nodeResize.changed) {
         clearAndSyncSmartGuides();
@@ -54665,21 +54586,27 @@ async function bootstrapViewer(data, viewerContext = {}) {
         : multiResize
         ? (ignoreConstraints
             ? []
-            : (multiResizeRootEntries || []).flatMap((entry) => (
-                childConstraintResizeEntries(
-                  state.nodeResize.resizeBranchSnapshots.get(entry.nodeId),
-                  entry.node,
-                  state.nodeResize.resizeBranchSnapshots,
-                )
-              )).map((entry) => ({
-                ...entry,
-                node: nodeWithGeneratedRoundedRectPath(normalizedNativeToolGeometryNode(entry.node)),
-              })))
+            : (multiResizeRootEntries || []).flatMap((entry) => {
+                const snapshots = state.nodeResize.resizeBranchSnapshots;
+                const source = snapshots.get(entry.nodeId);
+                let layout = null;
+                if (explicitAutoLayoutMode(source) && nodeRecordGeometryChanged(source, entry.node)) {
+                  const draft = materializeCanvasResizeFixedSizing(source, entry.node, nodeById.get(source.parentId));
+                  layout = resizeLayoutPlan(snapshots, draft);
+                  entry.node = layout.drafts.get(entry.nodeId);
+                }
+                return childConstraintResizeEntries(source, entry.node, snapshots, layout).map(child => ({
+                  ...child,
+                  node: nodeWithGeneratedRoundedRectPath(normalizedNativeToolGeometryNode(child.node, {
+                    syncTransform: !layout,
+                  })),
+                }));
+              }))
         : scaleMode
         ? (scaleEntries || []).filter((entry) => entry.nodeId !== nextResizeNode.id)
         : ignoreConstraints
           ? []
-          : childConstraintResizeEntries(
+          : layoutEntries ?? childConstraintResizeEntries(
               state.nodeResize.snapshot,
               nextResizeNode,
               state.nodeResize.constraintResizeBranchSnapshots,
@@ -54890,7 +54817,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         // The last move already invalidated the changed record. Preserve its
         // incremental derive and cached siblings only for a proven single leaf.
         // The retained preview reconciles the complete panel after the draw.
-        const liveLeaf = !resizeState.scaleMode && !resizeState.multiResize
+        const liveLeaf = !resizeState.layoutResizeRootId && !resizeState.scaleMode && !resizeState.multiResize
           && !resizeState.localStyleLiveGeometry && !resizeState.groupResize
           && !!resizedNode?.id && state.inspectorMutationPreview?.nodeId === resizedNode.id
           && state.selectedId === resizedNode.id && state.inspectorMutationPreview?.kind === 'layout'
@@ -55721,6 +55648,33 @@ async function bootstrapViewer(data, viewerContext = {}) {
       )).filter(Boolean);
     }
 
+    function changedBranchRecords(nextNodes) {
+      return nextNodes.map(entry => ({ ...entry, previousNode: nodeById.get(entry?.nodeId) }))
+        .filter(entry => entry.nodeId && entry.node && entry.previousNode
+          && !documentRecordsEquivalent(entry.previousNode, entry.node));
+    }
+
+    // One edit, one set of offline patches and one shared transaction. A
+    // branch can include thousands of descendants. Keep the index local to
+    // this replacement pass so inserts and deletions never leave stale slots.
+    function writeBranchRecords(changes, { mirror = true } = {}) {
+      if (!changes.length) return false;
+      const slots = changes.length > 8 ? new Map() : null;
+      if (slots) nodes.forEach((node, index) => slots.set(node.id, index));
+      const written = [];
+      withRealtimeNodeMirrorSuppressed(() => withLocalHistorySuppressed(() => {
+        for (const entry of changes) {
+          if (syncNodeRecord(entry.nodeId, entry.node, { recordIndex: slots?.get(entry.nodeId) })) {
+            written.push(entry);
+          }
+        }
+      }));
+      if (mirror && written.length) {
+        mirrorNodeMutationBatchToRealtime(written, new Map(written.map(entry => [entry.nodeId, entry.previousNode])));
+      }
+      return written.length > 0;
+    }
+
     function syncNodeBranchRecords(nextNodes, options = {}) {
       const audit = options.audit && typeof options.audit === 'object' ? options.audit : null;
       const auditStartedAt = audit ? performance.now() : 0;
@@ -55738,20 +55692,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (!immediateLocalPresentation.guardInteraction(options)) {
         return false;
       }
-      const changedNodes = nextNodes.map((entry) => {
-        const nodeId = entry?.nodeId || '';
-        const nextNode = entry?.node || null;
-        const previousNode = nodeId ? nodeById.get(nodeId) : null;
-        return {
-          ...entry,
-          previousNode,
-        };
-      }).filter((entry) => !!(
-        entry.nodeId
-        && entry.previousNode
-        && entry.node
-        && !documentRecordsEquivalent(entry.previousNode, entry.node)
-      ));
+      const changedNodes = changedBranchRecords(nextNodes);
       markAuditStage('changePlanMs');
       if (!changedNodes.length) {
         return false;
@@ -55760,21 +55701,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
         pushLocalHistorySnapshot(options.historyLabel || 'node branch');
       }
       markAuditStage('historyMs');
-      let rebuildComponents = false;
-      let didChange = false;
-      withLocalHistorySuppressed(() => {
-        changedNodes.forEach((entry) => {
-          const nodeId = entry?.nodeId || '';
-          const nextNode = entry?.node || null;
-          const previousNode = nodeId ? nodeById.get(nodeId) : null;
-          if (!nodeId || !previousNode || !nextNode) {
-            return;
-          }
-          rebuildComponents = rebuildComponents || nodeMutationNeedsComponentRefresh(previousNode, nextNode);
-          syncNodeRecord(nodeId, nextNode);
-          didChange = true;
-        });
-      });
+      const rebuildComponents = changedNodes.some(entry => nodeMutationNeedsComponentRefresh(entry.previousNode, entry.node));
+      const didChange = writeBranchRecords(changedNodes);
       markAuditStage('recordWritesMs');
       if (!didChange) {
         return false;
@@ -55843,20 +55771,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         nextNodes.some(entry => !entry?.nodeId || !entry.node)
         || new Set(nextNodes.map(entry => entry.nodeId)).size !== nextNodes.length
       )) return false;
-      const changedNodes = nextNodes.map((entry) => {
-        const nodeId = entry?.nodeId || '';
-        const nextNode = entry?.node || null;
-        const previousNode = nodeId ? nodeById.get(nodeId) : null;
-        return {
-          ...entry,
-          previousNode,
-        };
-      }).filter((entry) => !!(
-        entry.nodeId
-        && entry.previousNode
-        && entry.node
-        && !documentRecordsEquivalent(entry.previousNode, entry.node)
-      ));
+      const changedNodes = changedBranchRecords(nextNodes);
       markAuditStage('changePlanMs');
       const typedPlan = typeof options.willWrite === 'function' ? prepareInspectorRecordPlan(
         new Map(nextNodes.map(entry => [entry.nodeId, entry.node])), new Map(), options) : null;
@@ -55865,23 +55780,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const preserveViewportBounds = options.preserveViewportBounds
         || (options.preserveViewportBounds !== false && currentPage()?.id ? pageBounds(currentPage()) : null);
       markAuditStage('beforeBoundsMs');
-      let didChange = false;
-      if (typedPlan) {
-        didChange = installInspectorRecordPlan(typedPlan, options);
-      } else {
-      withLocalHistorySuppressed(() => {
-        changedNodes.forEach((entry) => {
-          const nodeId = entry?.nodeId || '';
-          const nextNode = entry?.node || null;
-          const previousNode = nodeId ? nodeById.get(nodeId) : null;
-          if (!nodeId || !previousNode || !nextNode) {
-            return;
-          }
-          syncNodeRecord(nodeId, nextNode);
-          didChange = true;
-        });
-      });
-      }
+      const didChange = typedPlan ? installInspectorRecordPlan(typedPlan, options) : writeBranchRecords(changedNodes);
       markAuditStage('recordWritesMs');
       if (!didChange) {
         return false;
@@ -56005,38 +55904,12 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (!immediateLocalPresentation.guardInteraction(options)) {
         return false;
       }
-      const changedNodes = nextNodes.map((entry) => {
-        const nodeId = entry?.nodeId || '';
-        const nextNode = entry?.node || null;
-        const previousNode = nodeId ? nodeById.get(nodeId) : null;
-        return {
-          ...entry,
-          previousNode,
-        };
-      }).filter((entry) => !!(
-        entry.nodeId
-        && entry.previousNode
-        && entry.node
-        && !documentRecordsEquivalent(entry.previousNode, entry.node)
-      ));
+      const changedNodes = changedBranchRecords(nextNodes);
       const presentationRecord = options.presentationRecord || null;
       if (!changedNodes.length && !presentationRecord?.id) {
         return false;
       }
-      let didChange = false;
-      withRealtimeNodeMirrorSuppressed(() => {
-        withLocalHistorySuppressed(() => {
-          changedNodes.forEach((entry) => {
-            const nodeId = entry?.nodeId || '';
-            const nextNode = entry?.node || null;
-            if (!nodeId || !nextNode) {
-              return;
-            }
-            syncNodeRecord(nodeId, nextNode);
-            didChange = true;
-          });
-        });
-      });
+      const didChange = writeBranchRecords(changedNodes, { mirror: false });
       if (didChange) {
         clearDerivedNodeCaches({ preserveRasterAssets: true });
         sceneGraphView = null;
@@ -56690,7 +56563,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
           let clone = cloneLocalObject(item);
           clone.id = idMap.get(item.id);
           clone.parentId = idMap.get(parentId) || documentParents?.get(parentId) || parentId || null;
-          clone.label = `${item.label || localObjectKindLabel(item.kind)} Copy`;
+          clone.label = item.label || localObjectKindLabel(item.kind);
           if (Math.abs(offsetX) > 0.001 || Math.abs(offsetY) > 0.001) {
             clone = moveLocalObject(clone, offsetX, offsetY);
           }
@@ -57212,6 +57085,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
             preservePendingSceneDocumentRaster: true,
             preserveCurrentCanvasOnPendingRaster: true,
           });
+        }
+        if (dragState.altDuplicateCreated && !didReparent && didMove) {
+          const roots = dragState.dragRootIds || [];
+          duplicatePlacement.remember(roots.map(id => branchSnapshots.get(id)), roots);
         }
         state.suppressSceneClick = true;
         if (positionOnly) syncInspectorSelectionDebugDataset();
@@ -59473,7 +59350,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return true;
     }
 
-    function pixelSnappedDraftPoint(point, tool, frameTool = '') {
+    function pixelSnappedDraftPoint(point, tool, frameTool = '', draft = null) {
       if (!point || (tool !== 'frame' && tool !== 'shape')) {
         return point;
       }
@@ -59488,6 +59365,27 @@ async function bootstrapViewer(data, viewerContext = {}) {
         enabled: state.snapToPixelGrid !== false,
         force: forcedFrameSnap,
       });
+      if (draft && snapped.snappedX && snapped.snappedY) {
+        const dx = draft.lastClientX - draft.startClientX;
+        const dy = draft.lastClientY - draft.startClientY;
+        const collapsedX = snapped.x === draft.anchorX;
+        const collapsedY = snapped.y === draft.anchorY;
+        // A visible drag can stay within a single grid cell at high zoom.
+        // Restore its direction before applying Shift and Alt to the preview.
+        if ((collapsedX || collapsedY) && Math.hypot(dx, dy) >= CONST.MOVE_MARQUEE_DRAG_THRESHOLD_PX) {
+          const line = tool === 'shape' && (draft.shapeId === 'line' || draft.shapeId === 'arrow');
+          const step = CONST.DOCUMENT_RESIZE_MIN_SIZE;
+          if (!line) {
+            if (collapsedX) snapped.x += dx < 0 ? -step : step;
+            if (collapsedY) snapped.y += dy < 0 ? -step : step;
+          } else if (collapsedX && collapsedY) {
+            // Recover only a zero-length segment. Keep horizontal and vertical lines straight.
+            const extent = Math.max(Math.abs(dx), Math.abs(dy));
+            snapped.x += Math.sign(dx) * Math.round(Math.abs(dx) / extent) * step;
+            snapped.y += Math.sign(dy) * Math.round(Math.abs(dy) / extent) * step;
+          }
+        }
+      }
       return {
         ...point,
         worldX: snapped.x,
@@ -59581,6 +59479,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         scenePointFromClient(event.clientX, event.clientY),
         state.draftObject.tool,
         state.draftObject.frameTool,
+        state.draftObject,
       );
       if (state.draftObject.tool === 'frame' || state.draftObject.tool === 'shape') {
         const anchorX = state.draftObject.anchorX;
@@ -65191,10 +65090,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return readyNodes.find((node) => nodeDevModeReady(node)) || readyNodes[0] || null;
     }
 
-    function pageDevModeReady(page) {
-      return !!pageReadyDevModeTargetNode(page);
-    }
-
     function entryHasDevModeReadyBadge(entry) {
       const node = entry?.nodeId ? nodeById.get(entry.nodeId) : null;
       return !!(entry?.devModeReady && nodeSupportsDevModeReadyBadge(node));
@@ -65634,6 +65529,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (!primaryAxis || normalizedAxis !== primaryAxis) {
         return false;
       }
+      // A fixed frame with Auto gap spans its children by definition. That
+      // geometry cannot establish Hug, nor override an authored sizing mode.
+      const sizing = normalizedAxis === 'width' ? layout.widthSizing : layout.heightSizing;
+      if (sizing || ['SPACE_BETWEEN', 'SPACE_EVENLY'].includes(layout.primaryAxisAlign)) return false;
       const children = autoLayoutVisibleChildren(node).filter((child) => (
         String(child?.layoutPositioning || child?.positioning || '').trim().toUpperCase() !== 'ABSOLUTE'
       ));
@@ -65740,6 +65639,28 @@ async function bootstrapViewer(data, viewerContext = {}) {
       ));
     }
 
+    function autoLayoutPaintGeometry(record, before) {
+      if (record.width === before.width && record.height === before.height) return record;
+      if (record.affineTransformOwned !== true) {
+        if (record.localWidth != null && record.width !== before.width) record.localWidth = record.width;
+        if (record.localHeight != null && record.height !== before.height) record.localHeight = record.height;
+        return record;
+      }
+      let geometryRecord = record;
+      if (Number(record.localWidth ?? record.width) !== Number(record.width)
+        || Number(record.localHeight ?? record.height) !== Number(record.height)) {
+        // Reflow changes the layout box; affine renderers consume the local
+        // paint box. Publish both together without changing decoded paths
+        // or discarding the translated parent-relative origin.
+        const resized = resizeAffineRecordDimensions(record, {
+          width: record.width,
+          height: record.height,
+        }, { roundMetric });
+        if (resized) geometryRecord = { ...resized, localTransform: record.localTransform };
+      }
+      return geometryRecord;
+    }
+
     function autoLayoutReflowEntriesForDraft(rootDraft, options = {}) {
       if (!rootDraft?.id) {
         return [];
@@ -65755,6 +65676,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       const rootOwner = options.rootOwner === 'local' ? 'local' : 'document';
       const rootKey = sceneNodeKey(rootOwner, options.rootId || rootDraft.id);
+      // Switching out of flow must close the old gap once. Subsequent edits
+      // to that absolute layer do not own any sibling placement.
+      const remainsAbsolute = resolveAutoLayoutChildContext(rootDraft).isAbsolute
+        && resolveAutoLayoutChildContext(hierarchy.entry(rootKey)?.record).isAbsolute;
       const recordForKey = (recordKey) => {
         const entry = hierarchy.entry(recordKey);
         if (!entry) return null;
@@ -65791,7 +65716,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
             ? entry.record.visible !== false
             : (!!entry && nodeEffectivelyVisible(entry.record));
         },
-        includeAncestors: options.includeAncestors !== false,
+        includeAncestors: options.includeAncestors !== false && !remainsAbsolute,
         clone: cloneNodeRecord,
         round: roundMetric,
       });
@@ -65799,19 +65724,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         .map(([recordKey, record]) => {
           const entry = hierarchy.entry(recordKey);
           if (!entry) return null;
-          let geometryRecord = record;
-          if (record.affineTransformOwned === true
-            && (Number(record.localWidth ?? record.width) !== Number(record.width)
-              || Number(record.localHeight ?? record.height) !== Number(record.height))) {
-            // Reflow changes the layout box; affine renderers consume the local
-            // paint box. Publish both together without changing decoded paths
-            // or discarding the translated parent-relative origin.
-            const resized = resizeAffineRecordDimensions(record, {
-              width: record.width,
-              height: record.height,
-            }, { roundMetric });
-            if (resized) geometryRecord = { ...resized, localTransform: record.localTransform };
-          }
+          const geometryRecord = autoLayoutPaintGeometry(record, entry.record);
           const restoredRecord = { ...geometryRecord, parentId: entry.record.parentId || null };
           if (entry.owner === 'local') {
             const localObject = entry.record;
@@ -65838,6 +65751,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return [
         'width',
         'height',
+        'minWidth',
+        'maxWidth',
+        'minHeight',
+        'maxHeight',
         'itemSpacing',
         'counterAxisSpacing',
         'gridColumnGap',
@@ -65933,24 +65850,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
         && state.imageToolbarModePaint?.nodeId === node?.id
       ) ? ' · Video' : '';
       return `${widthLabel} × ${heightLabel}${typeSuffix}`;
-    }
-
-    function scaledRadiusCss(node, scale = state.viewport.scale) {
-      if (!node) {
-        return '0px';
-      }
-      if (node.type === 'ELLIPSE') {
-        return '9999px';
-      }
-      const formatRadius = (value) => `${roundMetric(Math.max(Number(value) || 0, 0) * scale)}px`;
-      const radii = node.cornerRadii || {};
-      if ([radii.topLeft, radii.topRight, radii.bottomRight, radii.bottomLeft].some((value) => typeof value === 'number' && Number.isFinite(value))) {
-        return `${formatRadius(radii.topLeft)} ${formatRadius(radii.topRight)} ${formatRadius(radii.bottomRight)} ${formatRadius(radii.bottomLeft)}`;
-      }
-      if (typeof node.cornerRadius === 'number' && Number.isFinite(node.cornerRadius)) {
-        return formatRadius(node.cornerRadius);
-      }
-      return '0px';
     }
 
     function outlineCornerRadiusForNode(node) {
@@ -67207,17 +67106,16 @@ async function bootstrapViewer(data, viewerContext = {}) {
     function rewriteDuplicatedDocumentBranchReferences(idMap) {
       const drafts = duplicatedDocumentBranchDrafts.get(idMap);
       if (!drafts?.size) return 0;
-      let publishedCount = 0;
+      const changes = [];
       for (const cloneId of idMap.values()) {
         const draft = drafts.get(cloneId);
         if (!draft) continue;
         const clone = rewriteClipboardNodeReferences(draft, idMap);
         clone.id = cloneId;
-        syncNodeRecord(cloneId, clone);
-        publishedCount += 1;
+        changes.push({ nodeId: cloneId, node: clone, previousNode: null });
       }
       duplicatedDocumentBranchDrafts.delete(idMap);
-      return publishedCount;
+      return writeBranchRecords(changes) ? changes.length : 0;
     }
 
     function duplicateNodeBranch(
@@ -67237,7 +67135,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
       let clone = JSON.parse(JSON.stringify(source));
       clone.id = nextId;
       clone.parentId = parentIdOverride ?? source.parentId;
-      clone.name = `${source.name || nodeKind(source)} Copy`;
+      // A duplicate preserves names inside the subtree, including component
+      // layers addressed by name. Increment a generated name at the root.
+      const numbered = translateBranchRoot && /^(Rectangle|Ellipse|Line|Arrow|Polygon|Star|Frame|Section|Group) [0-9]+$/.exec(source.name);
+      clone.name = numbered ? nextDocumentNodeName(numbered[1], clone.parentId) : source.name || nodeKind(source);
       clone = translatedDocumentDuplicateRecord(clone, offset, {
         translateLocalTransform: translateBranchRoot,
       });
@@ -68196,36 +68097,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       };
     }
 
-    function reorderNodeWithinParent(nodeId, targetIndex) {
-      const orderState = siblingOrderState(nodeId);
-      if (!orderState || orderState.siblingIds.length < 2) {
-        return false;
-      }
-      const { parentId, siblingIds, index } = orderState;
-      const clampedIndex = Math.max(0, Math.min(targetIndex, siblingIds.length - 1));
-      if (clampedIndex === index) {
-        return false;
-      }
-      pushLocalHistorySnapshot('reorder layer', { historyDomain: 'layers-structure' });
-      withLocalHistorySuppressed(() => {
-        siblingIds.splice(index, 1);
-        siblingIds.splice(clampedIndex, 0, nodeId);
-        childrenById.set(parentId, siblingIds);
-        normalizeSiblingOrder(parentId);
-      });
-      structuralMutationFinalize(nodeId, { expandId: parentId });
-      return true;
-    }
-
-    function bringNodeToFront(nodeId) {
-      const orderState = siblingOrderState(nodeId);
-      return orderState ? reorderNodeWithinParent(nodeId, orderState.siblingIds.length - 1) : false;
-    }
-
-    function sendNodeToBack(nodeId) {
-      return reorderNodeWithinParent(nodeId, 0);
-    }
-
     function selectedMixedHierarchyKeys(layerTree, hierarchy, requestedLayerIds = null) {
       const candidateLayerIds = requestedLayerIds?.length
         ? requestedLayerIds
@@ -68299,6 +68170,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
         childrenById.set(targetPageId, targetSiblingIds);
 
         const branchIds = collectBranchNodeIds(node.id, []);
+        const records = new Map([[node.id, { ...node, pageId: targetPageId, parentId: targetPageId, parentOwner: 'document' }]]);
+        rebaseDocumentLayerParents(records);
         branchIds.forEach((branchNodeId) => {
           const branchNode = nodeById.get(branchNodeId);
           if (!branchNode) {
@@ -68306,9 +68179,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
           }
           removeNodeFromPageIndex(branchNodeId, branchNode.pageId);
           syncNodeRecord(branchNodeId, {
-            ...branchNode,
+            ...(records.get(branchNodeId) || branchNode),
             pageId: targetPageId,
-            parentId: branchNodeId === node.id ? targetPageId : branchNode.parentId,
           });
           addNodeToPageIndex(nodeById.get(branchNodeId));
         });
@@ -68395,6 +68267,37 @@ async function bootstrapViewer(data, viewerContext = {}) {
       });
     }
 
+    function rebaseDocumentLayerParents(records) {
+      // Use the pre-mutation tree for the source and staged records for the
+      // destination. Descendants must see their parent's corrected pose.
+      const staged = { get: (id) => records.has(id) ? records.get(id) : nodeById.get(id) };
+      for (const [id, next] of records) {
+        const previous = nodeById.get(id);
+        if (!previous || !next || (previous.parentId === next.parentId
+          && (previous.parentOwner || 'document') === (next.parentOwner || 'document'))) continue;
+        const transformed = sceneDocumentNodeHasTransformedAncestor({ parentId: previous.parentId })
+          || sceneDocumentNodeHasTransformedAncestor({ parentId: next.parentId });
+        const branch = transformed ? collectBranchNodeIds(id, []) : [id];
+        for (const childId of branch) {
+          const current = nodeById.get(childId);
+          let draft = staged.get(childId);
+          if (!current || !draft) continue;
+          const pose = transformed && sceneDocumentReparentedPlacement(current, draft, staged);
+          if (pose) {
+            const { dx, dy, ...orientation } = pose;
+            draft = { ...moveNodeRecord(draft, dx, dy, { translateLocalTransform: false }), ...orientation };
+          }
+          if (childId === id) {
+            draft = documentRecordReparentedToParent(draft, {
+              pageId: draft.pageId,
+              parent: draft.parentOwner === 'local' ? localObjectForId(draft.parentId) : staged.get(draft.parentId),
+            });
+          }
+          if (pose || childId === id) records.set(childId, draft);
+        }
+      }
+    }
+
     function applyMixedHierarchyMutationRecords(mutation, page, affectedParentKeys = [], options = {}) {
       const parentKeys = [...new Set((affectedParentKeys || []).filter((key) => key === '' || mutation.entry(key)))];
       const removedDocumentIds = new Set(options.removedDocumentIds || []);
@@ -68417,6 +68320,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         if (entry.owner === 'local') localRecordById.set(entry.id, nextRecord);
       });
       removedDocumentIds.forEach((id) => documentRecordById.set(id, null));
+      rebaseDocumentLayerParents(documentRecordById);
 
       const previousNodesById = new Map(Array.from(documentRecordById.keys()).map((id) => [id, nodeById.get(id) || null]));
       withRealtimeNodeMirrorSuppressed(() => {
@@ -68495,6 +68399,15 @@ async function bootstrapViewer(data, viewerContext = {}) {
       });
     }
 
+    function layerAcceptsChildren(layerNode, record, includesSection = false) {
+      if (!layerNode || layerNode.layerVirtual || !record) return false;
+      if (includesSection && (layerNode.layerSelectionKind === 'local'
+        || !sectionParentAcceptsSection(record.id, record.pageId, nodeById))) return false;
+      return layerNode.layerSelectionKind === 'local'
+        ? localObjectAcceptsChildren(record)
+        : (isContainerSelectionNode(record) || record.type === 'GROUP') && record.type !== 'INSTANCE';
+    }
+
     function reparentLayerNodes(layerNodeIds, targetParentKey, displayIndex, primaryLayerNodeId = null) {
       const page = currentPage();
       const layerTree = buildLayerTreeForPage(page);
@@ -68510,9 +68423,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (
         !page
         || !hierarchy
-        || !sourceKeys.length
+        || !sourceKeys.length || sourceKeys.length !== requestedLayerIds.length
         || sourceEntries.length !== sourceKeys.length
-        || layerNodes.length !== requestedLayerIds.length
+        || layerNodes.some((node) => layerNodeLockState(node, layerTree.byId).effectiveLocked)
         || (targetParentKey && !targetEntry)
       ) {
         return false;
@@ -68520,13 +68433,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const targetLayerNode = targetParentKey
         ? layerTree.byId.get(layerTreeIdForSceneKey(targetParentKey)) || null
         : null;
-      const targetLocked = targetLayerNode
-        ? layerNodeLockState(targetLayerNode, layerTree.byId).effectiveLocked
-        : false;
-      if (
-        targetLocked ||
-        (targetEntry?.owner === 'document' && isComponentInstanceNode(targetEntry.record))
-      ) {
+      if (targetEntry && (
+        !layerAcceptsChildren(targetLayerNode, targetEntry.record, layerNodes.some(node => node.type === 'SECTION'))
+        || layerNodeLockState(targetLayerNode, layerTree.byId).effectiveLocked
+      )) {
         return false;
       }
       const sourceParentKeys = sourceEntries.map((entry) => entry.parentKey || '');
@@ -68601,7 +68511,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
 
     function wrapNodeSelection(nodeId, wrapperType = 'GROUP') {
       const node = nodeById.get(nodeId);
-      if (!node || !node.parentId) {
+      if (!node || !node.parentId || nodeEffectivelyLocked(node)) {
         return null;
       }
       const parentId = node.parentId;
@@ -68665,6 +68575,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
       normalizeSiblingOrder(wrapperId);
       const fittedWrapper = resizeNodeToFitChildren(nodeById.get(wrapperId) || wrapperNode);
       syncNodeRecord(wrapperId, fittedWrapper);
+      syncNodeRecord(node.id, documentRecordReparentedToParent(nodeById.get(node.id), {
+        pageId: node.pageId, parent: fittedWrapper,
+      }));
       structuralMutationFinalize(wrapperId, { expandId: creatingComponent ? '' : wrapperId });
       return wrapperId;
       });
@@ -69013,7 +68926,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (
         !page
         || !plan.valid
-        || plan.rootIds.some((id) => nodeById.get(id)?.pageId !== page.id)
+        || plan.rootIds.some((id) => nodeById.get(id)?.pageId !== page.id || nodeEffectivelyLocked(nodeById.get(id)))
       ) {
         return null;
       }
@@ -69079,10 +68992,13 @@ async function bootstrapViewer(data, viewerContext = {}) {
             childrenById.set(wrapperId, wrapperMemberIds);
             normalizeSiblingOrder(partition.parentId);
             normalizeSiblingOrder(wrapperId);
-            syncNodeRecord(
-              wrapperId,
-              resizeNodeToFitChildren(nodeById.get(wrapperId) || wrapperNode),
-            );
+            const fittedWrapper = resizeNodeToFitChildren(nodeById.get(wrapperId) || wrapperNode);
+            syncNodeRecord(wrapperId, fittedWrapper);
+            wrapperMemberIds.forEach((id) => {
+              syncNodeRecord(id, documentRecordReparentedToParent(nodeById.get(id), {
+                pageId: page.id, parent: fittedWrapper,
+              }));
+            });
           });
         });
       });
@@ -71054,6 +70970,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const requestedLayerIds = [...new Set((Array.isArray(layerNodeIds) ? layerNodeIds : [layerNodeIds]).filter(Boolean))];
       const requestedEntries = requestedLayerIds.flatMap((layerNodeId) => {
         const requestedNode = layerTree.byId.get(layerNodeId);
+        if (!requestedNode || layerNodeLockState(requestedNode, layerTree.byId).effectiveLocked) return [];
         const requestedKey = sceneKeyForLayerTreeNode(requestedNode);
         const requestedEntry = hierarchy?.entry(requestedKey);
         const containerKey = mixedHierarchyEntryCanUngroup(requestedEntry)
@@ -73212,10 +73129,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       `;
     }
 
-    function formatAxisMode(value) {
-      return value ? shortType(value) : 'Auto';
-    }
-
     // ── M14.7: realtime mutation mirror ───────────────────────
     // Every user-driven node mutation funnels through
     // `syncNodeRecord` (set/replace/delete). When the realtime
@@ -73246,9 +73159,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
     let realtimeNodeIdentityRepairScheduled = false;
     function realtimeNodesMap() {
       return window.FigmaViewerRealtime?.nodes || null;
-    }
-    function realtimeMetaMap() {
-      return window.FigmaViewerRealtime?.meta || null;
     }
     function realtimeVariableCollectionsMap() {
       return window.FigmaViewerRealtime?.variableCollections || null;
@@ -73466,55 +73376,14 @@ async function bootstrapViewer(data, viewerContext = {}) {
             '',
             recordPatches,
           );
-      syncPendingRealtimeDocumentNodeIds();
+      // Registering or replacing a token only adds or transfers IDs. Full
+      // reconciliation is still needed on acknowledgements and cancellation.
+      if (mutationToken) normalizedNodeIds.forEach(nodeId => pendingRealtimeDocumentNodeIds.add(nodeId));
       return mutationToken;
     }
     function mirrorNodeMutationToRealtime(nodeId, nextNode, previousNode = null) {
-      if (applyingRealtimeUpdate) return;
-      if (suppressRealtimeNodeMirrorDepth > 0) return;
-      const nodePatch = createPendingRealtimeNodePatch(previousNode, nextNode);
-      const mutationToken = markPendingRealtimeDocumentNodes(
-        [nodeId],
-        nodePatch ? new Map([[nodeId, nodePatch]]) : null,
-      );
-      const map = realtimeNodesMap();
-      if (!map) return;
-      const rt = window.FigmaViewerRealtime;
-      try {
-        // The shared node map is intentionally delta-based. Seed the current
-        // value outside the tracked transaction before a node's first edit so
-        // Yjs undo restores that value instead of deleting the imported node.
-        if (previousNode && (
-          !map.has(nodeId)
-          || (previousNode.type === 'TEXT' && !realtimeNodeTextIsCollaborative(map, nodeId))
-        )) {
-          const existing = map.get(nodeId);
-          const baseline = sharedRecordToPlain(existing) || cloneNodeForRealtime(previousNode);
-          if (baseline) {
-            rt.transact(() => {
-              writeRealtimeNodeRecord(map, nodeId, baseline);
-            }, 'viewer-node-baseline');
-          }
-        }
-        const accepted = rt.transact(() => {
-          if (nextNode) {
-            const clone = cloneNodeForRealtime(nextNode);
-            if (clone) writeRealtimeNodeRecord(map, nodeId, clone);
-          } else {
-            // Tombstone instead of `delete` so peers can
-            // distinguish "deleted by an editor" from "we never
-            // had this id" when they reconnect with stale local
-            // state. The observer treats `null` as delete.
-            map.set(nodeId, null);
-          }
-        }, 'viewer-node', { mutationToken });
-        if (accepted === false && mutationToken) {
-          acknowledgePendingRealtimeMutations(pendingRealtimeMutations, [mutationToken]);
-          syncPendingRealtimeDocumentNodeIds();
-        }
-      } catch (err) {
-        console.warn('viewer: realtime node mirror failed', err);
-      }
+      if (applyingRealtimeUpdate || suppressRealtimeNodeMirrorDepth > 0) return;
+      mirrorNodeMutationBatchToRealtime([{ nodeId, node: nextNode }], new Map([[nodeId, previousNode]]));
     }
     function mirrorNodeMutationBatchToRealtime(entries, previousNodesById = new Map()) {
       if (applyingRealtimeUpdate || suppressRealtimeNodeMirrorDepth > 0) return;
@@ -73536,6 +73405,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const rt = window.FigmaViewerRealtime;
       if (!map || !rt) return;
       try {
+        // Seed before the tracked write so Yjs undo restores the imported
+        // record instead of deleting it on the first edit.
         const baselines = entries.flatMap((entry) => {
           const previousNode = previousNodesById.get(entry?.nodeId);
           const shouldPrime = entry?.nodeId && previousNode && (
@@ -73559,6 +73430,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
           entries.forEach((entry) => {
             if (!entry?.nodeId) return;
             if (!entry.node) {
+              // Tombstones distinguish a deletion from a missing baseline.
               map.set(entry.nodeId, null);
               return;
             }
@@ -75184,8 +75056,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (!applyingRealtimeUpdate && !localHistory.applying && localHistory.suppressRecordDepth === 0) {
         pushLocalHistorySnapshot(nextNode ? 'node' : 'delete node');
       }
-      const index = nodes.findIndex((entry) => entry.id === nodeId);
       const previousNode = nodeById.get(nodeId) || null;
+      const index = !previousNode ? -1 : nodes[options.recordIndex]?.id === nodeId
+        ? options.recordIndex : nodes.findIndex((entry) => entry.id === nodeId);
       if (assetsSourceRevisions.changed(previousNode, nextNode)) scheduleAssetsPublication();
       if (
         typeof performanceProfileMutationDepth === 'undefined'
@@ -76211,28 +76084,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return { ...node, instanceOverrides: nextOverrides };
     }
 
-    function toggleVirtualLayerVisibility(layerNodeId, layerTree = buildLayerTreeForPage(currentPage())) {
-      const layerNode = layerTree?.byId?.get(layerNodeId) || null;
-      if (!layerNode?.layerVirtual || !layerNode.layerSelectionTargetId || !Array.isArray(layerNode.layerOverridePath)) {
-        return;
-      }
-      const sourceNode = layerNode.layerSourceNodeId ? nodeById.get(layerNode.layerSourceNodeId) : null;
-      const sourceVisible = sourceNode?.visible !== false;
-      const nextVisible = layerNode.visible === false;
-      updateNodeById(layerNode.layerSelectionTargetId, (node) => updateInstanceOverrideEntry(node, layerNode.layerOverridePath, (entry) => {
-        const normalizedVisible = nextVisible === sourceVisible ? null : nextVisible;
-        return {
-          ...entry,
-          visible: normalizedVisible,
-        };
-      }), {
-        preserveSceneDocumentRaster: true,
-        preservePendingSceneDocumentRaster: true,
-      });
-      state.selectedLayerTreeId = layerNodeId;
-      state.pendingScrollNodeId = layerNodeId;
-    }
-
     function setVirtualLayerVisibility(layerNodeId, visible, layerTree = buildLayerTreeForPage(currentPage()), options = {}) {
       const layerNode = layerTree?.byId?.get(layerNodeId) || null;
       if (!layerNode?.layerVirtual || !layerNode.layerSelectionTargetId || !Array.isArray(layerNode.layerOverridePath)) {
@@ -76432,13 +76283,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
         preserveSceneDocumentRaster: true,
         preservePendingSceneDocumentRaster: true,
         preserveCurrentCanvasOnPendingRaster: true,
-      });
-    }
-
-    function toggleNodeLock(nodeId) {
-      return updateNodeById(nodeId, (node) => ({ ...node, locked: !node.locked }), {
-        preserveSceneDocumentRaster: true,
-        preservePendingSceneDocumentRaster: true,
       });
     }
 
@@ -78413,31 +78257,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
           color: rgbaFromParts({ ...next, a: typeof options.alpha === 'number' ? utils.clamp(options.alpha, 0, 1) : current.a }),
         };
       }, options);
-    }
-
-    function updatePaintGradientTransform(collection, index, mutator, options = {}) {
-      updatePaintCollection(collection, index, (paint) => {
-        const handles = gradientHandlePositionPoints(paint);
-        const nextHandles = mutator(handles.map((point) => ({ ...point })), paint);
-        if (!Array.isArray(nextHandles) || nextHandles.length < 2) {
-          return paint;
-        }
-        const from = nextHandles[0];
-        const to = nextHandles[1];
-        const nextTransform = gradientPaintTransformFromHandles(from, to);
-        return nextTransform
-          ? {
-              ...paint,
-              transform: nextTransform,
-              gradientHandlePositions: [
-                from,
-                to,
-                nextHandles[2] || { x: from.x, y: to.y },
-              ],
-            }
-          : paint;
-      }, colorPickerCommitOptionsForCollection(collection, options));
-      refreshGradientChromeForPicker();
     }
 
     function normalizedGradientHandleTriplet(handles, type = 'GRADIENT_LINEAR') {
@@ -80582,10 +80401,15 @@ async function bootstrapViewer(data, viewerContext = {}) {
           styles: styleSources.readCatalogStyles() }),
         selectionColorScopeForEntry, selectionColorScopeIsCurrent,
         pencilToolId: DESIGN_PENCIL_TOOL_NODE_ID,
-        parentTarget(owner, record) {
+        parentTarget(owner, record, hierarchyByPage = new Map()) {
           if (!record.parentId || record.parentId === record.pageId) return null;
           if (record.pageId !== state.pageId) return { owner: 'document', id: record.parentId };
-          const parentKey = currentPageMixedHierarchy(currentPage()).entry(sceneNodeKey(owner, record.id))?.parentKey;
+          // Each synchronous paint traversal owns this map. A later read must
+          // observe new parents, including collisions between local and imported IDs.
+          if (!hierarchyByPage.has(record.pageId)) {
+            hierarchyByPage.set(record.pageId, currentPageMixedHierarchy(currentPage()));
+          }
+          const parentKey = hierarchyByPage.get(record.pageId)?.entry(sceneNodeKey(owner, record.id))?.parentKey;
           return parentKey ? { owner: parentKey.startsWith('local:') ? 'local' : 'document',
             id: parentKey.slice(parentKey.indexOf(':') + 1) } : null;
         },
@@ -82864,7 +82688,17 @@ async function bootstrapViewer(data, viewerContext = {}) {
       });
     }
 
+    let legacyPickerPosition = null;
+
+    function currentPickerHsv(rgb, collection, index, stopIndex = null) {
+      const cursor = legacyPickerPosition;
+      const matches = cursor && cursor.editor === state.activeColorEditor && cursor.collection === collection
+        && cursor.index === index && cursor.stopIndex === stopIndex;
+      return pickerHsv(rgb, matches ? cursor : null, rgbToHsv);
+    }
+
     function closeActiveColorEditor(options = {}) {
+      legacyPickerPosition = null;
       const closingEditor = state.activeColorEditor;
       if (closingEditor) {
         finishPaintInspectorPresentationInteraction(
@@ -83088,10 +82922,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return Array.isArray(value) && value.length ? value.join(', ') : '—';
     }
 
-    function formatNullableMetric(value, suffix = 'px') {
-      return typeof value === 'number' && Number.isFinite(value) ? `${utils.formatMetric(value)} ${suffix}` : '—';
-    }
-
     function designControlDataAttrs(options = {}) {
       const attrParts = [];
       if (options.action) {
@@ -83140,18 +82970,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
       `;
     }
 
-    function designChipRowMarkup(values, activeValue = '', options = {}) {
-      return `<div class="design-chip-row">${values.map((value) => `<button class="design-chip ${value === activeValue ? 'is-active' : ''}" type="button" ${options.action ? `data-design-action=\"${escapeHtml(options.action)}\"` : ''} ${options.property ? `data-design-property=\"${escapeHtml(options.property)}\"` : ''} data-design-value=\"${escapeHtml(value)}\">${escapeHtml(value)}</button>`).join('')}</div>`;
-    }
-
     function designSegmentMarkup(values, activeValue = '', columns = 2, options = {}) {
       const extraClass = columns === 3 ? ' design-segment--triple' : '';
       return `<div class="design-segment${extraClass}">${values.map((value) => `<button class="${value === activeValue ? 'is-active' : ''}" type="button" ${options.action ? `data-design-action=\"${escapeHtml(options.action)}\"` : ''} ${options.property ? `data-design-property=\"${escapeHtml(options.property)}\"` : ''} data-design-value=\"${escapeHtml(value)}\">${escapeHtml(value)}</button>`).join('')}</div>`;
-    }
-
-    function designAlignGridMarkup(active = '', options = {}) {
-      const cells = ['TL', 'TC', 'TR', 'CL', 'CC', 'CR', 'BL', 'BC', 'BR'];
-      return `<div class="design-align-grid">${cells.map((cell) => `<button class="${cell === active ? 'is-active' : ''}" type="button" ${options.action ? `data-design-action=\"${escapeHtml(options.action)}\"` : ''} ${options.property ? `data-design-property=\"${escapeHtml(options.property)}\"` : ''} data-design-value=\"${cell}\">${cell}</button>`).join('')}</div>`;
     }
 
     function styleNameForRef(styleRef) {
@@ -84266,45 +84087,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (nativeTextStyleEditor?.isOpen()) nativeTextStyleEditor.close(restoreFocus);
     }
 
-    function figmaFieldMarkup(label, value, suffix = '', options = {}) {
-      const dataAttrs = designControlDataAttrs(options);
-      const className = `design-input${options.scrubbable === false ? '' : ' is-scrubbable'}`;
-      const fieldClassName = `design-field${options.tight ? ' design-field--tight' : ''}`;
-      const editorValue = options.editorValue ?? value;
-      const noneditableAttr = options.noneditable ? ' data-design-noneditable="true"' : '';
-      const inputReadonlyAttr = options.noneditable ? ' readonly tabindex="-1"' : '';
-      return `
-        <label class="${fieldClassName}" ${dataAttrs}${noneditableAttr}>
-          <div class="${className}" title="${escapeHtml(`${options.dragHint || 'Drag'} to adjust. Shift = coarse, Alt = fine.`)}" ${dataAttrs}>
-            ${options.swatchColor ? `<span class="figma-field-swatch" style="background:${escapeHtml(options.swatchColor)}"></span>` : ''}
-            ${label ? `<span class="figma-field-label">${escapeHtml(label)}</span>` : ''}
-            <strong>${escapeHtml(value)}</strong>
-            ${suffix ? `<span class="figma-field-suffix">${escapeHtml(suffix)}</span>` : ''}
-          </div>
-          <input class="design-inline-editor" type="text" value="${escapeHtml(String(editorValue ?? ''))}" aria-label="${escapeHtml(label || 'Value')}"${inputReadonlyAttr}>
-        </label>
-      `;
-    }
-
-    function designIconStripMarkup(items, options = {}) {
-      return `
-        <div class="design-icon-strip${options.compact ? ' design-icon-strip--compact' : ''}" style="--icon-strip-columns:${Math.max(options.columns || items.length || 1, 1)}">
-          ${items.map((item) => {
-            const actionAttrs = designControlDataAttrs({
-              action: item.action || options.action,
-              property: item.property || options.property,
-            });
-            const activeValue = item.activeValue ?? options.activeValue;
-            const value = item.value ?? item.label ?? '';
-            const normalize = (input) => String(input || '').replace(/_/g, ' ').trim().toUpperCase();
-            const classes = value && normalize(activeValue) === normalize(value) ? 'is-active' : '';
-            const content = item.html || escapeHtml(item.label || value);
-            return `<button class="${classes}" type="button" title="${escapeHtml(item.title || item.label || value)}" ${actionAttrs} data-design-value="${escapeHtml(value)}">${content}</button>`;
-          }).join('')}
-        </div>
-      `;
-    }
-
     function figmaNodeKindLabel(node) {
       if (isTextOnPathNode(node)) {
         return 'Text on path';
@@ -84493,20 +84275,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
         return 'Grid';
       }
       return layoutMode === 'VERTICAL' ? 'Vertical' : 'Horizontal';
-    }
-
-    function autoLayoutHeaderIcon(autoLayout) {
-      if (String(autoLayout?.layoutWrap || '').toUpperCase() === 'WRAP') {
-        return 'layoutWrap';
-      }
-      const layoutMode = String(autoLayout?.layoutMode || '').toUpperCase();
-      if (layoutMode === 'VERTICAL') {
-        return 'layoutFlowVertical';
-      }
-      if (layoutMode === 'GRID') {
-        return 'layoutGrid';
-      }
-      return 'layoutFlowHorizontal';
     }
 
     function normalizeAutoLayoutAlign(value, fallback = 'MIN') {
@@ -84778,7 +84546,11 @@ async function bootstrapViewer(data, viewerContext = {}) {
         const basis = dimensionSource && isAspectRatioLocked(unboundNode)
           ? { ...unboundNode, width: dimensionSource.width, height: dimensionSource.height }
           : unboundNode;
-        const resizedNode = resizedNodeWithAspectLock(basis, property, Math.max(Number(value) || 0, minimum));
+        const resizedNode = materializeCanvasResizeFixedSizing(
+          unboundNode,
+          resizedNodeWithAspectLock(basis, property, Math.max(Number(value) || 0, minimum)),
+          inspectorAutoLayoutParentNode(unboundNode),
+        );
         if (resizedNode?.affineTransformOwned === true) {
           return resizeAffineRecordDimensions(
             resizedNode,
@@ -85012,10 +84784,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return rawColor;
     }
 
-    function currentPageBackgroundHex(page) {
-      return rgbaToHex(currentPageStoredBackgroundColor(page)).replace(/^#/, '');
-    }
-
     // Present the page background as a single SOLID paint so it can drive the
     // shared fill color picker (which reads node[collection][index]). The page
     // bg is a CSS color string, so split rgb (color) from alpha (opacity).
@@ -85172,24 +84940,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       });
     }
 
-
-    function designPagePluginPanelMarkup() {
-      const plugins = [
-        { name: 'Export to GIF video', icon: 'assets/plugin-icons/export-to-gif-video.png' },
-        { name: 'Open Autoflow', icon: 'assets/plugin-icons/autoflow.png' },
-        { name: 'Variables Pro', icon: 'assets/plugin-icons/variables-pro.png' },
-      ];
-      return `
-        <div class="design-page-plugin-list">
-          ${plugins.map((plugin) => `
-            <button class="design-page-plugin-row" type="button" data-design-page-plugin="${escapeHtml(plugin.name)}">
-              <span class="design-page-plugin-icon" aria-hidden="true"><img src="${escapeHtml(plugin.icon)}" alt=""></span>
-              <span class="design-page-plugin-name">${escapeHtml(plugin.name)}</span>
-            </button>
-          `).join('')}
-        </div>
-      `;
-    }
 
     function pagePluginShellUrl(pluginName) {
       return `/plugins/?name=${encodeURIComponent(pluginName)}&source=viewer-page&return=${encodeURIComponent(window.location.href)}`;
@@ -85444,34 +85194,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
         },
       });
       window.FigmigEditorUI.connectInspectorPencil(nativeInspectorPencil);
-    }
-
-    function traceDesignPencilPipeline(stage, detail = {}) {
-      if (typeof __FIGMIG_PRODUCTION__ !== 'undefined' && __FIGMIG_PRODUCTION__ === true) {
-        return;
-      }
-      if (!performanceAuditBeaconEnabled) {
-        return;
-      }
-      const record = {
-        stage,
-        at: Math.round(performance.now() * 100) / 100,
-        activeTool: state.activeTool,
-        activePenTool: state.activePenTool,
-        activeToolbarMode: state.activeToolbarMode,
-        activeLocalObjectId: state.activeLocalObjectId || null,
-        activeDesignMenu: state.activeDesignMenu ? { ...state.activeDesignMenu } : null,
-        activeColorEditor: state.activeColorEditor ? { ...state.activeColorEditor } : null,
-        ...detail,
-      };
-      const history = Array.isArray(window.__figmaViewerPencilPipelineTrace)
-        ? window.__figmaViewerPencilPipelineTrace
-        : [];
-      window.__figmaViewerPencilPipelineTrace = [...history.slice(-31), record];
-      if (el.inspectorBody) {
-        el.inspectorBody.dataset.designPencilPipeline = JSON.stringify(window.__figmaViewerPencilPipelineTrace);
-      }
-      performance.mark?.(`figma-viewer:pencil:${stage}`);
     }
 
     function designPencilToolPaints() {
@@ -90246,66 +89968,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
     }
 
 
-    function designLayerCardMarkup(title, subtitle, rows = '', swatch = '', draggable = false, dragMeta = null, options = {}) {
-      const visibilityIcon = figmaIconMarkup(options.visible === false ? 'eyeDisabled' : 'eye');
-      return `
-        <div class="design-layer-card ${draggable ? 'is-draggable' : ''}" ${dragMeta ? `draggable="true" data-layer-collection="${escapeHtml(dragMeta.collection)}" data-layer-index="${escapeHtml(dragMeta.index)}"` : ''}>
-          <div class="design-layer-head">
-            <div class="design-layer-title">
-              ${swatch ? `<span class="design-swatch" style="background:${escapeHtml(swatch)}"></span>` : '<span class="design-layer-handle">+</span>'}
-              <span>${escapeHtml(title)}</span>
-            </div>
-            <div class="design-icon-row">
-              <button class="design-icon-button" type="button" title="Visibility">${visibilityIcon}</button>
-              <button class="design-icon-button" type="button">⊕</button>
-            </div>
-          </div>
-          ${subtitle ? `<div class="design-layer-meta">${escapeHtml(subtitle)}</div>` : ''}
-          ${rows}
-        </div>
-      `;
-    }
-
-    function colorEditorMarkup(color, options = {}) {
-      const rgba = rgbaParts(color);
-      const hex = rgbaToHex(color);
-      const attrs = [];
-      if (options.action) attrs.push(`data-design-action=\"${escapeHtml(options.action)}\"`);
-      if (options.collection) attrs.push(`data-design-collection=\"${escapeHtml(options.collection)}\"`);
-      if (typeof options.index === 'number') attrs.push(`data-design-index=\"${escapeHtml(options.index)}\"`);
-      if (options.section) attrs.push(`data-design-section=\"${escapeHtml(options.section)}\"`);
-      return `
-        <div class=\"design-color-editor\" ${attrs.join(' ')}>
-          <div class=\"design-color-swatch\" style=\"background:${escapeHtml(color)}\"></div>
-          <div class=\"design-color-editor-row\">
-            <input type=\"text\" value=\"${escapeHtml(hex)}\" data-color-field=\"hex\">
-            <input type=\"number\" value=\"${escapeHtml(Math.round(rgba.a * 100))}\" min=\"0\" max=\"100\" data-color-field=\"opacity\">
-          </div>
-          <div class=\"design-color-editor-grid\">
-            <input type=\"number\" value=\"${escapeHtml(Math.round(rgba.r))}\" min=\"0\" max=\"255\" data-color-field=\"r\">
-            <input type=\"number\" value=\"${escapeHtml(Math.round(rgba.g))}\" min=\"0\" max=\"255\" data-color-field=\"g\">
-            <input type=\"number\" value=\"${escapeHtml(Math.round(rgba.b))}\" min=\"0\" max=\"255\" data-color-field=\"b\">
-          </div>
-        </div>
-      `;
-    }
-
-    function colorModeRows(paint, fallbackColor, index = null, collection = 'fills') {
-      const color = paintDisplayColor(paint, fallbackColor);
-      return `
-        <div class="design-grid design-grid--triple">
-          ${designInputMarkup('HEX', formatColorToken(color), '', { action: 'paint-color', collection, index })}
-          ${designInputMarkup('Opacity', utils.formatPercent(paint?.opacity ?? 1), '', { action: 'paint-opacity', collection, index, step: 0.01, min: 0, max: 1 })}
-          ${designInputMarkup('Blend', shortType(paint?.blendMode || 'NORMAL'), '', { scrubbable: false })}
-        </div>
-        <div class="design-grid design-grid--triple">
-          ${designInputMarkup('RGB', formatColorToken(color), '', { scrubbable: false })}
-          ${designInputMarkup('HSL', formatColorToken(color), '', { scrubbable: false })}
-          ${designInputMarkup('Type', paintKindLabel(paint), '', { scrubbable: false })}
-        </div>
-      `;
-    }
-
     function resolveConstraints(node) {
       const value = node?.constraints || {};
       return {
@@ -90356,30 +90018,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       `;
     }
 
-    function designHeaderSectionMarkup(node) {
-      const type = nodeKind(node);
-      const visibility = nodeVisibilityState(node);
-      const lock = nodeLockState(node);
-      const badges = [
-        visibility.effectiveVisible ? 'Visible' : 'Hidden',
-        lock.effectiveLocked ? 'Locked' : 'Unlocked',
-        node.mask ? 'Mask' : '',
-      ].filter(Boolean);
-      return designSectionMarkup('header', 'Node Header', 'Layer', `
-        <div class="design-toolbar">
-          <div class="design-toolbar-title">${escapeHtml(type)}</div>
-          <div class="design-icon-row">
-            <button class="design-icon-button" type="button" title="Visibility">${figmaIconMarkup(visibility.effectiveVisible ? 'eye' : 'eyeDisabled')}</button>
-            <button class="design-icon-button" type="button" title="Lock">${lock.effectiveLocked ? '🔒' : '🔓'}</button>
-            <button class="design-icon-button" type="button" title="Quick actions">⋯</button>
-          </div>
-        </div>
-        <input class="design-name-input" type="text" value="${escapeHtml(node.name || 'Untitled layer')}" aria-label="Layer name" data-design-input="layer-name">
-        ${designChipRowMarkup(badges, badges[0] || '', { action: 'header-badge', property: 'meta' })}
-      `);
-    }
-
-    function autoLayoutInfo(node) {
+    function autoLayoutInfo(node, resizeSnapshots = null) {
       if (!node) {
         return null;
       }
@@ -90411,8 +90050,13 @@ async function bootstrapViewer(data, viewerContext = {}) {
         bottom: typeof node.paddingBottom === 'number' ? node.paddingBottom : (typeof node.padding === 'number' ? node.padding : 0),
         left: typeof node.paddingLeft === 'number' ? node.paddingLeft : (typeof node.padding === 'number' ? node.padding : 0),
       };
+      // Legacy alignment depends on geometry. During a resize infer both
+      // parent and children from the same press, never mixed pointer samples.
+      const source = resizeSnapshots instanceof Map ? resizeSnapshots.get(node.id) : null;
       const inferredAlignment = (!explicitPrimaryAxisAlign || !explicitCounterAxisAlign) && layoutMode
-        ? inferLegacyAutoLayoutAlignment(node, autoLayoutVisibleChildren(node), {
+        ? inferLegacyAutoLayoutAlignment(source || node, source
+            ? autoLayoutVisibleChildren(source).map(child => resizeSnapshots.get(child.id) || child)
+            : autoLayoutVisibleChildren(node), {
             layoutMode,
             itemSpacing,
             padding,
@@ -92116,15 +91760,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
 
 
 
-    function designActionMenuPopoverMarkup(anchorRect, menuOptions, options = {}) {
-      return designSelectMenuPopoverMarkup(anchorRect, menuOptions, {
-        ...options,
-        popupRole: 'menu',
-        optionRole: 'menuitem',
-        showCheck: false,
-      });
-    }
-
     function variableResolvedType(variable) {
       return String(variable?.resolvedType || variable?.type || '').trim().toUpperCase();
     }
@@ -92862,14 +92497,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (record.kind === 'boolean') return record.value ? 'True' : 'False';
       if (record.kind === 'string') return record.value || '—';
       return '—';
-    }
-
-    function variableTypeIconName(variable) {
-      const type = variableResolvedType(variable);
-      if (type === 'COLOR') return 'variableColor';
-      if (type === 'FLOAT' || type === 'NUMBER') return 'variableNumber';
-      if (type === 'BOOLEAN') return 'checkboxMixed';
-      return 'typeVariableStyle';
     }
 
 
@@ -94435,7 +94062,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         ? normalizeLayoutGuide(item).color
         : paintDisplayColor(item, 'rgba(255,255,255,1)');
       const rgb = rgbaParts(color);
-      const hsv = rgbToHsv(rgb);
+      const hsv = currentPickerHsv(rgb, dataCollection, dataIndex, options.gradientStopIndex ?? null);
       const opacity = isLayoutGuideEditor
         ? utils.clamp(rgbaParts(color).a, 0, 1)
         : utils.clamp(item?.opacity ?? 1, 0, 1);
@@ -98458,19 +98085,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return inspectorTypographySlotMarkup();
     }
 
-    function designInspectorUtilitySectionMarkup(id, title, bodyMarkup = '', headerActions = '') {
-      const hasBody = !!bodyMarkup;
-      return `
-        <section class="design-inspector-utility-section" data-design-section="${escapeHtml(id)}">
-          <div class="design-inspector-utility-title-row">
-            <span class="design-inspector-utility-title">${escapeHtml(title)}</span>
-            ${headerActions ? `<span class="design-inspector-utility-actions">${headerActions}</span>` : ''}
-          </div>
-          ${hasBody ? `<div class="design-inspector-utility-body">${bodyMarkup}</div>` : ''}
-        </section>
-      `;
-    }
-
     function designSelectionColorsSectionMarkup(node) {
       return getSelectionColorsSectionRenderer().selectionColorsSectionModel(node)
         ? '<div data-inspector-react-slot="selection-colors" style="display:contents"></div>' : '';
@@ -98943,30 +98557,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return input.checked
         ? input.dataset.designComponentVariantTrue || 'True'
         : input.dataset.designComponentVariantFalse || 'False';
-    }
-
-    function designAdvancedSectionMarkup(node) {
-      const componentProps = Array.from(componentPropStateForInstanceNode(node).entries());
-      const variantLabel = componentVariantLabel(node);
-      const symbolId = node?.symbolId || '';
-      return designSectionMarkup('advanced', 'Component & Advanced', 'System', `
-        <div class="design-grid design-grid--triple">
-          ${designInputMarkup('Variant', variantLabel || 'Default')}
-          ${designInputMarkup('Boolean', shortType(node.booleanOperation || 'NONE'))}
-          ${designInputMarkup('Image adjust', node.imageRef || node.imageHash ? 'Available' : 'None')}
-        </div>
-        <div class="design-layer-list">
-          ${componentProps.length ? componentProps.map(([key, value]) => {
-            const propDef = componentPropDefById.get(key) || null;
-            const type = componentPropFieldType(propDef, value);
-            return designLayerCardMarkup(
-              propDef?.name || key,
-              `Instance property · ${shortType(type || 'VALUE')}`,
-              componentPropInputMarkup(key, value, { symbolId })
-            );
-          }).join('') : '<div class="design-note">No component property overrides exposed for this selection.</div>'}
-        </div>
-      `);
     }
 
     function designSelectionTargetNode(node) {
@@ -101682,116 +101272,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return Math.abs((Number(left) || 0) - (Number(right) || 0)) <= tolerance;
     }
 
-    function vectorPathPolygonPoints(svgPath, width, height) {
-      const tokens = vectorPathTokens(svgPath);
-      const commands = tokens.filter((token) => /^[A-Za-z]$/.test(token)).join(' ');
-      if (!/^M(?: L){2,64} Z$/.test(commands)) {
-        return null;
-      }
-      const values = tokens.filter((token) => !/^[A-Za-z]$/.test(token)).map(Number);
-      const commandCount = commands.split(' ').length;
-      const pointCount = commandCount - 1;
-      if (values.length !== pointCount * 2) {
-        return null;
-      }
-      const tolerance = vectorShapeTolerance(width, height);
-      let points = [];
-      for (let index = 0; index < values.length; index += 2) {
-        points.push({ x: values[index], y: values[index + 1] });
-      }
-      if (points.some((point) => !Number.isFinite(point.x) || !Number.isFinite(point.y))) {
-        return null;
-      }
-      if (
-        points.length > 3 &&
-        nearlyEqualMetric(points[0].x, points[points.length - 1].x, tolerance) &&
-        nearlyEqualMetric(points[0].y, points[points.length - 1].y, tolerance)
-      ) {
-        points = points.slice(0, -1);
-      }
-      if (points.length < 3) {
-        return null;
-      }
-      return points;
-    }
-
-    function vectorPathFlattenedClosedPoints(svgPath, width, height) {
-      const tokens = vectorPathTokens(svgPath);
-      if (!tokens.length) {
-        return null;
-      }
-      const commands = tokens.filter((token) => /^[A-Za-z]$/.test(token)).join(' ');
-      if (!/^M(?: [LC]){2,24} Z$/.test(commands)) {
-        return null;
-      }
-      let cursor = 0;
-      let current = null;
-      const points = [];
-      const addPoint = (point) => {
-        if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) {
-          return false;
-        }
-        const rounded = { x: roundMetric(point.x), y: roundMetric(point.y) };
-        const previous = points[points.length - 1];
-        if (!previous || !nearlyEqualMetric(previous.x, rounded.x, 0.001) || !nearlyEqualMetric(previous.y, rounded.y, 0.001)) {
-          points.push(rounded);
-        }
-        return true;
-      };
-      const readNumber = () => {
-        const value = Number(tokens[cursor]);
-        cursor += 1;
-        return value;
-      };
-      while (cursor < tokens.length) {
-        const command = tokens[cursor];
-        cursor += 1;
-        if (command === 'M' || command === 'L') {
-          const point = { x: readNumber(), y: readNumber() };
-          if (!addPoint(point)) {
-            return null;
-          }
-          current = point;
-          continue;
-        }
-        if (command === 'C') {
-          if (!current) {
-            return null;
-          }
-          const c1 = { x: readNumber(), y: readNumber() };
-          const c2 = { x: readNumber(), y: readNumber() };
-          const end = { x: readNumber(), y: readNumber() };
-          const segmentCount = Math.max(4, Math.min(10, Math.ceil(Math.max(width || 1, height || 1) / 40)));
-          for (let step = 1; step <= segmentCount; step += 1) {
-            const t = step / segmentCount;
-            const inverse = 1 - t;
-            const point = {
-              x: (inverse ** 3 * current.x) + (3 * inverse ** 2 * t * c1.x) + (3 * inverse * t ** 2 * c2.x) + (t ** 3 * end.x),
-              y: (inverse ** 3 * current.y) + (3 * inverse ** 2 * t * c1.y) + (3 * inverse * t ** 2 * c2.y) + (t ** 3 * end.y),
-            };
-            if (!addPoint(point)) {
-              return null;
-            }
-          }
-          current = end;
-          continue;
-        }
-        if (command === 'Z') {
-          break;
-        }
-        return null;
-      }
-      const tolerance = vectorShapeTolerance(width, height);
-      if (
-        points.length > 3 &&
-        nearlyEqualMetric(points[0].x, points[points.length - 1].x, tolerance) &&
-        nearlyEqualMetric(points[0].y, points[points.length - 1].y, tolerance)
-      ) {
-        points.pop();
-      }
-      return points.length >= 3 && points.length <= 66 ? points : null;
-    }
-
     function vectorPathIsCommandToken(token) {
       return /^[A-Za-z]$/.test(String(token || ''));
     }
@@ -102224,39 +101704,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
         previous = current;
       }
       return inside;
-    }
-
-    function compoundContoursShareSingleOuter(contours) {
-      if (!Array.isArray(contours) || contours.length < 2) {
-        return false;
-      }
-      const outer = contours[0];
-      const outerBounds = polygonBounds(outer);
-      if (!outerBounds) {
-        return false;
-      }
-      const outerRight = outerBounds.x + outerBounds.width;
-      const outerBottom = outerBounds.y + outerBounds.height;
-      for (const contour of contours.slice(1)) {
-        const bounds = polygonBounds(contour);
-        if (!bounds) {
-          return false;
-        }
-        const center = {
-          x: bounds.x + bounds.width * 0.5,
-          y: bounds.y + bounds.height * 0.5,
-        };
-        if (
-          bounds.x < outerBounds.x - 0.001 ||
-          bounds.y < outerBounds.y - 0.001 ||
-          bounds.x + bounds.width > outerRight + 0.001 ||
-          bounds.y + bounds.height > outerBottom + 0.001 ||
-          !pointInPolygonEvenOdd(center, outer)
-        ) {
-          return false;
-        }
-      }
-      return true;
     }
 
     function contourContainmentParentIndex(contours, contourIndex) {
@@ -103025,14 +102472,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       ) || null;
     }
 
-    function visibleSolidPaintLayers(paints) {
-      return visibleRenderablePaints(paints || []).filter((paint) =>
-        paint &&
-        paint.type === 'SOLID' &&
-        typeof paint.color === 'string'
-      );
-    }
-
     function visibleGpuVectorPaintLayers(paints) {
       return visibleRenderablePaints(paints || []).filter((paint) => (
         paint &&
@@ -103472,11 +102911,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
         return '';
       }
       return `backdrop-filter:blur(${blurRadius}px);-webkit-backdrop-filter:blur(${blurRadius}px);`;
-    }
-
-    function layerBlurCss(node) {
-      const filter = layerBlurFilterCss(node);
-      return filter ? `filter:${filter};` : '';
     }
 
     function layerBlurFilterCss(node) {
@@ -107927,17 +107361,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return fills[0];
     }
 
-    function gpuSolidFillForNode(node, fill = gpuVisibleSingleFill(node)) {
-      if (typeof fill === 'undefined') {
-        return undefined;
-      }
-      if (!fill || fill.type !== 'SOLID' || !fill.color) {
-        return null;
-      }
-      const nodeOpacity = utils.clamp(typeof node?.opacity === 'number' ? node.opacity : 1, 0, 1);
-      return gpuColorArray(fill.color, nodeOpacity * utils.clampUnitOpacity(fill.opacity, 1));
-    }
-
     function gpuImageFillForNode(node, fill = gpuVisibleSingleFill(node)) {
       if (typeof fill === 'undefined') {
         return undefined;
@@ -108217,156 +107640,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
         };
       }
       return null;
-    }
-
-    function supportsGpuPaintedBoxNode(node, visibleRect, fullRect, fill, fillColor, imageFill, gradientFill, stroke) {
-      if (!node || (hasVectorData(node) && !boxBackedVectorNode(node)) || !visibleRect || !fullRect) {
-        return false;
-      }
-      const shapeKind = gpuPaintedShapeKind(node);
-      const isEllipse = shapeKind === 'ellipse';
-      const cornerRadius = isEllipse ? 0 : gpuUniformCornerRadius(node);
-      if (!shapeKind || (!isEllipse && cornerRadius === null)) {
-        return false;
-      }
-      if (fill === null || stroke === null) {
-        return false;
-      }
-      const supportedFill = fill
-        ? fill.type === 'SOLID'
-          ? fillColor
-          : isMediaAssetPaint(fill)
-            ? imageFill
-            : fill.type === 'GRADIENT_LINEAR'
-              ? gradientFill
-            : (
-              fill.type === 'GRADIENT_RADIAL' ||
-              fill.type === 'GRADIENT_ANGULAR' ||
-              fill.type === 'GRADIENT_DIAMOND'
-            )
-                ? gradientFill
-              : null
-        : undefined;
-      if (fill && !supportedFill) {
-        return false;
-      }
-      if (!fill && typeof stroke === 'undefined') {
-        return false;
-      }
-      if ((isEllipse || cornerRadius > 0 || stroke || imageFill || gradientFill) && !rectsMatch(visibleRect, fullRect) && Math.abs(node.rotation || 0) <= 0.01) {
-        return false;
-      }
-      return true;
-    }
-
-    function collectGpuPaintedRectEntries(nodes, viewportWorldBounds = null) {
-      let nextImageId = 1;
-      let nextGradientId = 1;
-      return (nodes || []).map((node) => {
-        const visibleRect = visibleRectForNode(node);
-        const fullRect = clipRectFromNode(node);
-        if (viewportWorldBounds && !intersectRects(fullRect, viewportWorldBounds) && !intersectRects(visibleRect, viewportWorldBounds)) {
-          return null;
-        }
-        const fill = gpuVisibleSingleFill(node);
-        const fillColor = gpuSolidFillForNode(node, fill);
-        const imageFill = gpuImageFillForNode(node, fill);
-        const linearGradientFill = gpuLinearGradientFillForNode(node, fill);
-        const radialGradientFill = linearGradientFill ? null : gpuRadialGradientFillForNode(node, fill);
-        const gradientFill = linearGradientFill || radialGradientFill;
-        const stroke = gpuStrokeForNode(node);
-        if (!supportsGpuPaintedBoxNode(node, visibleRect, fullRect, fill, fillColor, imageFill, gradientFill, stroke)) {
-          return null;
-        }
-        const shapeKind = gpuPaintedShapeKind(node) || 'rect';
-        const cornerRadius = shapeKind === 'ellipse' ? 0 : (gpuUniformCornerRadius(node) || 0);
-        const targetRect = (shapeKind === 'ellipse' || cornerRadius > 0 || stroke || imageFill || gradientFill) ? fullRect : visibleRect;
-        const imageId = imageFill ? nextImageId++ : 0;
-        const gradientId = gradientFill ? nextGradientId++ : 0;
-        const fillBlendMode = gpuBlendModeForPaint(fill);
-        if (fillBlendMode && stroke) {
-          return null;
-        }
-        return {
-          nodeId: node.id,
-          shapeKind,
-          x: targetRect.x,
-          y: targetRect.y,
-          w: Math.max(targetRect.width, 1),
-          h: Math.max(targetRect.height, 1),
-          cornerRadius,
-          fillKind: imageFill ? 'image' : gradientFill ? 'linearGradient' : 'solid',
-          fillColor: fillColor || [0, 0, 0, 0],
-          imageId,
-          imageUrl: imageFill?.imageUrl || '',
-          imageOpacity: imageFill?.imageOpacity || 0,
-          uvMin: imageFill?.uvMin || [0, 0],
-          uvMax: imageFill?.uvMax || [1, 1],
-          gradientId,
-          gradientFrom: gradientFill?.from || [0, 0.5],
-          gradientTo: gradientFill?.to || [1, 0.5],
-          gradientColor0: gradientFill?.color0 || [0, 0, 0, 0],
-          gradientColor1: gradientFill?.color1 || [0, 0, 0, 0],
-          gradientStops: gradientFill?.stops || [0, 1],
-          gradientStopCount: gradientFill?.stopCount || 2,
-          gradientStopColors: gradientFill?.stopColors || null,
-          gradientStopOffsets: gradientFill?.stopOffsets || null,
-          gradientKind: gradientFill?.kind || 0,
-          gradientScaleY: gradientFill?.scaleY || 1,
-          gradientAngle: gradientFill?.angle || 0,
-          strokeColor: stroke?.color || [0, 0, 0, 0],
-          strokeWidth: stroke?.width || 0,
-          rotation: node.rotation || 0,
-          blendMode: fillBlendMode || gpuBlendModeForNode(node),
-          clipRect: gpuClipRectForNode(node, targetRect),
-        };
-      }).filter(Boolean);
-    }
-
-    function collectGpuPaintedLineEntries(nodes, viewportWorldBounds = null) {
-      return (nodes || []).map((node) => {
-        const stroke = gpuStrokeForNode(node);
-        const fullRect = gpuLineRectForNode(node, stroke);
-        if (!fullRect || node.mask || hasBooleanOperationAncestor(node)) {
-          return null;
-        }
-        let visibleRect = fullRect;
-        for (const clipRect of effectiveClipRects(node)) {
-          visibleRect = intersectRects(visibleRect, clipRect);
-          if (!visibleRect) {
-            return null;
-          }
-        }
-        if (viewportWorldBounds && !intersectRects(fullRect, viewportWorldBounds) && !intersectRects(visibleRect, viewportWorldBounds)) {
-          return null;
-        }
-        return {
-          nodeId: node.id,
-          shapeKind: 'rect',
-          x: visibleRect.x,
-          y: visibleRect.y,
-          w: Math.max(visibleRect.width, 1),
-          h: Math.max(visibleRect.height, 1),
-          cornerRadius: 0,
-          fillKind: 'solid',
-          fillColor: stroke.color,
-          imageId: 0,
-          imageUrl: '',
-          imageOpacity: 0,
-          uvMin: [0, 0],
-          uvMax: [1, 1],
-          gradientId: 0,
-          gradientFrom: [0, 0.5],
-          gradientTo: [1, 0.5],
-          gradientColor0: [0, 0, 0, 0],
-          gradientColor1: [0, 0, 0, 0],
-          gradientStops: [0, 1],
-          strokeColor: [0, 0, 0, 0],
-          strokeWidth: 0,
-          blendMode: gpuBlendModeForNode(node),
-          clipRect: gpuClipRectForNode(node, visibleRect),
-        };
-      }).filter(Boolean);
     }
 
     function collectTextOverlayNodes(overlayNodes, viewportWorldBounds = null) {
@@ -108985,62 +108258,28 @@ async function bootstrapViewer(data, viewerContext = {}) {
       });
     }
 
+    function pickerPaint(collection, index) {
+      switch (collection) {
+        case 'drawColor': return activeDrawPaint(currentPage());
+        case 'pageBackground': return pageBackgroundSyntheticPaint(currentPage());
+        case 'layoutGrids': return selectedLayoutGuides(selectedNode())[index];
+        case 'designPencilStrokes': return designPencilToolPaints()[index];
+        default: return colorPickerCollectionPaint(collection, index);
+      }
+    }
+
     function updateActiveColorPickerPreviewControls(collection, index, options = {}) {
-      const selected = selectedNode();
-      if (collection === 'designPencilStrokes') {
-        const paint = designPencilToolPaints()[index];
-        if (!paint) {
-          return;
-        }
-        const color = paintDisplayColor(paint, 'rgba(255,255,255,1)');
-        const rgb = rgbaParts(color);
-        const hsv = rgbToHsv(rgb);
-        const hueRgb = hsvToRgb(hsv.h, 1, 1);
-        const opacity = utils.clamp(paint.opacity ?? 1, 0, 1);
-        updateActiveColorPickerControlElements(collection, index, rgb, hsv, hueRgb, opacity, color, null, options);
-        return;
-      }
-      if (collection === 'drawColor') {
-        const drawPaint = activeDrawPaint(currentPage());
-        const gradientStopIndex = Number.isInteger(state.colorPickerGradientStopColorOpen)
-          ? state.colorPickerGradientStopColorOpen
-          : null;
-        const gradientStop = gradientStopIndex !== null ? gradientStopsForPaint(drawPaint)[gradientStopIndex] : null;
-        const color = gradientStop?.color || paintDisplayColor(drawPaint, 'rgba(255,255,255,1)');
-        const rgb = rgbaParts(color);
-        const hsv = rgbToHsv(rgb);
-        const hueRgb = hsvToRgb(hsv.h, 1, 1);
-        const opacity = utils.clamp(gradientStop ? (rgb.a ?? 1) : (drawPaint.opacity ?? 1), 0, 1);
-        updateActiveColorPickerControlElements(collection, index, rgb, hsv, hueRgb, opacity, color, gradientStopIndex, options);
-        return;
-      }
-      if (collection === 'pageBackground') {
-        const pagePaint = pageBackgroundSyntheticPaint(currentPage());
-        const color = paintDisplayColor(pagePaint, 'rgba(255,255,255,1)');
-        const rgb = rgbaParts(color);
-        const hsv = rgbToHsv(rgb);
-        const hueRgb = hsvToRgb(hsv.h, 1, 1);
-        const opacity = utils.clamp(pagePaint.opacity ?? 1, 0, 1);
-        updateActiveColorPickerControlElements(collection, index, rgb, hsv, hueRgb, opacity, color, null, options);
-        return;
-      }
-      if (!selected || collection === 'layoutGrids') {
-        return;
-      }
-      const paint = colorPickerCollectionPaint(collection, index, selected);
-      if (!paint) {
-        return;
-      }
-      const gradientStopIndex = Number.isInteger(state.colorPickerGradientStopColorOpen)
-        ? state.colorPickerGradientStopColorOpen
-        : null;
-      const gradientStop = gradientStopIndex !== null ? gradientStopsForPaint(paint)[gradientStopIndex] : null;
-      const color = gradientStop?.color || paintDisplayColor(paint, 'rgba(255,255,255,1)');
+      if (collection === 'layoutGrids') return;
+      const paint = pickerPaint(collection, index);
+      if (!paint) return;
+      const stopIndex = collection !== 'pageBackground' && collection !== 'designPencilStrokes'
+        && Number.isInteger(state.colorPickerGradientStopColorOpen) ? state.colorPickerGradientStopColorOpen : null;
+      const stop = stopIndex === null ? null : gradientStopsForPaint(paint)[stopIndex];
+      const color = stop?.color || paintDisplayColor(paint, 'rgba(255,255,255,1)');
       const rgb = rgbaParts(color);
-      const hsv = rgbToHsv(rgb);
-      const hueRgb = hsvToRgb(hsv.h, 1, 1);
-      const opacity = utils.clamp(gradientStop ? (rgb.a ?? 1) : (paint.opacity ?? 1), 0, 1);
-      updateActiveColorPickerControlElements(collection, index, rgb, hsv, hueRgb, opacity, color, gradientStopIndex, options);
+      const hsv = currentPickerHsv(rgb, collection, index, stopIndex);
+      const opacity = utils.clamp((stop ? rgb.a : paint.opacity) ?? 1, 0, 1);
+      updateActiveColorPickerControlElements(collection, index, rgb, hsv, hsvToRgb(hsv.h, 1, 1), opacity, color, stopIndex, options);
     }
 
     function colorPickerControlSelectorSuffix(stopIndex = null) {
@@ -109639,6 +108878,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
 
     function collectDocumentDomTextOverlaySceneNodes(sceneNodes = [], viewportWorldBounds = null, editingDocumentTextNodeId = null) {
       const auditDomTextOverlay = window.FigmaViewerLoadingAuditDetailed === true;
+      // Occlusion checks are only needed if this pass can promote text.
+      if (!auditDomTextOverlay && Array.isArray(sceneNodes)
+          && !sceneNodes.some(entry => (entry?.sourceNode || entry)?.type === 'TEXT')) return [];
       const auditDomTextOverlayStartedAt = auditDomTextOverlay ? performance.now() : 0;
       let auditEligibilityDuration = 0;
       let auditTextCandidateCount = 0;
@@ -113633,10 +112875,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
           : 'Screenreader support is currently disabled. To enable it, use the Accessibility settings from the Options menu.';
       }
       return settings;
-    }
-
-    function renderPrototypePlaybackAccessibilityTree() {
-      return prototypePlaybackAccessibilityControls(prototypePlayerSemanticModel());
     }
 
     function renderPrototypePlaybackAccessibilitySettings() {
@@ -121218,15 +120456,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return null;
     }
 
-    function updateAutoLayoutHoverFromClientPoint(clientX, clientY) {
-      const node = selectedNode();
-      if (!node || node.pageId !== currentPage()?.id) {
-        return setAutoLayoutHover(null);
-      }
-      const point = scenePointFromClient(clientX, clientY);
-      return setAutoLayoutHover(autoLayoutCanvasHoverAtWorldPoint(node, point.worldX, point.worldY));
-    }
-
 
     function autoLayoutGapHighlightRects(node, layout = autoLayoutInfo(node)) {
       const mode = String(layout?.layoutMode || '').toUpperCase();
@@ -125198,15 +124427,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return hoverState.hitNode || null;
     }
 
-    function worldPointRect(worldX, worldY) {
-      return {
-        x: roundMetric(worldX),
-        y: roundMetric(worldY),
-        width: 0.01,
-        height: 0.01,
-      };
-    }
-
     function worldPointInsideNodeRect(worldX, worldY, node) {
       const rect = displayRectForNode(node) || clipRectFromNode(node);
       if (!rect) {
@@ -125728,19 +124948,18 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return true;
     }
 
-    function documentHitSceneNodes(page, pointRect) {
+    function documentHitSceneNodes(page, worldX, worldY) {
       const nodes = currentDocumentSceneNodes;
       const cache = renderDeriveCache;
       if (!cache?.documentPreviewSpatialBuckets || cache.pageId !== page.id
           || cache.documentSceneNodes !== nodes || cache.rev !== documentContentRevision) return nodes;
-      // Use the canonical scene's own buckets only. At a cell seam the
-      // rounded 0.01px hit rectangle can overlap both cells. Keep the
-      // original owner order there and during a preview or page change.
+      // Keep canonical owner order near cell seams, where rounded
+      // bounds can overlap the adjacent bucket, and during previews.
       const size = CONST.SCENE_DOC_SPATIAL_CELL;
-      const col = Math.floor(pointRect.x / size);
-      const row = Math.floor(pointRect.y / size);
-      const x = pointRect.x - col * size;
-      const y = pointRect.y - row * size;
+      const col = Math.floor(worldX / size);
+      const row = Math.floor(worldY / size);
+      const x = worldX - col * size;
+      const y = worldY - row * size;
       if (x < 0.03 || y < 0.03 || x > size - 0.03 || y > size - 0.03) return nodes;
       return cache.documentPreviewSpatialBuckets.get(col + ',' + row) || [];
     }
@@ -125749,13 +124968,12 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (!page) {
         return [];
       }
-      const pointRect = worldPointRect(worldX, worldY);
       const maskInteractionAuditEntries = [];
-      const sceneNodes = documentHitSceneNodes(page, pointRect);
+      const sceneNodes = documentHitSceneNodes(page, worldX, worldY);
       const candidates = sceneNodes
         .map((sceneNode, index) => {
           const coarseWorldRect = normalizedHitRect(sceneNodeEffectiveVisibleBounds(sceneNode));
-          if (!coarseWorldRect || !intersectRects(coarseWorldRect, pointRect)) {
+          if (!pointHitsRect(coarseWorldRect, worldX, worldY)) {
             return null;
           }
           const node = sceneNode?.sourceNode || (sceneNode?.sourceId ? nodeById.get(sceneNode.sourceId) : null);
@@ -125763,7 +124981,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
             return null;
           }
           const worldRect = normalizedHitRect(sceneNodeExactVisibleBounds(sceneNode));
-          if (!worldRect || !intersectRects(worldRect, pointRect)) {
+          if (!pointHitsRect(worldRect, worldX, worldY)) {
             return null;
           }
           if (!affineDocumentNodeWorldPointHit(node, worldX, worldY)) {
@@ -126350,7 +125568,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         const exactVisibleRect = visibleRectForNode(hitNode) || displayRectForNode(hitNode);
         const exactGeometryHit = !!(
           exactVisibleRect
-          && intersectRects(exactVisibleRect, worldPointRect(worldX, worldY))
+          && pointHitsRect(exactVisibleRect, worldX, worldY)
           && fallbackPointHitsShape(hitNode, worldX, worldY)
         );
         if (exactGeometryHit) {
@@ -126367,7 +125585,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
           const exactVisibleRect = visibleRectForNode(hitNode) || displayRectForNode(hitNode);
           const exactGeometryHit = !!(
             exactVisibleRect
-            && intersectRects(exactVisibleRect, worldPointRect(worldX, worldY))
+            && pointHitsRect(exactVisibleRect, worldX, worldY)
             && fallbackPointHitsShape(hitNode, worldX, worldY)
           );
           if (exactGeometryHit) {
@@ -126378,7 +125596,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
           }
         }
       }
-      const pointRect = worldPointRect(worldX, worldY);
       const overlayNodes = collectOverlayRenderableNodes(page);
       const seen = new Set();
       const candidates = collectFocusedNodes(page)
@@ -126386,7 +125603,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         .filter((node) => {
           if (!node || seen.has(node.id)) return false;
           seen.add(node.id);
-          return intersectRects(displayRectForNode(node), pointRect)
+          return pointHitsRect(displayRectForNode(node), worldX, worldY)
             && fallbackPointHitsShape(node, worldX, worldY)
             && maskInteractionContextAtWorldPoint(node, worldX, worldY)?.hit !== false;
         })
@@ -126700,7 +125917,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       const renderViewportSignature = [
         page.id || state.pageId || '',
-        roundMetric(state.viewport.scale || 0, 5),
+        state.viewport.scale || 0,
         roundMetric(state.viewport.panX || 0, 1),
         roundMetric(state.viewport.panY || 0, 1),
       ].join('|');
@@ -132781,9 +131998,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
       })) {
         return false;
       }
+      const originals = roots.map(id => localObjectForId(id));
       const duplicated = duplicateLocalObjectRootIds(roots, {
         history: false,
-        offset: { x: 0, y: 0 },
+        offset: duplicatePlacement.offset(originals) || { x: 0, y: 0 },
       });
       if (!duplicated.rootIds.length || !duplicated.branchIds.length) {
         if (!burst.changed) {
@@ -132792,6 +132010,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         }
         return false;
       }
+      duplicatePlacement.remember(originals, duplicated.rootIds);
       burst.primaryId = duplicated.rootIds[0];
       burst.branchIds = duplicated.branchIds.slice();
       burst.changed = true;
@@ -132818,11 +132037,13 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const historyCursor = captureLocalHistoryCursor();
       pushLocalHistorySnapshot('duplicate selection');
       const copiedLocalIds = new Set();
+      const originals = documentRoots.map(id => nodeById.get(id));
+      const step = !localRoots.length && duplicatePlacement.offset(originals);
       const nextDocumentIds = duplicateDocumentRootIds(documentRoots, {
         copiedLocalIds,
         history: false,
-        offset: { x: 0, y: 0 },
-        placeTopLevelFrameToRight: true,
+        offset: step || { x: 0, y: 0 },
+        placeTopLevelFrameToRight: !step,
       });
       const duplicatedLocal = duplicateLocalObjectRootIds(localRoots.filter(id => !copiedLocalIds.has(id)), {
         history: false,
@@ -132853,6 +132074,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
         forceInspector: true,
       });
       persistLocalScene();
+      if (nextLocalIds.length) duplicatePlacement.clear();
+      else duplicatePlacement.remember(originals, nextDocumentIds);
       const duplicateCount = nextDocumentIds.length + nextLocalIds.length;
       flashToolHint(duplicateCount === 1 ? 'Layer duplicated' : `${duplicateCount} layers duplicated`, 1400);
       return true;
@@ -133782,14 +133005,29 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return !!layerId && toggleLayerTreeLockSelection(layerId, layerTree);
     }
 
-    function setSelectionOpacityPercent(percent) {
-      const normalized = utils.clamp(Number(percent) || 0, 0, 100) / 100;
-      const next = updateSelectedNode((node) => ({ ...node, opacity: normalized }), {
-        historyLabel: 'set opacity',
-        preserveSceneDocumentRaster: true,
-        preservePendingSceneDocumentRaster: true,
+    function setSelectionOpacityPercent(percent, selection = selectedInspectorSelectionModel(), history = true) {
+      if (!selection.entries.length || !viewerSessionAllowsMutation()
+          || selection.entries.some(entry => entry.locked || entry.layerVirtual)) return false;
+      const opacity = utils.clamp(Number(percent) || 0, 0, 100) / 100;
+      return !!commitInspectorSelectionMutation(selection, node => ({ ...node, opacity }), null, {
+        allowSingleTarget: true, history, historyLabel: 'set opacity', kind: 'appearance',
+        skipSidebarPanel: true,
       });
-      return !!next;
+    }
+
+    function applySelectionOpacityDigit(event) {
+      const digit = Number(event.code.slice(-1));
+      if (!Number.isInteger(digit) || event.repeat) return false;
+      const selection = selectedInspectorSelectionModel();
+      return opacityShortcut.apply(digit, selection, localHistory,
+        (percent, history) => setSelectionOpacityPercent(percent, selection, history));
+    }
+
+    function resizeSelectionFromKeyboard(event) {
+      const direction = viewerShortcutDirectionalKey(event);
+      const property = ['ArrowLeft', 'ArrowRight'].includes(direction) ? 'width' : 'height';
+      const delta = (['ArrowLeft', 'ArrowUp'].includes(direction) ? -1 : 1) * (event.shiftKey ? 10 : 1);
+      return commitInspectorSelectionDimensionValue(property, null, null, { keyboardDelta: delta });
     }
 
     function removeSelectionPaintCollection(collection) {
@@ -134146,6 +133384,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
             return duplicateLocalSelectionShortcutCommand(event);
           }
           return !isPublicViewer && duplicateDocumentSelectionCommand();
+        case 'selection.resize-keyboard':
+          return !isPublicViewer && resizeSelectionFromKeyboard(event);
+        case 'selection.opacity-digit':
+          return !isPublicViewer && applySelectionOpacityDigit(event);
         case 'selection.nudge-left':
           return !isPublicViewer && nudgeDocumentSelectionCommand(-(event?.shiftKey ? 10 : 1), 0, event);
         case 'selection.nudge-right':
@@ -134792,12 +134034,13 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (event.key === 'Tab' && viewerShortcutCanvasApplicationTarget(event.target) && noPrimary && !event.altKey && event.shiftKey) return 'selection.select-previous-sibling';
       if (code === 'Backslash' && noPrimary && !event.altKey && !event.shiftKey) return 'selection.select-parent';
       if (
-        noPrimary
+        (noPrimary || (primary && !vectorEditActive))
         && !event.altKey
         && directionalKey
         && (selectedDocumentCommandIds().length || selectedLocalCommandIds().length)
         && !layerNavigationTarget
       ) {
+        if (primary) return 'selection.resize-keyboard';
         if (directionalKey === 'ArrowLeft') return 'selection.nudge-left';
         if (directionalKey === 'ArrowRight') return 'selection.nudge-right';
         if (directionalKey === 'ArrowUp') return 'selection.nudge-up';
@@ -134856,13 +134099,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (event.ctrlKey && !event.metaKey && event.altKey && !event.shiftKey && code === 'KeyT') return 'layout.tidy';
       if (noPrimary && !event.altKey && event.shiftKey && code === 'KeyA') return 'layout.add-auto';
       if (noPrimary && event.altKey && event.shiftKey && code === 'KeyA') return 'layout.remove-auto';
-      if (noPrimary && !event.altKey && !event.shiftKey && code === 'Digit1') return 'selection.opacity-10';
-      if (noPrimary && !event.altKey && !event.shiftKey && code === 'Digit5') return 'selection.opacity-50';
-      if (noPrimary && !event.altKey && !event.shiftKey && code === 'Digit0') {
-        const now = Date.now();
-        const commandId = now <= opacityShortcutZeroArmedUntil ? 'selection.opacity-0' : 'selection.opacity-100';
-        opacityShortcutZeroArmedUntil = commandId === 'selection.opacity-100' ? now + 600 : 0;
-        return commandId;
+      if (noPrimary && !event.altKey && !event.shiftKey && /^(Digit|Numpad)[0-9]$/.test(code)) {
+        return 'selection.opacity-digit';
       }
       if (!layerNavigationTarget && event.key === 'Home') return 'view.find-previous-frame';
       if (!layerNavigationTarget && event.key === 'End') return 'view.find-next-frame';
@@ -134933,8 +134171,12 @@ async function bootstrapViewer(data, viewerContext = {}) {
           }
           return false;
         }
-        const childIds = activeLayerTree?.childrenById.get(currentId) || [];
-        if (childIds.length && !layersUi.hasExpandedLayer(state.pageId, currentId)) {
+        // Search expands matching paths without modifying saved disclosure.
+        // Follow only the displayed rows, including for Enter's multi-select.
+        const children = activeLayerTree?.childrenById.get(currentId) || [];
+        const matchingRows = state.query ? new Set(visible) : null;
+        const childIds = matchingRows ? children.filter(id => matchingRows.has(id)) : children;
+        if (childIds.length && !matchingRows && !layersUi.hasExpandedLayer(state.pageId, currentId)) {
           layersUi.changeLayerDisclosure({ pageId: state.pageId, add: [currentId] });
           persistSidebarUiPrefs();
           if (event?.key !== 'Enter') {
@@ -134990,7 +134232,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         }
         const childIds = activeLayerTree?.childrenById.get(currentId) || [];
         const currentNodeValue = activeLayerTree?.byId.get(currentId) || null;
-        if (childIds.length && layersUi.hasExpandedLayer(state.pageId, currentId)) {
+        if (!state.query && childIds.length && layersUi.hasExpandedLayer(state.pageId, currentId)) {
           layersUi.changeLayerDisclosure({ pageId: state.pageId, remove: [currentId] });
           persistSidebarUiPrefs();
           renderSidebarPanel();
@@ -135070,6 +134312,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
         return;
       }
       const commandId = String(drawerFeedback?.commandId || shortcutCommandForKeydown(event));
+      if (commandId !== 'selection.opacity-digit') opacityShortcut.clear();
+      if (commandId && commandId !== 'selection.duplicate' && !commandId.startsWith('selection.nudge-')) {
+        duplicatePlacement.clear();
+      }
       if (
         documentNudgeShortcutBurst
         && !commandId.startsWith('selection.nudge-')
@@ -136035,15 +135281,18 @@ async function bootstrapViewer(data, viewerContext = {}) {
     function commitInspectorSelectionDimensionValue(property, value, target, options = {}) {
       if (!['width', 'height'].includes(property) || target?.dataset?.designAction) return false;
       const selection = selectedInspectorSelectionModel();
-      if (!selection.isMulti) return false;
+      const keyboard = Number.isFinite(options.keyboardDelta);
+      if (!selection.entries.length || (!selection.isMulti && !keyboard)) return false;
       if (!viewerSessionAllowsMutation() || selection.entries.some((entry) => entry.locked === true || entry.layerVirtual === true)) return true;
       commitInspectorSelectionMutation(selection, (node) => {
-        const resized = nodeWithDetachedLayoutNumericValue(node, property, value);
+        const next = keyboard ? Math.max(1, roundMetric(Number(node[property]) + options.keyboardDelta)) : value;
+        const resized = nodeWithDetachedLayoutNumericValue(node, property, next);
         return isNativeToolDocumentNode(node) ? nodeWithGeneratedRoundedRectPath(resized) : resized;
       }, target, {
         ...options,
         kind: 'position',
         historyLabel: 'resize selection',
+        allowSingleTarget: keyboard,
         resizeSelectionDimensions: true,
         reflowAutoLayoutSelectionRoots: true,
         reflowAutoLayoutAncestors: true,
@@ -137158,12 +136407,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return node;
     }
 
-    function selectedPositionRootNodes() {
-      return movableDocumentRootIdsForSelection()
-        .map((nodeId) => nodeById.get(nodeId))
-        .filter(Boolean);
-    }
-
     function inspectorSelectionEntryOwnsIndependentPosition(entry) {
       const record = entry?.record || entry?.inspectorNode || null;
       if (
@@ -137200,18 +136443,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (mode === 'Align V Center') return (Number(rect?.y) || 0) + height / 2;
       if (mode === 'Align Bottom') return (Number(rect?.y) || 0) + height;
       return Number(rect?.y) || 0;
-    }
-
-    function positionNodeFrameRect(node) {
-      if (!node) {
-        return null;
-      }
-      return normalizedRenderRect({
-        x: Number(node.x) || 0,
-        y: Number(node.y) || 0,
-        width: Math.max(Number(node.width) || 0, 0),
-        height: Math.max(Number(node.height) || 0, 0),
-      });
     }
 
     function alignSelectionNodes(axis, mode, selection = selectedInspectorSelectionModel()) {
@@ -140575,7 +139806,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       state.inspectorMutationPreviewReleaseTimer = window.setTimeout(tick, 32);
     }
 
-    function activeInspectorPreviewNode() {
+    function activeInspectorPreviewNode(includeLayoutBranch = true) {
       if (
         state.inspectorMutationPreview?.source === 'inspector-selection-dimensions'
         || state.inspectorMutationPreview?.source === 'inspector-selection-spacing'
@@ -140590,6 +139821,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
         state.inspectorMutationPreview?.nodeId !== selected.id
       ) {
         return null;
+      }
+      if (includeLayoutBranch && state.inspectorMutationPreview.layoutResizeRootId) {
+        return nodeById.get(state.inspectorMutationPreview.layoutResizeRootId) || selected;
       }
       return state.motionPreviewNode || nativeToolGeometryPreviewNode() || selected;
     }
@@ -142547,7 +141781,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         return;
       }
       markAuditStage('replacementCheckMs');
-      const branchIds = collectBranchNodeIds(preview.nodeId, []);
+      const branchIds = collectBranchNodeIds(preview.layoutResizeRootId || preview.nodeId, []);
       markAuditStage('branchIdsMs');
       const sourceIds = branchIds.length ? branchIds : [preview.nodeId];
       const selector = sourceIds.map((nodeId) => selectorForNodeId(nodeId)).filter(Boolean).join(',');
@@ -142726,7 +141960,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
             modelAuditCursor = now;
           }
         : null;
-      const selected = activeInspectorPreviewNode();
+      const selected = activeInspectorPreviewNode(false);
       markModelAudit?.('activeNode');
       if (!selected || !sceneChromeSnapshot || !gpuSceneSnapshot) {
         return;
@@ -144109,7 +143343,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (!selected || !selectedRect) {
         return '';
       }
-      const screenScale = roundMetric(1 / Math.max(Number(state.viewport.scale) || 1, 0.001), 6);
+      const screenScale = localChromeInverseScale();
       const overlayVars = `--image-toolbar-screen-scale:${screenScale};`;
       const baseGeometryStyle = `left:${sceneOffsetX(selectedRect.x || 0, sceneBounds)}px;top:${sceneOffsetY(selectedRect.y || 0, sceneBounds)}px;width:${Math.max(selectedRect.w || 1, 1)}px;height:${Math.max(selectedRect.h || 1, 1)}px;${overlayVars}`;
       const rotationStyle = selectedImageToolbarRotationStyle(selected, selectedRect, sceneBounds);
@@ -145115,17 +144349,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       renderInspector();
     }
 
-    function removeLayoutGuide(index) {
-      updateLayoutGuides((guides) => guides.filter((_, guideIndex) => guideIndex !== index));
-    }
-
-    function toggleLayoutGuideVisibility(index) {
-      updateLayoutGuide(index, (guide) => ({
-        ...guide,
-        visible: guide.visible === false,
-      }));
-    }
-
     function toggleStrokeSide(side) {
       const property = strokeSidePropertyName(side);
       if (!property) {
@@ -145272,163 +144495,47 @@ async function bootstrapViewer(data, viewerContext = {}) {
     }
 
     function updateFillColorFromPickerControl(control, event) {
-      if (!control || !colorPickerControlIsCurrent(control)) {
-        return;
-      }
-      const collection = control.dataset.designCollection || 'fills';
+      if (!control || !colorPickerControlIsCurrent(control)) return;
+      const { colorPickerControl: kind, designCollection: collection = 'fills' } = control.dataset;
+      if (!['spectrum', 'hue', 'alpha'].includes(kind)) return;
       const index = Number.parseInt(control.dataset.designIndex || '', 10);
-      const gradientStopColorIndex = gradientStopColorIndexFromDataset(control.dataset);
-      const node = selectedNode();
-      const isLayoutGuideEditor = collection === 'layoutGrids';
-      const isPageBackgroundEditor = collection === 'pageBackground';
-      const isDrawColorEditor = collection === 'drawColor';
-      const item = isLayoutGuideEditor
-        ? selectedLayoutGuides(node)[index]
-        : isPageBackgroundEditor
-          ? pageBackgroundSyntheticPaint(currentPage())
-          : isDrawColorEditor
-            ? activeDrawPaint(currentPage())
-        : colorPickerCollectionPaint(collection, index, node);
-      if (!item) {
-        return;
-      }
+      const item = pickerPaint(collection, index);
+      if (!item) return;
+      const stopIndex = gradientStopColorIndexFromDataset(control.dataset);
+      const stop = stopIndex === null ? null : gradientStopsForPaint(item)[stopIndex];
+      const color = stop?.color || (collection === 'layoutGrids'
+        ? normalizeLayoutGuide(item).color : paintDisplayColor(item, 'rgba(255,255,255,1)'));
+      const current = rgbaParts(color);
       const rect = control.getBoundingClientRect();
-      const guideColor = isLayoutGuideEditor ? normalizeLayoutGuide(item).color : '';
-      const gradientStop = gradientStopColorIndex !== null ? gradientStopsForPaint(item)[gradientStopColorIndex] : null;
-      const currentColor = rgbaParts(gradientStop ? gradientStop.color : (isLayoutGuideEditor ? guideColor : paintDisplayColor(item, 'rgba(255,255,255,1)')));
-      const currentAlpha = utils.clamp(currentColor.a ?? 1, 0, 1);
-      const hsv = rgbToHsv(currentColor);
-      if (control.dataset.colorPickerControl === 'spectrum') {
-        const s = utils.clamp((event.clientX - rect.left) / Math.max(rect.width, 1), 0, 1);
-        const v = utils.clamp(1 - ((event.clientY - rect.top) / Math.max(rect.height, 1)), 0, 1);
-        const rgb = hsvToRgb(hsv.h, s, v);
-        if (gradientStopColorIndex !== null) {
-          updatePaintGradientStopColor(collection, index, gradientStopColorIndex, rgbaFromParts({ ...rgb, a: 1 }), {
-            alpha: currentAlpha,
-            interactive: state.colorPickerDrag?.pointerId === event.pointerId,
-            skipFlyoutRender: state.colorPickerDrag?.pointerId === event.pointerId,
-            skipCanvasRefresh: state.colorPickerDrag?.pointerId === event.pointerId,
-          });
-          updateActiveColorPickerPreviewControls(collection, index);
-          return;
-        }
-        if (isLayoutGuideEditor) {
-          updateLayoutGuide(index, (guide) => ({
-            ...guide,
-            color: rgbaFromParts({ ...rgb, a: rgbaParts(guide.color || guideColor).a }),
-          }));
-          return;
-        }
-        if (isPageBackgroundEditor) {
-          updatePaintCollection(collection, index, (nextPaint) => paintWithPickerColor(nextPaint, rgbaFromParts({ ...rgb, a: 1 })), {
-            interactive: true,
-            skipFlyoutRender: state.colorPickerDrag?.pointerId === event.pointerId,
-            skipCanvasRefresh: state.colorPickerDrag?.pointerId === event.pointerId,
-          });
-          updateActiveColorPickerPreviewControls(collection, index);
-          return;
-        }
-        if (isDrawColorEditor) {
-          updateDrawPaint((nextPaint) => paintWithPickerColor(nextPaint, rgbaFromParts({ ...rgb, a: 1 })), {
-            skipFlyoutRender: state.colorPickerDrag?.pointerId === event.pointerId,
-          });
-          updateActiveColorPickerPreviewControls(collection, index);
-          return;
-        }
-        updatePaintCollection(collection, index, (nextPaint) => paintWithPickerColor(nextPaint, rgbaFromParts({ ...rgb, a: 1 })), {
-          interactive: state.colorPickerDrag?.pointerId === event.pointerId,
-          skipFlyoutRender: state.colorPickerDrag?.pointerId === event.pointerId,
-          skipCanvasRefresh: state.colorPickerDrag?.pointerId === event.pointerId,
+      const x = event.clientX - rect.left;
+      const input = kind === 'spectrum'
+        ? { x: x / Math.max(rect.width, 1), y: (event.clientY - rect.top) / Math.max(rect.height, 1) }
+        : utils.clamp((x - 12) / Math.max(rect.width - 24, 1), 0, 1);
+      const alphaOnly = kind === 'alpha';
+      const opacity = alphaOnly ? input : utils.clamp(current.a ?? 1, 0, 1);
+      let rgb = current;
+      if (!alphaOnly) {
+        const hsv = pickerPointerHsv(currentPickerHsv(current, collection, index, stopIndex), kind, input, utils.clamp);
+        rgb = hsvToRgb(hsv.h, hsv.s, hsv.v);
+        legacyPickerPosition = { ...rgb, hsv, collection, index, stopIndex, editor: state.activeColorEditor };
+      }
+      const dragging = state.colorPickerDrag?.pointerId === event.pointerId;
+      const options = { interactive: dragging, skipFlyoutRender: dragging, skipCanvasRefresh: dragging };
+      if (stopIndex !== null) {
+        updatePaintGradientStopColor(collection, index, stopIndex, alphaOnly ? color : rgbaFromParts({ ...rgb, a: 1 }),
+          { ...options, alpha: opacity });
+      } else if (collection === 'layoutGrids') {
+        updateLayoutGuide(index, guide => {
+          const parts = rgbaParts(guide.color || color);
+          return { ...guide, color: rgbaFromParts(alphaOnly ? { ...parts, a: opacity } : { ...rgb, a: parts.a }) };
         });
-        updateActiveColorPickerPreviewControls(collection, index);
         return;
+      } else {
+        const edit = paint => alphaOnly ? { ...paint, opacity } : paintWithPickerColor(paint, rgbaFromParts({ ...rgb, a: 1 }));
+        if (collection === 'drawColor') updateDrawPaint(edit, { skipFlyoutRender: dragging });
+        else updatePaintCollection(collection, index, edit, { ...options, interactive: dragging || collection === 'pageBackground' });
       }
-      if (control.dataset.colorPickerControl === 'hue') {
-        const h = utils.clamp((event.clientX - rect.left - 12) / Math.max(rect.width - 24, 1), 0, 1) * 359;
-        const rgb = hsvToRgb(h, hsv.s, hsv.v);
-        if (gradientStopColorIndex !== null) {
-          updatePaintGradientStopColor(collection, index, gradientStopColorIndex, rgbaFromParts({ ...rgb, a: 1 }), {
-            alpha: currentAlpha,
-            interactive: state.colorPickerDrag?.pointerId === event.pointerId,
-            skipFlyoutRender: state.colorPickerDrag?.pointerId === event.pointerId,
-            skipCanvasRefresh: state.colorPickerDrag?.pointerId === event.pointerId,
-          });
-          updateActiveColorPickerPreviewControls(collection, index);
-          return;
-        }
-        if (isLayoutGuideEditor) {
-          updateLayoutGuide(index, (guide) => ({
-            ...guide,
-            color: rgbaFromParts({ ...rgb, a: rgbaParts(guide.color || guideColor).a }),
-          }));
-          return;
-        }
-        if (isPageBackgroundEditor) {
-          updatePaintCollection(collection, index, (nextPaint) => paintWithPickerColor(nextPaint, rgbaFromParts({ ...rgb, a: 1 })), {
-            interactive: true,
-            skipFlyoutRender: state.colorPickerDrag?.pointerId === event.pointerId,
-            skipCanvasRefresh: state.colorPickerDrag?.pointerId === event.pointerId,
-          });
-          updateActiveColorPickerPreviewControls(collection, index);
-          return;
-        }
-        if (isDrawColorEditor) {
-          updateDrawPaint((nextPaint) => paintWithPickerColor(nextPaint, rgbaFromParts({ ...rgb, a: 1 })), {
-            skipFlyoutRender: state.colorPickerDrag?.pointerId === event.pointerId,
-          });
-          updateActiveColorPickerPreviewControls(collection, index);
-          return;
-        }
-        updatePaintCollection(collection, index, (nextPaint) => paintWithPickerColor(nextPaint, rgbaFromParts({ ...rgb, a: 1 })), {
-          interactive: state.colorPickerDrag?.pointerId === event.pointerId,
-          skipFlyoutRender: state.colorPickerDrag?.pointerId === event.pointerId,
-          skipCanvasRefresh: state.colorPickerDrag?.pointerId === event.pointerId,
-        });
-        updateActiveColorPickerPreviewControls(collection, index);
-        return;
-      }
-      if (control.dataset.colorPickerControl === 'alpha') {
-        const opacity = utils.clamp((event.clientX - rect.left - 12) / Math.max(rect.width - 24, 1), 0, 1);
-        if (gradientStopColorIndex !== null) {
-          updatePaintGradientStopColor(collection, index, gradientStopColorIndex, gradientStop?.color || paintDisplayColor(item, 'rgba(255,255,255,1)'), {
-            alpha: opacity,
-            interactive: state.colorPickerDrag?.pointerId === event.pointerId,
-            skipFlyoutRender: state.colorPickerDrag?.pointerId === event.pointerId,
-            skipCanvasRefresh: state.colorPickerDrag?.pointerId === event.pointerId,
-          });
-          updateActiveColorPickerPreviewControls(collection, index, { forceOpacityInput: true });
-          return;
-        }
-        if (isLayoutGuideEditor) {
-          updateLayoutGuide(index, (guide) => ({
-            ...guide,
-            color: rgbaFromParts({ ...rgbaParts(guide.color || guideColor), a: opacity }),
-          }));
-          return;
-        }
-        if (isPageBackgroundEditor) {
-          updatePaintCollection(collection, index, (nextPaint) => ({ ...nextPaint, opacity }), {
-            interactive: true,
-            skipFlyoutRender: state.colorPickerDrag?.pointerId === event.pointerId,
-            skipCanvasRefresh: state.colorPickerDrag?.pointerId === event.pointerId,
-          });
-          updateActiveColorPickerPreviewControls(collection, index, { forceOpacityInput: true });
-          return;
-        }
-        if (isDrawColorEditor) {
-          updateDrawPaint((nextPaint) => ({ ...nextPaint, opacity }), {
-            skipFlyoutRender: state.colorPickerDrag?.pointerId === event.pointerId,
-          });
-          updateActiveColorPickerPreviewControls(collection, index, { forceOpacityInput: true });
-          return;
-        }
-        updatePaintCollection(collection, index, (nextPaint) => ({ ...nextPaint, opacity }), {
-          interactive: state.colorPickerDrag?.pointerId === event.pointerId,
-          skipFlyoutRender: state.colorPickerDrag?.pointerId === event.pointerId,
-          skipCanvasRefresh: state.colorPickerDrag?.pointerId === event.pointerId,
-        });
-        updateActiveColorPickerPreviewControls(collection, index, { forceOpacityInput: true });
-      }
+      updateActiveColorPickerPreviewControls(collection, index, alphaOnly ? { forceOpacityInput: true } : undefined);
     }
 
     function commitFillColorPickerField(input, options = {}) {
@@ -145903,8 +145010,12 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const draggedLayerIds = new Set(
         (Array.isArray(dragLayerNodeIds) ? dragLayerNodeIds : [dragLayerNodeIds]).filter(Boolean),
       );
-      if (!rows.length) {
-        return null;
+      if (!rows.length || !draggedLayerIds.size) return null;
+      let includesSection = false;
+      for (const id of draggedLayerIds) {
+        const source = activeLayerTree.byId.get(id);
+        if (!source || source.layerVirtual || layerNodeLockState(source, activeLayerTree.byId).effectiveLocked) return null;
+        if (source.type === 'SECTION') includesSection = true;
       }
       let chosen = null;
       for (const row of rows) {
@@ -145935,9 +145046,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (!record) {
         return null;
       }
-      const acceptsChildren = layerNode.layerSelectionKind === 'local'
-        ? localObjectAcceptsChildren(record)
-        : (isContainerSelectionNode(record) || record.type === 'GROUP') && !isComponentInstanceNode(record);
+      const acceptsChildren = layerAcceptsChildren(layerNode, record);
       const rowDepth = Math.max(0, Number(row.depth) || 0);
       const pointerDepth = sidebarLayerDropDepthFromPoint(
         clientX,
@@ -145953,19 +145062,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
         placement = acceptsChildren && pointerDepth > rowDepth && rel > 0.25 && rel < 0.75
           ? 'inside'
           : (rel < 0.5 ? 'before' : 'after');
-      }
-
-      // Can't nest the dragged node into its own descendant.
-      const draggedBranchLayerIds = new Set();
-      const branchStack = [...draggedLayerIds];
-      while (branchStack.length) {
-        const nextLayerId = branchStack.pop();
-        if (!nextLayerId || draggedBranchLayerIds.has(nextLayerId)) continue;
-        draggedBranchLayerIds.add(nextLayerId);
-        branchStack.push(...(activeLayerTree.childrenById.get(nextLayerId) || []));
-      }
-      if (placement === 'inside' && draggedBranchLayerIds.has(nodeId)) {
-        return null;
       }
 
       let targetParentKey;
@@ -145991,7 +145087,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
           orderAnchorNode = parentNode;
           orderAnchorDepth -= 1;
         }
-        if (!orderAnchorNode || draggedBranchLayerIds.has(orderAnchorNode.id)) {
+        if (!orderAnchorNode || draggedLayerIds.has(orderAnchorNode.id)) {
           return null;
         }
         const parentLayerId = orderAnchorNode.parentId || '';
@@ -146013,8 +145109,20 @@ async function bootstrapViewer(data, viewerContext = {}) {
         displayDepth = orderAnchorDepth;
       }
       const targetParentLayerId = targetParentKey ? layerTreeIdForSceneKey(targetParentKey) : '';
-      if (targetParentLayerId && draggedBranchLayerIds.has(targetParentLayerId)) {
-        return null;
+      if (targetParentLayerId) {
+        const parent = activeLayerTree.byId.get(targetParentLayerId);
+        // A drop can create a cycle only if a dragged root is on the
+        // destination path. Don't scan the entire dragged subtree on dragover.
+        const seen = new Set();
+        for (let cursor = parent; cursor; cursor = activeLayerTree.byId.get(cursor.parentId)) {
+          if (seen.has(cursor.id) || draggedLayerIds.has(cursor.id) || cursor.type === 'INSTANCE') return null;
+          seen.add(cursor.id);
+        }
+        if (!parent || layerNodeLockState(parent, activeLayerTree.byId).effectiveLocked) return null;
+        const parentRecord = parent.layerSelectionKind === 'local'
+          ? localObjectForId(parent.layerLocalObjectId)
+          : nodeById.get(targetParentLayerId);
+        if (!layerAcceptsChildren(parent, parentRecord, includesSection)) return null;
       }
       return { rowId: nodeId, parentKey: targetParentKey, placement, index: displayIndex, depth: displayDepth };
     }

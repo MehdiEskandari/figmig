@@ -90,7 +90,7 @@ export function createSceneDocumentGeometryUtils({
     };
   }
 
-  function sceneDocumentTransformedAncestorChain(node) {
+  function sceneDocumentTransformedAncestorChain(node, lookup = nodeById) {
     // Decoded Figma records carry an absolute transform whose rotation and
     // translation already include every ancestor. Reapplying a rotated
     // wrapper turns flattened children a second time (for example a
@@ -100,7 +100,7 @@ export function createSceneDocumentGeometryUtils({
     }
     const chain = [];
     const seen = new Set();
-    let cursor = node?.parentId ? nodeById.get(node.parentId) : null;
+    let cursor = node?.parentId ? lookup.get(node.parentId) : null;
     let guard = 0;
     while (cursor && guard++ < 128) {
       if (seen.has(cursor.id)) {
@@ -122,7 +122,7 @@ export function createSceneDocumentGeometryUtils({
           });
         }
       }
-      cursor = cursor.parentId ? nodeById.get(cursor.parentId) : null;
+      cursor = cursor.parentId ? lookup.get(cursor.parentId) : null;
     }
     return chain;
   }
@@ -143,7 +143,7 @@ export function createSceneDocumentGeometryUtils({
     return sceneDocumentFlippedAncestorChain(node).length > 0;
   }
 
-  function rotateSceneDocumentPoint(point, rotation, center) {
+  function rotateSceneDocumentPoint(point, rotation, center, round = roundMetric) {
     if (!point || !center || Math.abs(Number(rotation) || 0) <= 0.01) {
       return point ? { x: point.x, y: point.y } : null;
     }
@@ -153,8 +153,8 @@ export function createSceneDocumentGeometryUtils({
     const dx = (Number(point.x) || 0) - (Number(center.x) || 0);
     const dy = (Number(point.y) || 0) - (Number(center.y) || 0);
     return {
-      x: roundMetric((Number(center.x) || 0) + (dx * cos) - (dy * sin)),
-      y: roundMetric((Number(center.y) || 0) + (dx * sin) + (dy * cos)),
+      x: round((Number(center.x) || 0) + (dx * cos) - (dy * sin)),
+      y: round((Number(center.y) || 0) + (dx * sin) + (dy * cos)),
     };
   }
 
@@ -169,7 +169,10 @@ export function createSceneDocumentGeometryUtils({
   }
 
   function applySceneDocumentAncestorTransformToPoint(point, node) {
-    const chain = sceneDocumentTransformedAncestorChain(node);
+    return applySceneDocumentTransformChain(point, sceneDocumentTransformedAncestorChain(node));
+  }
+
+  function applySceneDocumentTransformChain(point, chain, round = roundMetric) {
     if (!chain.length || !point) {
       return point ? { x: point.x, y: point.y } : null;
     }
@@ -179,15 +182,53 @@ export function createSceneDocumentGeometryUtils({
         const cx = Number(entry.center?.x) || 0;
         const cy = Number(entry.center?.y) || 0;
         next = {
-          x: roundMetric(entry.flipHorizontal ? 2 * cx - (Number(next?.x) || 0) : (Number(next?.x) || 0)),
-          y: roundMetric(entry.flipVertical ? 2 * cy - (Number(next?.y) || 0) : (Number(next?.y) || 0)),
+          x: round(entry.flipHorizontal ? 2 * cx - (Number(next?.x) || 0) : (Number(next?.x) || 0)),
+          y: round(entry.flipVertical ? 2 * cy - (Number(next?.y) || 0) : (Number(next?.y) || 0)),
         };
       }
       if (Math.abs(entry.rotation) > 0.01) {
-        next = rotateSceneDocumentPoint(next, entry.rotation, entry.center);
+        next = rotateSceneDocumentPoint(next, entry.rotation, entry.center, round);
       }
       return next;
     }, { x: Number(point.x) || 0, y: Number(point.y) || 0 });
+  }
+
+  // Records without a world matrix inherit rotations and reflections from
+  // their parents. Re-express their pose in the destination's coordinate
+  // system before committing a hierarchy change.
+  function sceneDocumentReparentedPlacement(node, nextNode, nextLookup) {
+    if (sceneDocumentNodeOwnsAbsolutePlacement(node)) return null;
+    const source = sceneDocumentTransformedAncestorChain(node);
+    const target = sceneDocumentTransformedAncestorChain(nextNode, nextLookup);
+    if (!source.length && !target.length) return null;
+    const center = sceneDocumentNodeCenter(node);
+    // Round only the final displacement, not each intermediate rotation.
+    const exact = value => value;
+    let point = applySceneDocumentTransformChain(center, source, exact);
+    let rotation = Number(node.rotation) || 0;
+    let flipHorizontal = node.flipHorizontal === true;
+    let flipVertical = node.flipVertical === true;
+    for (let i = source.length - 1; i >= 0; i--) {
+      const entry = source[i];
+      rotation = entry.rotation + (entry.flipHorizontal !== entry.flipVertical ? -rotation : rotation);
+      flipHorizontal = flipHorizontal !== entry.flipHorizontal;
+      flipVertical = flipVertical !== entry.flipVertical;
+    }
+    for (const entry of target) {
+      point = rotateSceneDocumentPoint(point, -entry.rotation, entry.center, exact);
+      if (entry.flipHorizontal) point.x = 2 * entry.center.x - point.x;
+      if (entry.flipVertical) point.y = 2 * entry.center.y - point.y;
+      rotation = (rotation - entry.rotation) * (entry.flipHorizontal !== entry.flipVertical ? -1 : 1);
+      flipHorizontal = flipHorizontal !== entry.flipHorizontal;
+      flipVertical = flipVertical !== entry.flipVertical;
+    }
+    const dx = roundMetric(point.x - center.x);
+    const dy = roundMetric(point.y - center.y);
+    rotation = roundMetric(rotation);
+    if (!dx && !dy && rotation === (Number(node.rotation) || 0)
+      && flipHorizontal === (node.flipHorizontal === true)
+      && flipVertical === (node.flipVertical === true)) return null;
+    return { dx, dy, rotation, flipHorizontal, flipVertical };
   }
 
   function sceneDocumentRectCorners(rect) {
@@ -678,6 +719,7 @@ export function createSceneDocumentGeometryUtils({
     sceneDocumentNodeOwnsAbsolutePlacement,
     sceneDocumentPlainWorldBounds,
     sceneDocumentTransformedAncestorChain,
+    sceneDocumentReparentedPlacement,
     sceneDocumentRotatedAncestorChain,
     sceneDocumentNodeHasRotatedAncestor,
     sceneDocumentFlippedAncestorChain,

@@ -1,38 +1,17 @@
-const BOOLEAN_OPERATIONS = new Set(['UNION', 'SUBTRACT', 'INTERSECT', 'EXCLUDE']);
+import {
+  absoluteEditablePathData,
+  finiteMetric,
+  normalizedMatrix,
+  pathItem,
+  pathItems,
+  pathPrecision,
+} from './editable-path-geometry.js';
 
-function finiteMetric(value, fallback = 0) {
-  const numeric = Number(value);
-  return Number.isFinite(numeric) ? numeric : fallback;
-}
+const BOOLEAN_OPERATIONS = new Set(['UNION', 'SUBTRACT', 'INTERSECT', 'EXCLUDE']);
 
 function normalizedOperation(value) {
   const operation = String(value || 'UNION').trim().toUpperCase();
   return BOOLEAN_OPERATIONS.has(operation) ? operation : 'UNION';
-}
-
-function normalizedMatrix(matrix) {
-  const source = Array.isArray(matrix)
-    ? matrix
-    : [matrix?.a, matrix?.b, matrix?.c, matrix?.d, matrix?.tx, matrix?.ty];
-  if (source.length !== 6 || source.some((value) => !Number.isFinite(Number(value)))) {
-    return [1, 0, 0, 1, 0, 0];
-  }
-  return source.map(Number);
-}
-
-function pathItem(scope, record) {
-  const svgPath = String(record?.svgPath || '').trim();
-  if (!svgPath) return null;
-  const item = new scope.CompoundPath({
-    pathData: svgPath,
-    fillRule: String(record?.windingRule || '').toUpperCase() === 'ODD' ? 'evenodd' : 'nonzero',
-    insert: false,
-  });
-  if (!item?.children?.length) {
-    item.remove();
-    return null;
-  }
-  return item;
 }
 
 function combine(scope, left, right, operation) {
@@ -57,49 +36,11 @@ function operandItem(scope, operand) {
   const matrix = new scope.Matrix(...normalizedMatrix(operand?.matrix));
   let result = null;
   for (const record of Array.isArray(operand?.vectorPaths) ? operand.vectorPaths : []) {
-    const item = pathItem(scope, record);
+    const item = pathItem(scope, record, matrix);
     if (!item) continue;
-    item.transform(matrix);
     result = combine(scope, result, item, 'UNION');
   }
   return result;
-}
-
-function pathItems(item) {
-  if (!item) return [];
-  if (item.className === 'Path') return [item];
-  return (item.children || []).flatMap((child) => pathItems(child));
-}
-
-function formattedMetric(value, precision) {
-  const scale = 10 ** precision;
-  const rounded = Math.round(finiteMetric(value) * scale) / scale;
-  return String(Object.is(rounded, -0) ? 0 : rounded);
-}
-
-function absoluteEditablePathData(item, precision = 6) {
-  const contours = [];
-  for (const path of pathItems(item)) {
-    const segments = Array.from(path?.segments || []);
-    if (segments.length < 2) continue;
-    const pointToken = (point) => `${formattedMetric(point?.x, precision)} ${formattedMetric(point?.y, precision)}`;
-    const commands = [`M ${pointToken(segments[0].point)}`];
-    const segmentCount = path.closed ? segments.length : segments.length - 1;
-    for (let index = 0; index < segmentCount; index += 1) {
-      const start = segments[index];
-      const end = segments[(index + 1) % segments.length];
-      const control1 = start.point.add(start.handleOut);
-      const control2 = end.point.add(end.handleIn);
-      if (start.handleOut.isZero() && end.handleIn.isZero()) {
-        commands.push(`L ${pointToken(end.point)}`);
-      } else {
-        commands.push(`C ${pointToken(control1)} ${pointToken(control2)} ${pointToken(end.point)}`);
-      }
-    }
-    if (path.closed) commands.push('Z');
-    contours.push(commands.join(' '));
-  }
-  return contours.join(' ');
 }
 
 export function materializeBooleanPath(paperApi, options = {}) {
@@ -132,7 +73,7 @@ export function materializeBooleanPath(paperApi, options = {}) {
     const bounds = result.bounds;
     if (!bounds || !(bounds.width > 0.000001 && bounds.height > 0.000001)) return null;
     result.translate(new scope.Point(-bounds.x, -bounds.y));
-    const svgPath = absoluteEditablePathData(result, Math.max(0, Math.min(Number(options.precision) || 6, 12)));
+    const svgPath = absoluteEditablePathData(result, pathPrecision(options.precision));
     if (!svgPath) return null;
     return {
       x: finiteMetric(bounds.x),

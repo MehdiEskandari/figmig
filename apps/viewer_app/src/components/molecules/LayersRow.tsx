@@ -53,7 +53,7 @@ export function LayersRow({id}:{id:string}) {
     if (x < bounds.left || x >= bounds.right || y < bounds.top || y >= bounds.bottom) return state.cancelDrag();
     state.endDrag({ x, y }, layersRowRects(root, y));
   };
-  return <div className={layerRowClasses(row,!!rename,dragSource,drop||undefined)} role="row" aria-level={row.depth} aria-selected={row.selected} aria-expanded={row.hasChildren?row.expanded:undefined} aria-description={row.description} data-immediate-presentation-revision={row.presentationRevision} tabIndex={row.tabIndex} data-depth={row.depth} data-node-id={row.id} draggable={row.canDrag&&!rename?true:undefined} style={drop?{'--layer-drop-depth':drop.depth} as CSSProperties:undefined}
+  return <div className={layerRowClasses(row,!!rename,dragSource,drop||undefined)} role="row" aria-level={row.depth+1} aria-selected={row.selected} aria-expanded={row.hasChildren?row.expanded:undefined} aria-description={row.description} data-immediate-presentation-revision={row.presentationRevision} tabIndex={row.tabIndex} data-depth={row.depth} data-node-id={row.id} draggable={row.canDrag&&!rename?true:undefined} style={drop?{'--layer-drop-depth':drop.depth} as CSSProperties:undefined}
     onClick={event=>{if(!isControl(event.target))store.getState().select(id,{additive:event.metaKey||event.ctrlKey,range:event.shiftKey});}}
     onDoubleClick={event=>{if(isControl(event.target))return;event.preventDefault();event.stopPropagation();store.getState().beginRename(id);}}
     onContextMenu={event=>{if(isControl(event.target))return;event.preventDefault();event.stopPropagation();store.getState().contextMenu(id,event.clientX,event.clientY);}}

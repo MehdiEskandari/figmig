@@ -1,4 +1,5 @@
 import { appendMapList, buildCameraSignature, buildOrderedDrawBatchesFromRawCommands, createDrawBatchCache, createFrameStats, createRenderProfileFlags, directCommandSignature, mergeOrderedDrawBatches, roundTiming, sceneDrawableSourceSignature, splitOrderedDrawBatchesByCoordinateSpace, worldBatchKindForCommand } from './batches.js';
+import { cameraZoom } from './camera.js';
 import { MockEngineBridge, WasmEngineBridge, initializeWasmEngineRuntime } from './bridges.js';
 import { DEFAULT_CLEAR_COLOR, DIRTY_CAMERA, DIRTY_COMMANDS, DIRTY_RENDER, DIRTY_RESOURCES, MOCK_ENGINE_API_VERSION, REQUIRED_WASM_API_VERSION, WASM_ENGINE_CACHE_BUST } from './constants.js';
 import { projectCommand } from './projector.js';
@@ -347,7 +348,7 @@ export class EngineHost {
     const nextCamera = {
       ...this.camera,
       ...camera,
-      zoom: Math.max(Number(camera?.zoom) || 0, 0.001),
+      zoom: cameraZoom(camera?.zoom, this.camera.zoom),
     };
     const nextSignature = buildCameraSignature(nextCamera);
     this.camera = nextCamera;

@@ -168,6 +168,13 @@ export function documentRecordReparentedToParent(record, options = {}) {
     ? options.parent
     : null;
   const absoluteTransform = affineMatrixRecord(record.absoluteTransform);
+  // A freshly fitted, axis-aligned group can have only x/y. Its children
+  // still need their world-space basis, not the previous parent's basis.
+  const parentTransform = parent?.absoluteTransform || (
+    parent && !(Number(parent.rotation) || parent.flipHorizontal || parent.flipVertical)
+      ? { m00: 1, m01: 0, m02: Number(parent.x) || 0, m10: 0, m11: 1, m12: Number(parent.y) || 0 }
+      : null
+  );
   const localTransform = targetParentId === pageId
     ? (
         absoluteTransform
@@ -183,7 +190,7 @@ export function documentRecordReparentedToParent(record, options = {}) {
     : (
         localTransformFromAbsoluteTransforms(
           absoluteTransform,
-          parent?.absoluteTransform,
+          parentTransform,
         )
         || {
           ...(record.localTransform && typeof record.localTransform === 'object'
@@ -219,4 +226,37 @@ export function translatedDocumentDuplicateRecord(record, offset, options = {}) 
     next.localTransform = translatedTransformOrigin(record?.localTransform, dx, dy);
   }
   return next;
+}
+
+// A duplicate followed by a translation establishes the next step. Track
+// only the previous roots and coordinates, never the whole document.
+export function createDuplicatePlacement() {
+  let origins = new Map();
+  return {
+    clear() { origins.clear(); },
+    remember(source, copies) {
+      origins.clear();
+      if (!source.length || copies.length !== source.length) return;
+      for (let i = 0; i < source.length; i++) {
+        const node = source[i];
+        if (!node || !copies[i]) continue;
+        origins.set(copies[i], {
+          parentId: node.parentId, pageId: node.pageId, x: node.x, y: node.y,
+        });
+      }
+    },
+    offset(roots) {
+      if (!roots.length || roots.length !== origins.size) return null;
+      let step = null;
+      for (const node of roots) {
+        const origin = origins.get(node?.id);
+        if (!origin || origin.parentId !== node.parentId || origin.pageId !== node.pageId) return null;
+        const x = node.x - origin.x, y = node.y - origin.y;
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+        if (step && (Math.abs(step.x - x) > 0.001 || Math.abs(step.y - y) > 0.001)) return null;
+        step = { x, y };
+      }
+      return step;
+    },
+  };
 }

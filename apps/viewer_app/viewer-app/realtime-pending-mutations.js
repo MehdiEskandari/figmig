@@ -182,20 +182,23 @@ export function applyPendingRealtimeNodePatch(currentRecord, fallbackRecord, pat
   return next;
 }
 
-export function pendingRealtimeNodePatchForMutations(mutations, nodeId) {
-  const normalizedId = String(nodeId || '').trim();
-  if (!normalizedId) return null;
-  const source = mutations instanceof Map
-    ? mutations.entries()
-    : Array.isArray(mutations)
-      ? mutations.map((entry) => [entry?.token, entry])
-      : [];
-  let merged = null;
-  for (const [_token, entry] of source) {
-    const patch = recordPatchesForMutationEntry(entry).get(normalizedId);
-    if (patch) merged = mergePendingRealtimeNodePatches(merged, patch);
+// Reduce once in mutation order. Normalizing the complete set of patches
+// separately for every node makes undo and reconnect quadratic on big frames.
+export function pendingRealtimePatchesById(mutations, ids) {
+  const merged = new Map();
+  if (!ids.size) return merged;
+  const source = mutations instanceof Map ? mutations.values() : Array.isArray(mutations) ? mutations : [];
+  for (const entry of source) {
+    for (const [id, patch] of recordPatchesForMutationEntry(entry)) {
+      if (ids.has(id)) merged.set(id, mergePendingRealtimeNodePatches(merged.get(id), patch));
+    }
   }
   return merged;
+}
+
+export function pendingRealtimeNodePatchForMutations(mutations, nodeId) {
+  const key = String(nodeId || '').trim();
+  return key ? pendingRealtimePatchesById(mutations, new Set([key])).get(key) || null : null;
 }
 
 export function createRealtimeMutationToken(prefix = 'viewer-node') {
@@ -253,10 +256,7 @@ export function removePendingRealtimeNodes(mutations, nodeIds) {
 
 export function replacePendingRealtimeMutation(mutations, nodeIds, token = '') {
   const normalizedIds = normalizedNodeIds(nodeIds);
-  const recordPatches = new Map(normalizedIds.flatMap((nodeId) => {
-    const patch = pendingRealtimeNodePatchForMutations(mutations, nodeId);
-    return patch ? [[nodeId, patch]] : [];
-  }));
+  const recordPatches = pendingRealtimePatchesById(mutations, new Set(normalizedIds));
   removePendingRealtimeNodes(mutations, normalizedIds);
   return registerPendingRealtimeMutation(
     mutations,

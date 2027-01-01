@@ -206,11 +206,13 @@ impl Engine {
         let scene_y = self.camera.screen_to_scene_y(viewport_y);
         let clamped_scene_x = scene_x.clamp(0.0, bounds_w.max(1.0));
         let clamped_scene_y = scene_y.clamp(0.0, bounds_h.max(1.0));
+        // Pointer coordinates feed hit testing. At maximum zoom rounding
+        // to 0.01 world units discards whole screen pixels.
         vec![
-            round_metric(scene_x),
-            round_metric(scene_y),
-            round_metric(bounds_x + clamped_scene_x),
-            round_metric(bounds_y + clamped_scene_y),
+            scene_x,
+            scene_y,
+            bounds_x + clamped_scene_x,
+            bounds_y + clamped_scene_y,
         ]
     }
 
@@ -789,10 +791,14 @@ impl Engine {
         let start_y = align_floor(bounds.y, step);
         let end_y = bounds.y + bounds.h;
 
+        // The major line pattern belongs to the page, not the first
+        // visible column or row of a changing viewport.
+        let first_column = ((start_x - align_floor(self.scene.bounds.x, step)) / step) as usize % 4;
+        let first_row = ((start_y - align_floor(self.scene.bounds.y, step)) / step) as usize % 4;
         let mut column_index = 0usize;
         let mut x = start_x;
         while x <= end_x + step {
-            let color = if column_index.is_multiple_of(4) {
+            let color = if (first_column + column_index).is_multiple_of(4) {
                 GRID_MAJOR_COLOR
             } else {
                 GRID_MINOR_COLOR
@@ -809,7 +815,7 @@ impl Engine {
         let mut row_index = 0usize;
         let mut y = start_y;
         while y <= end_y + step {
-            let color = if row_index.is_multiple_of(4) {
+            let color = if (first_row + row_index).is_multiple_of(4) {
                 GRID_MAJOR_COLOR
             } else {
                 GRID_MINOR_COLOR
@@ -1612,7 +1618,7 @@ fn draft_rect_with_modifiers_internal(
         let dy = end_y - start_y;
         let sign_x = if dx < 0.0 { -1.0 } else { 1.0 };
         let sign_y = if dy < 0.0 { -1.0 } else { 1.0 };
-        let size = dx.abs().max(dy.abs()).max(8.0);
+        let size = dx.abs().max(dy.abs()).max(1.0);
         end_x = start_x + size * sign_x;
         end_y = start_y + size * sign_y;
     }
@@ -1823,7 +1829,9 @@ fn resize_rect_with_modifiers_internal(
     keep_aspect: bool,
     from_center: bool,
 ) -> RectSnapshot {
-    let min_size = 8.0;
+    // Match DOCUMENT_RESIZE_MIN_SIZE. The drag threshold for creating
+    // a shape must not enlarge an already-authored hairline.
+    let min_size = 1.0;
     let origin = origin.normalized();
     let center_x = origin.x + origin.w * 0.5;
     let center_y = origin.y + origin.h * 0.5;
@@ -1872,9 +1880,11 @@ fn resize_rect_with_modifiers_internal(
             width = width.max(height * aspect_ratio);
             height = (width / aspect_ratio).max(min_size);
         } else if handle.west || handle.east {
-            height = (width / aspect_ratio).max(min_size);
+            width = width.max(min_size * aspect_ratio);
+            height = width / aspect_ratio;
         } else if handle.north || handle.south {
-            width = (height * aspect_ratio).max(min_size);
+            height = height.max(min_size / aspect_ratio);
+            width = height * aspect_ratio;
         }
 
         if from_center {
@@ -1882,7 +1892,7 @@ fn resize_rect_with_modifiers_internal(
             right = center_x + width * 0.5;
             top = center_y - height * 0.5;
             bottom = center_y + height * 0.5;
-    } else {
+        } else {
             if handle.west {
                 left = right - width;
             } else {

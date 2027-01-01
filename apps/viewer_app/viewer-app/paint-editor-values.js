@@ -1,3 +1,4 @@
+import { pickerHsv, pickerPointerHsv } from './color-model-data.js';
 import { documentRecordsEquivalent } from '../core/document-records.js';
 import { paintWithoutColorVariableBinding } from '../data/paint-variable-bindings.js';
 import { imagePaintForScaleMode, imagePaintForTileScalePercent, imagePaintAfterQuarterTurn } from './image-paint-editor-lifecycle.js';
@@ -80,9 +81,9 @@ export function createPaintEditorValues(deps) {
   function channelColor(paint, field, value, context) {
     const model = context.model || 'hex';
     if (!['rgb', 'hsl', 'hsb'].includes(model)) return null;
-    const rgb = rgbaParts(displayedColor(paint, context)), hsv = rgbToHsv(rgb), hsl = utils.rgbToHsl(rgb);
+    const rgb = rgbaParts(displayedColor(paint, context)), hsv = pickerHsv(rgb, context.pickerPosition, rgbToHsv), hsl = utils.rgbToHsl(rgb);
     const defaults = model === 'rgb' ? { red: rgb.r, green: rgb.g, blue: rgb.b }
-      : model === 'hsl' ? { hue: Math.round(hsl.h), saturation: Math.round(hsl.s * 100), lightness: Math.round(hsl.l * 100) }
+      : model === 'hsl' ? { hue: Math.round(hsl.s ? hsl.h : hsv.h), saturation: Math.round(hsl.s * 100), lightness: Math.round(hsl.l * 100) }
         : { hue: Math.round(hsv.h), saturation: Math.round(hsv.s * 100), brightness: Math.round(hsv.v * 100) };
     if (!Object.hasOwn(defaults, field)) return null;
     const fields = { ...defaults, ...context.modelValues, [field]: value };
@@ -91,8 +92,12 @@ export function createPaintEditorValues(deps) {
       g: clamp(Math.round(number('green')) || 0, 0, 255), b: clamp(Math.round(number('blue')) || 0, 0, 255) };
     const hue = ((Math.round(number('hue')) || 0) % 360 + 360) % 360;
     const saturation = clamp((number('saturation') || 0) / 100, 0, 1);
-    return model === 'hsl' ? utils.hslToRgb(hue, saturation, clamp((number('lightness') || 0) / 100, 0, 1))
-      : hsvToRgb(hue, saturation, clamp((number('brightness') || 0) / 100, 0, 1));
+    if (model === 'hsl') {
+      const rgb = utils.hslToRgb(hue, saturation, clamp((number('lightness') || 0) / 100, 0, 1));
+      return { ...rgb, hsv: { ...rgbToHsv(rgb), h: hue } };
+    }
+    const brightness = clamp((number('brightness') || 0) / 100, 0, 1);
+    return { ...hsvToRgb(hue, saturation, brightness), hsv: { h: hue, s: saturation, v: brightness } };
   }
   function position(paint, index, value) {
     const stops = gradientStopsForPaint(paint);
@@ -117,10 +122,12 @@ export function createPaintEditorValues(deps) {
     if (['spectrum', 'hue', 'alpha'].includes(control.kind)) {
       if (control.kind === 'spectrum' ? !Number.isFinite(input?.x) || !Number.isFinite(input?.y) : !Number.isFinite(input)) return invalid(paint);
       if (control.kind === 'alpha') return result(paint, opacity(paint, clamp(input, 0, 1), context));
-      const current = rgbaParts(displayedColor(paint, context)), hsv = rgbToHsv(current);
-      const rgb = control.kind === 'spectrum' ? hsvToRgb(hsv.h, clamp(input.x, 0, 1), clamp(1 - input.y, 0, 1))
-        : hsvToRgb(clamp(input, 0, 1) * 359, hsv.s, hsv.v);
-      return result(paint, color(paint, rgbaFromParts({ ...rgb, a: 1 }), context, current.a));
+      const current = rgbaParts(displayedColor(paint, context));
+      const hsv = pickerPointerHsv(pickerHsv(current, context.pickerPosition, rgbToHsv), control.kind, input, clamp);
+      const rgb = hsvToRgb(hsv.h, hsv.s, hsv.v);
+      const next = rgb.r === current.r && rgb.g === current.g && rgb.b === current.b
+        ? paint : color(paint, rgbaFromParts({ ...rgb, a: 1 }), context, current.a);
+      return result(paint, next, { pickerPosition: { ...rgb, hsv } });
     }
     if (control.kind === 'media-adjustment') {
       const parsed = Number.parseFloat(String(input || '0'));
@@ -170,7 +177,9 @@ export function createPaintEditorValues(deps) {
         : nestedIndex(context) !== null
           ? Math.round(clamp(rgbaParts(displayedColor(paint, context)).a ?? 1, 0, 1) * 100) / 100
           : undefined;
-      return result(paint, color(paint, rgbaFromParts({ ...parts, a: 1 }), context, alpha));
+      const { hsv, ...rgb } = parts;
+      return result(paint, color(paint, rgbaFromParts({ ...rgb, a: 1 }), context, alpha),
+        hsv ? { pickerPosition: parts } : {});
     }
     return invalid(paint);
   }

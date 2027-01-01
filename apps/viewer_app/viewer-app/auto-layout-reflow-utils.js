@@ -127,15 +127,15 @@ export function resolveAutoLayoutSpec(record, override = null) {
 }
 
 function childSizing(record, axis, primaryAxis) {
-  const explicit = normalizeAutoLayoutSizing(axis === 'width' ? record?.layoutSizingHorizontal : record?.layoutSizingVertical);
-  if (explicit !== 'FIXED') return explicit;
   if (axis === primaryAxis && number(record?.layoutGrow) > 0) return 'FILL';
-  return 'FIXED';
+  if (axis !== primaryAxis && token(record?.layoutAlign) === 'STRETCH') return 'FILL';
+  return normalizeAutoLayoutSizing(axis === 'width' ? record?.layoutSizingHorizontal : record?.layoutSizingVertical);
 }
 
 function childLimit(record, axis, kind, fallback) {
   const suffix = axis === 'width' ? 'Width' : 'Height';
-  const value = record?.[`${kind}${suffix}`] ?? record?.[`${kind.toLowerCase()}${suffix}`];
+  const value = record?.[`${kind}${suffix}`];
+  if (value == null || value === '') return fallback;
   const numeric = Number(value);
   return Number.isFinite(numeric) ? numeric : fallback;
 }
@@ -222,28 +222,29 @@ function distributeFill(metrics, available, gap) {
   const fixedTotal = metrics.reduce((sum, metric) => sum + (metric.primarySizing === 'FILL' ? 0 : metric.primary), 0);
   const fill = metrics.filter((metric) => metric.primarySizing === 'FILL');
   if (!fill.length) return;
-  let remaining = Math.max(available - fixedTotal - gapTotal, fill.length);
-  let unresolved = fill.slice();
-  for (let pass = 0; pass < fill.length && unresolved.length; pass += 1) {
-    const totalWeight = unresolved.reduce((sum, metric) => sum + metric.grow, 0) || unresolved.length;
-    let constrained = false;
-    unresolved = unresolved.filter((metric) => {
-      const proposed = remaining * ((metric.grow || 1) / totalWeight);
-      const clamped = clampOccupiedChildSize(metric, metric.primaryAxis, proposed);
-      if (Math.abs(clamped - proposed) > EPSILON) {
-        metric.primary = clamped;
-        remaining = Math.max(remaining - clamped, 0);
-        constrained = true;
-        return false;
-      }
-      return true;
+  let remaining = Math.max(available - fixedTotal - gapTotal, 0);
+  let unresolved = fill;
+  while (unresolved.length) {
+    // All shares in a pass must use the same available size. If some
+    // children hit minima and others hit maxima, only freeze the bounds
+    // that remain binding after redistribution.
+    const totalWeight = unresolved.reduce((sum, metric) => sum + metric.grow, 0);
+    let used = 0;
+    for (const metric of unresolved) {
+      metric.share = remaining * metric.grow / totalWeight;
+      metric.primary = clampOccupiedChildSize(metric, metric.primaryAxis, metric.share);
+      used += metric.primary;
+    }
+    if (Math.abs(used - remaining) <= EPSILON) break;
+    const over = used > remaining;
+    const next = unresolved.filter(metric => {
+      if (over ? metric.primary <= metric.share : metric.primary >= metric.share) return true;
+      remaining = Math.max(remaining - metric.primary, 0);
+      return false;
     });
-    if (!constrained) break;
+    if (next.length === unresolved.length) break;
+    unresolved = next;
   }
-  const totalWeight = unresolved.reduce((sum, metric) => sum + metric.grow, 0) || unresolved.length;
-  unresolved.forEach((metric) => {
-    metric.primary = clampOccupiedChildSize(metric, metric.primaryAxis, remaining * ((metric.grow || 1) / totalWeight));
-  });
 }
 
 function makeRuns(metrics, availablePrimary, gap, wrap) {
@@ -527,10 +528,25 @@ function reflowNode(context, key, depth = 0) {
   const primaryPaddingEnd = vertical ? spec.padding.bottom : spec.padding.right;
   const counterPaddingStart = vertical ? spec.padding.left : spec.padding.top;
   const counterPaddingEnd = vertical ? spec.padding.right : spec.padding.bottom;
+  // A nested frame can retain its intrinsic HUG metadata while its
+  // parent owns that axis via grow or stretch. Don't undo the allocation
+  // when laying out the nested frame's own children.
+  const parent = record.parentId ? context.get(record.parentId) || context.getLayoutParent?.(record.parentId) : null;
+  const parentLayout = parent && token(record.layoutPositioning || record.positioning) !== 'ABSOLUTE'
+    ? resolveAutoLayoutSpec(parent, context.resolveLayout(parent, record.parentId)) : null;
+  if (parentLayout) {
+    const parentPrimaryAxis = parentLayout.mode === 'VERTICAL' ? 'height' : 'width';
+    if (childSizing(record, 'width', parentPrimaryAxis) === 'FILL') spec.widthSizing = 'FILL';
+    if (childSizing(record, 'height', parentPrimaryAxis) === 'FILL') spec.heightSizing = 'FILL';
+  }
   const primaryMode = vertical ? spec.heightSizing : spec.widthSizing;
   const counterMode = vertical ? spec.widthSizing : spec.heightSizing;
-  let parentPrimary = positive(record[primaryAxis]);
-  let parentCounter = positive(record[counterAxis]);
+  // Auto spacing replaces the stored packed gap. A previous manual gap
+  // must not take space away from flexible items or force an early wrap.
+  if (!spec.grid && spec.primaryAlign === 'SPACE_BETWEEN' && primaryMode !== 'HUG') spec.itemSpacing = 0;
+  if (spec.wrap && !spec.grid && spec.alignContent === 'SPACE_BETWEEN' && counterMode !== 'HUG') spec.counterSpacing = 0;
+  let parentPrimary = clampChildSize(record, primaryAxis, positive(record[primaryAxis]));
+  let parentCounter = clampChildSize(record, counterAxis, positive(record[counterAxis]));
   let signedAvailableCounter = parentCounter - counterPaddingStart - counterPaddingEnd;
   let availablePrimary = Math.max(parentPrimary - primaryPaddingStart - primaryPaddingEnd, 0);
   let availableCounter = Math.max(signedAvailableCounter, 0);
@@ -543,19 +559,21 @@ function reflowNode(context, key, depth = 0) {
     const counterOutsetEnd = vertical ? outsets.right : outsets.bottom;
     const primarySizing = childSizing(child, primaryAxis, primaryAxis);
     const counterSizing = childSizing(child, counterAxis, primaryAxis);
-    const primaryIntrinsic = primarySizing === 'FILL'
-      ? intrinsicAutoLayoutContentSize(context, childKey, primaryAxis)
-      : intrinsicChildSize(child, primaryAxis);
-    const counterIntrinsic = counterSizing === 'FILL'
-      ? intrinsicAutoLayoutContentSize(context, childKey, counterAxis)
-      : intrinsicChildSize(child, counterAxis);
+    const primaryIntrinsic = clampChildSize(child, primaryAxis,
+      primarySizing === 'FILL' && (primaryMode === 'HUG' || spec.grid || spec.wrap)
+        ? intrinsicAutoLayoutContentSize(context, childKey, primaryAxis)
+        : intrinsicChildSize(child, primaryAxis));
+    const counterIntrinsic = clampChildSize(child, counterAxis,
+      counterSizing === 'FILL' && (counterMode === 'HUG' || spec.grid || spec.wrap)
+        ? intrinsicAutoLayoutContentSize(context, childKey, counterAxis)
+        : intrinsicChildSize(child, counterAxis));
     return {
       key: childKey,
       record: child,
       primaryAxis,
       counterAxis,
-      primary: intrinsicChildSize(child, primaryAxis) + primaryOutsetStart + primaryOutsetEnd,
-      counter: intrinsicChildSize(child, counterAxis) + counterOutsetStart + counterOutsetEnd,
+      primary: primaryIntrinsic + primaryOutsetStart + primaryOutsetEnd,
+      counter: counterIntrinsic + counterOutsetStart + counterOutsetEnd,
       intrinsicPrimary: primaryIntrinsic + primaryOutsetStart + primaryOutsetEnd,
       intrinsicCounter: counterIntrinsic + counterOutsetStart + counterOutsetEnd,
       primaryOutsetStart,
@@ -572,7 +590,9 @@ function reflowNode(context, key, depth = 0) {
     };
   });
 
-  const wrapAvailable = primaryMode === 'HUG' ? Number.POSITIVE_INFINITY : availablePrimary;
+  const wrapAvailable = primaryMode === 'HUG'
+    ? Math.max(childLimit(record, primaryAxis, 'max', Number.POSITIVE_INFINITY) - primaryPaddingStart - primaryPaddingEnd, 0)
+    : availablePrimary;
   const gridPlacements = spec.grid ? buildGridPlacements(metrics, spec) : null;
   const runs = spec.grid
     ? makeGridRuns(gridPlacements)
@@ -596,9 +616,6 @@ function reflowNode(context, key, depth = 0) {
       run.baseline = null;
     }
   });
-  if (counterMode !== 'HUG' && runs.length === 1 && !spec.wrap && !spec.grid) {
-    runs[0].counterSize = availableCounter;
-  }
   let contentPrimary = runs.length ? Math.max(...runs.map((run) => run.primarySize)) : 0;
   let contentCounter = runs.reduce((sum, run) => sum + run.counterSize, 0) + spec.counterSpacing * Math.max(runs.length - 1, 0);
   const gridLayout = spec.grid
@@ -612,8 +629,8 @@ function reflowNode(context, key, depth = 0) {
       run.counterSize = gridLayout.rowSizes[rowIndex] || 0;
     });
   }
-  if (primaryMode === 'HUG') parentPrimary = contentPrimary + primaryPaddingStart + primaryPaddingEnd;
-  if (counterMode === 'HUG') parentCounter = contentCounter + counterPaddingStart + counterPaddingEnd;
+  if (primaryMode === 'HUG') parentPrimary = clampChildSize(record, primaryAxis, contentPrimary + primaryPaddingStart + primaryPaddingEnd);
+  if (counterMode === 'HUG') parentCounter = clampChildSize(record, counterAxis, contentCounter + counterPaddingStart + counterPaddingEnd);
   record = context.ensure(key);
   record[primaryAxis] = context.round(Math.max(parentPrimary, 1));
   record[counterAxis] = context.round(Math.max(parentCounter, 1));
@@ -639,10 +656,14 @@ function reflowNode(context, key, depth = 0) {
   signedAvailableCounter = parentCounter - counterPaddingStart - counterPaddingEnd;
   availableCounter = Math.max(signedAvailableCounter, 0);
 
+  if (!spec.grid && !spec.wrap && runs.length === 1) {
+    runs[0].counterSize = availableCounter;
+    contentCounter = availableCounter;
+  }
   let runGap = spec.counterSpacing;
   let runCursor = counterPaddingStart;
   const remainingCounter = availableCounter - contentCounter;
-  if (remainingCounter > EPSILON && counterMode !== 'HUG') {
+  if (remainingCounter > EPSILON) {
     if (spec.alignContent === 'CENTER') runCursor += remainingCounter / 2;
     else if (spec.alignContent === 'MAX') runCursor += remainingCounter;
     else if (spec.alignContent === 'SPACE_BETWEEN' && runs.length > 1) {
@@ -696,7 +717,7 @@ function reflowNode(context, key, depth = 0) {
       let itemGap = spec.itemSpacing;
       let itemCursor = primaryPaddingStart;
       const remainingPrimary = availablePrimary - run.primarySize;
-      if (remainingPrimary > EPSILON && primaryMode !== 'HUG') {
+      if (remainingPrimary > EPSILON) {
         if (spec.primaryAlign === 'CENTER') itemCursor += remainingPrimary / 2;
         else if (spec.primaryAlign === 'MAX') itemCursor += remainingPrimary;
         else if (spec.primaryAlign === 'SPACE_BETWEEN' && run.length > 1) {
@@ -709,7 +730,7 @@ function reflowNode(context, key, depth = 0) {
           metric.counter = clampOccupiedChildSize(metric, counterAxis, run.counterSize);
         }
         let childCounterOffset = 0;
-        const counterSpan = counterMode !== 'HUG' && runs.length === 1 && !spec.wrap
+        const counterSpan = runs.length === 1 && !spec.wrap
           ? signedAvailableCounter
           : run.counterSize;
         const counterRemainder = counterSpan - metric.counter;
@@ -786,6 +807,7 @@ export function computeAutoLayoutReflow(options = {}) {
     // A child layout is still recomputed below when this pass actually resizes it.
     reflowDescendants: options.reflowDescendants !== false,
     get: source,
+    getLayoutParent: options.getLayoutParent,
     ensure(key) {
       if (drafts.has(key)) return drafts.get(key);
       const record = options.getRecord?.(key);

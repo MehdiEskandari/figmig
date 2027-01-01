@@ -14,8 +14,7 @@ export const RULER_MAJOR_MARK_COLOR = [1, 1, 1, 0.22];
 export const REQUIRED_WASM_API_VERSION = 24;
 export const WASM_COMMAND_STRIDE = 24;
 export const RULER_GUTTER_PX = 20;
-export const CANVAS_ZOOM_MIN_SCALE = 0.02;
-export const CANVAS_ZOOM_MAX_SCALE = 256;
+export { CANVAS_ZOOM_MIN_SCALE, CANVAS_ZOOM_MAX_SCALE, DOCUMENT_RESIZE_MIN_SIZE } from '../core/constants.js';
 export const RULER_STEP_WORLD = 50;
 export const SELECTION_OUTLINE_WIDTH_PX = 1.5;
 export const HOVER_OUTLINE_WIDTH_PX = 1;
@@ -56,4 +55,4 @@ export const RENDER_PROFILE_STORAGE_KEY = (
   typeof __FIGMIG_PRODUCTION__ === 'undefined' || __FIGMIG_PRODUCTION__ !== true
 ) ? 'figma-viewer-render-profile' : '';
 export const MOCK_ENGINE_API_VERSION = 1;
-export const WASM_ENGINE_CACHE_BUST = `api-${REQUIRED_WASM_API_VERSION}-aspect-resize-1`;
+export const WASM_ENGINE_CACHE_BUST = `api-${REQUIRED_WASM_API_VERSION}-camera-resize-2`;

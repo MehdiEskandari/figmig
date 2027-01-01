@@ -1,6 +1,6 @@
 import {
   applyPendingRealtimeNodePatch,
-  pendingRealtimeNodePatchForMutations,
+  pendingRealtimePatchesById,
 } from './realtime-pending-mutations.js';
 
 function jsonClone(value) {
@@ -233,15 +233,13 @@ export function replayPendingSharedRecords(rootMap, entries, pendingKeys, option
   if (!pending.size) {
     return [];
   }
+  const patches = pendingRealtimePatchesById(options.pendingMutations, pending);
   const written = [];
   for (const entry of source) {
     if (!Array.isArray(entry) || entry.length < 2) continue;
     const key = String(entry[0] || '').trim();
     if (!key || !pending.has(key)) continue;
-    const pendingPatch = pendingRealtimeNodePatchForMutations(
-      options.pendingMutations,
-      key,
-    );
+    const pendingPatch = patches.get(key);
     const nextRecord = pendingPatch
       ? applyPendingRealtimeNodePatch(
           typeof rootMap.has === 'function' && rootMap.has(key)

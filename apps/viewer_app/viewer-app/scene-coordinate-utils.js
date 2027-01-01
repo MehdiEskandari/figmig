@@ -65,9 +65,9 @@ export function createSceneCoordinateUtils({
   ) {
     const insets = canvasChromeInsets();
     const usesActiveViewport = (
-      Math.abs((Number(scale) || 0) - state.viewport.scale) < 0.001
-      && Math.abs((Number(panX) || 0) - (state.viewport.panX + insets.left)) < 0.001
-      && Math.abs((Number(panY) || 0) - (state.viewport.panY + insets.top)) < 0.001
+      Number(scale) === state.viewport.scale
+      && Number(panX) === state.viewport.panX + insets.left
+      && Number(panY) === state.viewport.panY + insets.top
     );
     if (usesActiveViewport) {
       const projectedRect = canvasMathHost()?.worldRectToViewportRect?.(rect, bounds);
@@ -75,30 +75,21 @@ export function createSceneCoordinateUtils({
         return projectedRect;
       }
     }
-    const sceneRect = rectInSceneSpace(rect, bounds);
-    if (!sceneRect) {
-      return null;
-    }
-    const width = Math.max(Number(sceneRect.width ?? sceneRect.w) || 1, 1);
-    const height = Math.max(Number(sceneRect.height ?? sceneRect.h) || 1, 1);
-    return {
-      x: roundMetric((sceneRect.x || 0) * scale + panX),
-      y: roundMetric((sceneRect.y || 0) * scale + panY),
-      width: roundMetric(width * scale),
-      height: roundMetric(height * scale),
-    };
+    return rectInViewportSpaceFast(rect, bounds, scale, panX, panY);
   }
 
   function rectInViewportSpaceFast(rect, bounds, scale, panX, panY) {
-    const sceneRect = rectInSceneSpace(rect, bounds);
-    if (!sceneRect) {
+    if (!rect) {
       return null;
     }
-    const width = Math.max(Number(sceneRect.width ?? sceneRect.w) || 1, 1);
-    const height = Math.max(Number(sceneRect.height ?? sceneRect.h) || 1, 1);
+    // Round only once, after projection. At 256× zoom 0.004 world units span a pixel.
+    const x = (rect.x || 0) - (bounds?.x || 0);
+    const y = (rect.y || 0) - (bounds?.y || 0);
+    const width = Math.max(Number(rect.width ?? rect.w) || 1, 1);
+    const height = Math.max(Number(rect.height ?? rect.h) || 1, 1);
     return {
-      x: roundMetric((sceneRect.x || 0) * scale + panX),
-      y: roundMetric((sceneRect.y || 0) * scale + panY),
+      x: roundMetric(x * scale + panX),
+      y: roundMetric(y * scale + panY),
       width: roundMetric(width * scale),
       height: roundMetric(height * scale),
     };

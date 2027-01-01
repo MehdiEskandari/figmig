@@ -58,7 +58,7 @@ export function createLayersPresentation(deps) {
         ? 'locked-direct' : lock.effectiveLocked ? 'locked-inherited' : 'unlocked',
       directlyHidden: node.visible === false, directlyLocked: !!node.locked,
       canRename: true,
-      canDrag: !node.layerVirtual && (local || !!deps.getDocumentNode(node.id)),
+      canDrag: !lock.effectiveLocked && !node.layerVirtual && (local || !!deps.getDocumentNode(node.id)),
       canLock: !node.layerVirtual, canChangeVisibility: true,
     });
   }

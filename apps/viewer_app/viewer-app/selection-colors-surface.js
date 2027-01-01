@@ -31,7 +31,7 @@ export function createSelectionColorsSurfaceReader(native) {
       if (!value || value.record !== record) return null;
       collections.push({id: record.id, ...value});
     }
-    const visiting = new Set(), visited = new Set();
+    const visiting = new Set(), visited = new Set(), hierarchyByPage = new Map();
     function node(owner, id) {
       const identity = key({owner, id});if (visiting.has(identity)) {invalid = true;return;}
       if (visited.has(identity)) return;
@@ -39,7 +39,7 @@ export function createSelectionColorsSurfaceReader(native) {
       if (value.record.pageId === context.pageId) add(owner, id);
       else if (owner === 'document') foreign.set(identity, {owner, id, ...value});else {invalid = true;return;}
       visiting.add(identity);
-      const parent = native.parentTarget(owner, value.record);
+      const parent = native.parentTarget(owner, value.record, hierarchyByPage);
       if (parent) node(parent.owner, parent.id);
       for (const id of [value.record.sourceNodeId, value.record.originInstanceId, value.record.symbolId].filter(Boolean)) {
         if (id !== value.record.id) node('document', String(id));
@@ -58,6 +58,7 @@ export function createSelectionColorsSurfaceReader(native) {
       const ids = [...childIds], refs = ids.map(id => native.readRecord('document', id));
       children.set(id, {ids, refs});
     });
+    hierarchyByPage.clear();
     if (!model || invalid) return null;
     const guard = () => native.contextCurrent(context)
       && JSON.stringify(['styles', 'variables', 'collections'].map(name => native.readCatalog()?.[name]?.map(record => record.id))) === membership

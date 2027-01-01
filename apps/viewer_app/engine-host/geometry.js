@@ -1,3 +1,5 @@
+import { DOCUMENT_RESIZE_MIN_SIZE } from './constants.js';
+
 export function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max);
 }
@@ -60,7 +62,7 @@ export function draftRectWithModifiersValues(anchorX, anchorY, currentX, current
     const dy = endY - startY;
     const signX = dx < 0 ? -1 : 1;
     const signY = dy < 0 ? -1 : 1;
-    const size = Math.max(Math.abs(dx), Math.abs(dy), 8);
+    const size = Math.max(Math.abs(dx), Math.abs(dy), DOCUMENT_RESIZE_MIN_SIZE);
     endX = startX + size * signX;
     endY = startY + size * signY;
   }

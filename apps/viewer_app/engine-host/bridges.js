@@ -1,6 +1,6 @@
 import { normalizedGradientStops } from './batches.js';
-import { alignFloor, computeCenterCameraOnSceneRect, computeFitCameraToSceneBounds, computeWorldViewportRect, computeZoomCameraAboutViewportPoint, handleCodeFromName, handleNameFromCode, hitTestInteractionNodes, normalizeInsets, projectViewportPointToScene, projectWorldRectToViewport, resizeRectWithHandle, selectionHandleCodeForViewportPoint, visibleQueryNodeIndices } from './camera.js';
-import { CANVAS_ZOOM_MIN_SCALE, DEFAULT_CLEAR_COLOR, GRID_MAJOR_COLOR, GRID_MINOR_COLOR, HOVER_OUTLINE_WIDTH_PX, HOVER_STROKE_COLOR, PAGE_FILL_COLOR, PAGE_STROKE_COLOR, PEN_DRAFT_ACTION_APPEND, PEN_DRAFT_ACTION_CLOSE, PEN_DRAFT_ACTION_IGNORE, SELECTION_OUTLINE_WIDTH_PX, SELECTION_STROKE_COLOR, WASM_COMMAND_STRIDE, WASM_ENGINE_CACHE_BUST } from './constants.js';
+import { alignFloor, cameraZoom, computeCenterCameraOnSceneRect, computeFitCameraToSceneBounds, computeWorldViewportRect, computeZoomCameraAboutViewportPoint, handleCodeFromName, handleNameFromCode, hitTestInteractionNodes, normalizeInsets, projectViewportPointToScene, projectWorldRectToViewport, resizeRectWithHandle, selectionHandleCodeForViewportPoint, visibleQueryNodeIndices } from './camera.js';
+import { CANVAS_ZOOM_MIN_SCALE, DEFAULT_CLEAR_COLOR, DOCUMENT_RESIZE_MIN_SIZE, GRID_MAJOR_COLOR, GRID_MINOR_COLOR, HOVER_OUTLINE_WIDTH_PX, HOVER_STROKE_COLOR, PAGE_FILL_COLOR, PAGE_STROKE_COLOR, PEN_DRAFT_ACTION_APPEND, PEN_DRAFT_ACTION_CLOSE, PEN_DRAFT_ACTION_IGNORE, SELECTION_OUTLINE_WIDTH_PX, SELECTION_STROKE_COLOR, WASM_COMMAND_STRIDE, WASM_ENGINE_CACHE_BUST } from './constants.js';
 import { commitLineSegmentValues, commitPathPointsValues, commitRectValues, constrainLineEndpointValues, draftRectWithModifiersValues, flattenPathPoints, inflatePathPoints, lineBoxMetricsValues, normalizeRect, normalizeWorldRectValues, pathBoundsFromFlatPointsValues, penDraftClickActionValues, relativePathPointsValues, scaleCornerRadiiValues, scaleUniformCornerRadiusValue, translateLineSegmentValues, translatePathPointsValues, translateWorldRectValues, triangulateCompoundPolygonValues, triangulateSimplePolygonValues, updatePointInFlatPathValues } from './geometry.js';
 import { appendPaintedRectCommands, appendRulerCommands, appendSelectionHandleCommands, appendSelectionOutlineCommands, appendVectorTriangleCommand } from './renderer.js';
 import { appendTextGlyphCommands, appendTextQuadCommands, buildSceneDrawableEntries, collectSceneResourcesFromScene, normalizeInteractionNode, normalizeSceneSnapshot } from './snapshot.js';
@@ -106,7 +106,7 @@ export class MockEngineBridge {
     this.camera = {
       ...this.camera,
       ...camera,
-      zoom: Math.max(Number(camera?.zoom) || 0, 0.001),
+      zoom: cameraZoom(camera?.zoom, this.camera.zoom),
     };
   }
 
@@ -360,23 +360,32 @@ export class MockEngineBridge {
     while (worldStep * zoom > 112 && worldStep > 1) {
       worldStep /= 2;
     }
+    const viewport = this.scene?.viewportCullRect;
+    const minX = viewport ? Math.max(bounds.x, viewport.x) : bounds.x;
+    const minY = viewport ? Math.max(bounds.y, viewport.y) : bounds.y;
+    const endX = Math.min(bounds.x + bounds.w, viewport ? viewport.x + viewport.w : Infinity);
+    const endY = Math.min(bounds.y + bounds.h, viewport ? viewport.y + viewport.h : Infinity);
+    if (endX <= minX || endY <= minY) {
+      return commands;
+    }
+    const startX = alignFloor(minX, worldStep);
+    const startY = alignFloor(minY, worldStep);
+    // Keep major lines anchored to the page as the culling window pans.
+    const firstColumn = Math.round((startX - alignFloor(bounds.x, worldStep)) / worldStep);
+    const firstRow = Math.round((startY - alignFloor(bounds.y, worldStep)) / worldStep);
     const majorEvery = 4;
-    const startX = alignFloor(bounds.x, worldStep);
-    const endX = bounds.x + bounds.w;
-    const startY = alignFloor(bounds.y, worldStep);
-    const endY = bounds.y + bounds.h;
     let columnIndex = 0;
     for (let x = startX; x <= endX + worldStep; x += worldStep, columnIndex += 1) {
       commands.push({
         kind: 'line',
         x1: x,
-        y1: bounds.y,
+        y1: minY,
         x2: x,
         y2: endY,
         lineWidth: 1,
-        color: columnIndex % majorEvery === 0 ? GRID_MAJOR_COLOR : GRID_MINOR_COLOR,
+        color: (firstColumn + columnIndex) % majorEvery === 0 ? GRID_MAJOR_COLOR : GRID_MINOR_COLOR,
       });
-      if (commands.length > 320) {
+      if (columnIndex >= 320) {
         break;
       }
     }
@@ -384,14 +393,14 @@ export class MockEngineBridge {
     for (let y = startY; y <= endY + worldStep; y += worldStep, rowIndex += 1) {
       commands.push({
         kind: 'line',
-        x1: bounds.x,
+        x1: minX,
         y1: y,
         x2: endX,
         y2: y,
         lineWidth: 1,
-        color: rowIndex % majorEvery === 0 ? GRID_MAJOR_COLOR : GRID_MINOR_COLOR,
+        color: (firstRow + rowIndex) % majorEvery === 0 ? GRID_MAJOR_COLOR : GRID_MINOR_COLOR,
       });
-      if (commands.length > 640) {
+      if (rowIndex >= 320) {
         break;
       }
     }
@@ -1053,6 +1062,11 @@ export class WasmEngineBridge {
     const safeRect = normalizeRect(originRect);
     if (!safeRect) {
       return null;
+    }
+    // The Rust entry point uses the document minimum of one pixel.
+    // Preserve a caller's larger explicit limit without changing its ABI.
+    if (Number(modifiers.minSize) > DOCUMENT_RESIZE_MIN_SIZE) {
+      return resizeRectWithHandle(safeRect, handleCodeFromName(handle), point?.worldX, point?.worldY, modifiers);
     }
     const tuple = this.engine.resize_rect_with_modifiers(
       safeRect.x,

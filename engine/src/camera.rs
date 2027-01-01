@@ -122,7 +122,7 @@ impl Camera {
         let usable_height = (self.viewport_h - inset_top - inset_bottom).max(1.0);
         let fit_scale = ((usable_width - padding_x.max(0.0) * 2.0) / safe_bounds_w)
             .min((usable_height - padding_top.max(0.0) - padding_bottom.max(0.0)) / safe_bounds_h)
-            .max(CANVAS_ZOOM_MIN_SCALE);
+            .clamp(CANVAS_ZOOM_MIN_SCALE, CANVAS_ZOOM_MAX_SCALE);
         (
             fit_scale,
             (usable_width - safe_bounds_w * fit_scale) * 0.5 - bounds_x * fit_scale,

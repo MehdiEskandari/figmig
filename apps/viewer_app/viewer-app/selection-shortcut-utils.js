@@ -236,3 +236,27 @@ export function createSelectionShortcutUtils({
     selectedLocalCommandIds,
   };
 }
+
+// A second digit refines the first change. Reuse its history step only
+// when that exact edit is still at the top of the same selection's history.
+export function createOpacityShortcut() {
+  let pending = null;
+  return {
+    clear() { pending = null; },
+    apply(digit, selection, history, commit, now = performance.now()) {
+      const key = selection.entries.map(entry => entry.key).sort().join('\u001f');
+      const top = history.undo.at(-1);
+      const previous = pending;
+      pending = null;
+      if (previous && previous.key === key && previous.top === top && now <= previous.until) {
+        return commit(previous.digit * 10 + digit, !previous.changed);
+      }
+      const result = commit(digit === 0 ? 100 : digit * 10, true);
+      if (result) {
+        const current = history.undo.at(-1);
+        pending = { digit, key, until: now + 600, top: current, changed: current !== top };
+      }
+      return result;
+    },
+  };
+}

@@ -146,9 +146,16 @@ export function createPaintEditorEngine(ports) {
     if (gesture === active) gesture = null;
     try { ports.releaseGesture(active.handle, reason); } catch (error) { report(error); }
   }
+  // Position is private to the open picker and its current gradient stop.
+  // Never write it into a paint, document history or the public UI snapshot.
+  function pickerContext(candidate, descriptor) {
+    const stop = descriptor.gradientStopIndex ?? candidate.target.gradientStopIndex;
+    return candidate.position?.stop === stop && candidate.position
+      ? { pickerPosition: candidate.position.value } : {};
+  }
   function contextFor(candidate, ui, descriptor = candidate.target) {
     return { collection: candidate.request.collection, model: ui?.model || 'hex',
-      activeGradientStop: ui?.activeGradientStop || 0,
+      activeGradientStop: ui?.activeGradientStop || 0, ...pickerContext(candidate, descriptor),
       ...(Number.isInteger(descriptor.gradientStopIndex ?? candidate.target.gradientStopIndex)
         ? { gradientStopIndex: descriptor.gradientStopIndex ?? candidate.target.gradientStopIndex } : {}) };
   }
@@ -165,7 +172,7 @@ export function createPaintEditorEngine(ports) {
     return next !== false && (!previous ? next === null : next?.index === previous.index && Object.is(next.identity, previous.identity));
   }
   function project(candidate, captured, ui, target = candidate.target) {
-    return ports.project(captured, target, ui, { isCurrent: () => current(candidate),
+    return ports.project(captured, target, { ...ui, ...pickerContext(candidate, target) }, { isCurrent: () => current(candidate),
       ...(captured.request.collection === 'selectionColors' ? { selectionStyle: candidate.selectionStyle } : {}) });
   }
   function planned(candidate, captured, protocol, mutate, lifecycle) {
@@ -197,6 +204,7 @@ export function createPaintEditorEngine(ports) {
       result = ports.finish(captured, active.handle, reason, protocol);
       return !asynchronous(result) && !!result && completionStatuses.has(result.status) && result.accepted === true;
     });
+    if (!accepted || result?.status === 'cancelled') candidate.position = active.initialPosition;
     if (!accepted) { release(active, reason);return rejected(); }
     if (!publish(candidate)) return Object.freeze({ status: 'released', accepted: false });
     return Object.freeze({ status: result.status, accepted: true });
@@ -273,7 +281,7 @@ export function createPaintEditorEngine(ports) {
         return null;
       }
       gesture = { token: `paint-gesture:${++sequence}`, editor: candidate, handle: started.handle,
-        control: Object.freeze({ ...control }), stop };
+        control: Object.freeze({ ...control }), stop, initialPosition: candidate.position };
       return Object.freeze({ token: gesture.token, value: started.value });
     },
     preview(token, interactionToken, value, operation) {
@@ -282,15 +290,24 @@ export function createPaintEditorEngine(ports) {
         || !operationCurrent(candidate, operation)) return Object.freeze({ valid: false, accepted: false });
       const ui = ports.readUi(token);
       if (!operationCurrent(candidate, operation)) return Object.freeze({ valid: false, accepted: false });
-      let outcome;
+      let outcome, position;
       const accepted = run(candidate, token, { ...active.control, kind: 'preview', control: active.control.kind }, (captured, protocol) => {
         if (!stopMatches(candidate, captured, active.control, active.stop) || !protocol.isCurrent()) return false;
         outcome = planned(candidate, captured, protocol,
-          paint => ports.values.value(paint, active.control, value, contextFor(candidate, ui, active.control)),
+          paint => {
+            const edit = ports.values.value(paint, active.control, value, contextFor(candidate, ui, active.control));
+            position ??= edit?.pickerPosition;
+            return edit;
+          },
           { kind: 'preview', handle: active.handle, control: active.control });
         return outcome.accepted;
       });
       if (!accepted || !outcome?.valid || !operationCurrent(candidate, operation)) return Object.freeze({ valid: outcome?.valid === true, accepted: false });
+      if (position) {
+        candidate.position = { stop: active.control.gradientStopIndex ?? candidate.target.gradientStopIndex, value: position };
+      } else if (active.control.kind === 'field' && active.control.field !== 'opacity') {
+        candidate.position = null;
+      }
       let nextUi, control;
       if (outcome.activeIndex !== undefined) {
         nextUi = { activeGradientStop: outcome.activeIndex };

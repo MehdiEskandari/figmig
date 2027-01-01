@@ -1,4 +1,4 @@
-import { COLOR_MODELS, colorModelLabelForValue } from './color-model-data.js';
+import { COLOR_MODELS, colorModelLabelForValue, pickerHsv } from './color-model-data.js';
 import { APPEARANCE_BLEND_MODE_GROUPS } from './inspector-options-data.js';
 import { imageEditorScaleMode } from './image-toolbar-presets.js';
 import { paintColorVariableId } from '../data/paint-variable-bindings.js';
@@ -143,7 +143,7 @@ export function createPaintEditorPresentation(deps) {
     const drawGradient = variant.name === 'drawColor' && tab === 'libraries';
     const item = drawGradient && !text(raw.type).toUpperCase().startsWith('GRADIENT') ? deps.defaultPaintForType('GRADIENT_LINEAR', raw) : raw;
     const color = guide ? deps.normalizeLayoutGuide(item).color : deps.paintDisplayColor(item, 'rgba(255,255,255,1)');
-    const rgb = deps.rgbaParts(color), hsv = deps.rgbToHsv(rgb), opacity = clamp(guide ? rgb.a : item.opacity ?? 1, 0, 1);
+    const rgb = deps.rgbaParts(color), hsv = pickerHsv(rgb, ui.pickerPosition, deps.rgbToHsv), opacity = clamp(guide ? rgb.a : item.opacity ?? 1, 0, 1);
     const hueRgb = deps.hsvToRgb(hsv.h, 1, 1), thumbColor = deps.rgbaFromParts({ ...rgb, a: opacity });
     const rawType = text(guide ? 'SOLID' : item.type || 'SOLID').toUpperCase();
     const gradient = rawType.startsWith('GRADIENT'), type = gradient ? 'GRADIENT_LINEAR' : rawType, media = ['IMAGE', 'VIDEO'].includes(type), pattern = type === 'PATTERN', stopPicker = variant.name === 'gradientStop';
@@ -152,7 +152,7 @@ export function createPaintEditorPresentation(deps) {
     const model = variant.allowColorModelMenu === false ? 'hex' : ui.model || 'hex';
     const fields = [];
     if (model === 'rgb') fields.push(...[['r', rgb.r, 'Red'], ['g', rgb.g, 'Green'], ['b', rgb.b, 'Blue']].map(([key, value, label]) => field(key, value, label, editable, 'spinbutton')));
-    else if (model === 'hsl') { const hsl = deps.utils.rgbToHsl(rgb);fields.push(field('h', Math.round(hsl.h), 'Hue', editable, 'spinbutton'), field('s', Math.round(hsl.s * 100), 'Saturation', editable, 'spinbutton'), field('l', Math.round(hsl.l * 100), 'Lightness', editable, 'spinbutton')); }
+    else if (model === 'hsl') { const hsl = deps.utils.rgbToHsl(rgb);fields.push(field('h', Math.round(hsl.s ? hsl.h : hsv.h), 'Hue', editable, 'spinbutton'), field('s', Math.round(hsl.s * 100), 'Saturation', editable, 'spinbutton'), field('l', Math.round(hsl.l * 100), 'Lightness', editable, 'spinbutton')); }
     else if (model === 'hsb') fields.push(field('h', Math.round(hsv.h), 'Hue', editable, 'spinbutton'), field('s', Math.round(hsv.s * 100), 'Saturation', editable, 'spinbutton'), field('b', Math.round(hsv.v * 100), 'Brightness', editable, 'spinbutton'));
     else if (model === 'css') fields.push(field('css', opacity >= 1 ? `#${deps.colorHexToken(color)}` : thumbColor, 'CSS color', editable));
     else fields.push(field('hex', deps.colorHexToken(color), 'Color', editable, 'spinbutton'));

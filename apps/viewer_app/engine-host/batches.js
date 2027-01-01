@@ -1077,6 +1077,8 @@ export function hasVisibleGradientStops(colors, color0, color1) {
 }
 
 export function buildCameraSignature(camera) {
+  // A fractional zoom change of 0.00048 is 24 screen pixels at x = 50,000.
+  // Never reuse a previous projection for a numerically different camera.
   return [
     Number(camera?.panX) || 0,
     Number(camera?.panY) || 0,
@@ -1084,7 +1086,7 @@ export function buildCameraSignature(camera) {
     Number(camera?.viewportWidth) || 0,
     Number(camera?.viewportHeight) || 0,
     Number(camera?.dpr) || 1,
-  ].map((value) => Math.round(value * 1000) / 1000).join('|');
+  ].join('|');
 }
 
 export function buildResourceSignature(resources) {

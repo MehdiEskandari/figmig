@@ -1,5 +1,10 @@
-import { CANVAS_ZOOM_MAX_SCALE, CANVAS_ZOOM_MIN_SCALE, HANDLE_CODE_NONE, HANDLE_CODE_TO_NAME, HANDLE_NAME_TO_CODE } from './constants.js';
+import { CANVAS_ZOOM_MAX_SCALE, CANVAS_ZOOM_MIN_SCALE, DOCUMENT_RESIZE_MIN_SIZE, HANDLE_CODE_NONE, HANDLE_CODE_TO_NAME, HANDLE_NAME_TO_CODE } from './constants.js';
 import { clamp, normalizeInteractionRect, normalizeRect, roundMetric } from './geometry.js';
+
+export function cameraZoom(value, previous = 1) {
+  const scale = Number(value);
+  return Number.isFinite(scale) ? clamp(scale, CANVAS_ZOOM_MIN_SCALE, CANVAS_ZOOM_MAX_SCALE) : previous;
+}
 
 export function alignFloor(value, step) {
   return Math.floor(value / step) * step;
@@ -32,10 +37,12 @@ export function projectViewportPointToScene(camera, viewportX, viewportY, bounds
   const worldX = safeBounds.x + clamp(sceneX, 0, safeBounds.w);
   const worldY = safeBounds.y + clamp(sceneY, 0, safeBounds.h);
   return {
-    sceneX: roundMetric(sceneX),
-    sceneY: roundMetric(sceneY),
-    worldX: roundMetric(worldX),
-    worldY: roundMetric(worldY),
+    // Round at the model commit boundary only. At 256×, 0.01 document
+    // units span 2.56 screen pixels and skip real pointer positions.
+    sceneX,
+    sceneY,
+    worldX,
+    worldY,
     bounds: safeBounds,
   };
 }
@@ -106,12 +113,11 @@ export function computeFitCameraToSceneBounds(camera, bounds, insets, paddingX =
   const viewportHeight = Math.max(Number(camera?.viewportHeight) || 0, 1);
   const usableWidth = Math.max(viewportWidth - safeInsets.left - safeInsets.right, 1);
   const usableHeight = Math.max(viewportHeight - safeInsets.top - safeInsets.bottom, 1);
-  const fitScale = Math.max(
+  const fitScale = cameraZoom(
     Math.min(
       (usableWidth - Math.max(Number(paddingX) || 0, 0) * 2) / safeBounds.w,
       (usableHeight - Math.max(Number(paddingTop) || 0, 0) - Math.max(Number(paddingBottom) || 0, 0)) / safeBounds.h,
     ),
-    CANVAS_ZOOM_MIN_SCALE,
   );
   return {
     fitScale,
@@ -137,7 +143,7 @@ export function computeZoomCameraAboutViewportPoint(camera, nextScale, viewportX
   const zoom = f32(clamp(f32(Number(camera?.zoom) || minScale), minScale, maxScale));
   const panX = f32(camera?.panX);
   const panY = f32(camera?.panY);
-  const clampedScale = f32(clamp(f32(Number(nextScale) || zoom), minScale, maxScale));
+  const clampedScale = f32(cameraZoom(nextScale, zoom));
   const insetLeft = f32(safeInsets.left);
   const insetTop = f32(safeInsets.top);
   const stageX = f32(f32(viewportX) - insetLeft);
@@ -255,8 +261,8 @@ export function selectionHandleEntries(rect, mode = 'all') {
 }
 
 export function hitTestInteractionNodes(interactionNodes, worldX, worldY) {
-  const hitX = roundMetric(Number(worldX) || 0);
-  const hitY = roundMetric(Number(worldY) || 0);
+  const hitX = Number(worldX) || 0;
+  const hitY = Number(worldY) || 0;
   const nodes = Array.isArray(interactionNodes) ? interactionNodes : [];
   for (let index = nodes.length - 1; index >= 0; index -= 1) {
     const entry = nodes[index];
@@ -298,8 +304,9 @@ export function selectionHandleCodeForViewportPoint(camera, selectedRect, showSe
 }
 
 export function resizeRectWithHandle(originRect, handleCode, worldX, worldY, modifiers = {}) {
-  const minSize = 8;
-  const origin = normalizeRect(originRect) || { x: 0, y: 0, w: 1, h: 1 };
+  const minSize = Math.max(Number(modifiers.minSize) || 0, DOCUMENT_RESIZE_MIN_SIZE);
+  const origin = normalizeRect(originRect);
+  if (!origin) return null;
   const handle = handleNameFromCode(handleCode);
   if (!handle) {
     return {
@@ -356,9 +363,13 @@ export function resizeRectWithHandle(originRect, handleCode, worldX, worldY, mod
       width = Math.max(width, height * aspectRatio);
       height = Math.max(width / aspectRatio, minSize);
     } else if (handle.includes('w') || handle.includes('e')) {
-      height = Math.max(width / aspectRatio, minSize);
+      // A constrained side resize must also respect the minimum on its
+      // dependent axis. Clamping only that axis squashes thin objects.
+      width = Math.max(width, minSize * aspectRatio);
+      height = width / aspectRatio;
     } else if (handle.includes('n') || handle.includes('s')) {
-      width = Math.max(height * aspectRatio, minSize);
+      height = Math.max(height, minSize / aspectRatio);
+      width = height * aspectRatio;
     }
 
     if (fromCenter) {

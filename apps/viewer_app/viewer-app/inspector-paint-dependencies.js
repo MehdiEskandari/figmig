@@ -108,6 +108,7 @@ export function createInspectorPaintDependencies(native) {
     function page(id) {
       return id === context.pageId ? add('page', id)?.record : guarded('page', id, native.readPage(id));
     }
+    const hierarchyByPage = new Map();
     function visit(owner, id) {
       const key = keyOf({ owner, id });
       if (visiting.has(key)) { invalid = true;return; }
@@ -118,7 +119,7 @@ export function createInspectorPaintDependencies(native) {
       if (record.pageId === context.pageId) add(owner, id, record);
       else if (owner === 'document') guarded('document', id, read);else { invalid = true;return; }
       visiting.add(key);page(record.pageId);
-      const parent = native.parentTarget(owner, record);
+      const parent = native.parentTarget(owner, record, hierarchyByPage);
       if (record.parentId && record.parentId !== record.pageId && (!parent || !nodeOwners.has(parent.owner) || parent.id !== record.parentId)) invalid = true;
       if (parent) { parents.set(key, { owner: parent.owner, id: parent.id });visit(parent.owner, parent.id); }
       for (const ref of [record.sourceNodeId, record.originInstanceId, record.symbolId].filter(Boolean)) if (ref !== id) visit('document', String(ref));
@@ -133,18 +134,20 @@ export function createInspectorPaintDependencies(native) {
     const originalTargets = Object.hasOwn(input, 'targets') ? input.targets : nodeSources.map(({ owner, id }) => ({ owner, id }));
     if (!Array.isArray(originalTargets) || Object.hasOwn(input, 'targets') && !originalTargets.length
       || originalTargets.some(value => !nodeOwners.has(value?.owner) || typeof value.id !== 'string' || !value.id
-        || !nodeSources.some(source => keyOf(source) === keyOf(value)))
-      || new Set(originalTargets.map(keyOf)).size !== originalTargets.length) return null;
-    if (Object.hasOwn(input, 'targets') && input.slots.some(slot => !originalTargets.some(value => keyOf(value) === keyOf(slot)))) return null;
+        || !all.has(keyOf(value)))) return null;
+    const targetKeys = new Set(originalTargets.map(keyOf));
+    if (targetKeys.size !== originalTargets.length) return null;
+    if (Object.hasOwn(input, 'targets') && input.slots.some(slot => !targetKeys.has(keyOf(slot)))) return null;
     let primary;
     if (input.request.collection === 'selectionColors') {
       const usage = input.scope?.usages?.[0];primary = usage ? { owner: usage.owner, id: usage.nodeId } : null;
       if (!primary || !input.slots.some(slot => keyOf(slot) === keyOf(primary))) return null;
     } else primary = native.capturePrimary(input, context);
     if (primary && (!nodeOwners.has(primary.owner) || typeof primary.id !== 'string' || !primary.id)) return null;
-    if (Object.hasOwn(input, 'targets') && (!primary || !originalTargets.some(value => keyOf(value) === keyOf(primary)))) return null;
+    if (Object.hasOwn(input, 'targets') && (!primary || !targetKeys.has(keyOf(primary)))) return null;
     for (const value of nodeSources) visit(value.owner, value.id);
     if (primary) visit(primary.owner, primary.id);
+    hierarchyByPage.clear();
     page(context.pageId);
     for (const item of catalog.styles) if (!item?.id || !add('style', item.id, item)) invalid = true;
     for (const item of catalog.variables) if (!item?.id || !add('variable', item.id, item)) invalid = true;

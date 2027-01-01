@@ -373,7 +373,7 @@ export function appendSelectionHandleCommands(commands, rect, zoom, mode = 'all'
     const x = centerX - half;
     const y = centerY - half;
     commands.push({
-      kind: 'fillRoundRect',
+      kind: 'fillRect',
       x,
       y,
       w: size,
