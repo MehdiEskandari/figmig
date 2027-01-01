@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM document_updates\n            WHERE document_id = $1 AND page_id = $2 AND batch_seq <= $3\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "62ee2525871fd51677d7785d22e4608b3502f63b67089e07c7bfa3e9574a76a1"
+}

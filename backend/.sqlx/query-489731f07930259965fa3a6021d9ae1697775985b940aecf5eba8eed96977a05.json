@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT COUNT(*)                                                AS \"n!: i64\",\n               COUNT(*) FILTER (WHERE revoked_at IS NULL\n                                  AND (expires_at IS NULL\n                                       OR expires_at > now()))         AS \"active!: i64\"\n        FROM share_tokens\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "active!: i64",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "489731f07930259965fa3a6021d9ae1697775985b940aecf5eba8eed96977a05"
+}

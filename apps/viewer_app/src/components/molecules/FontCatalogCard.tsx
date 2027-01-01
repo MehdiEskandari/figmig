@@ -1,0 +1,7 @@
+import type { FontCatalogRow } from '../../features/missing-fonts/types';
+const previews=[['font-preview-display','ABC - abc'],['font-preview-text','Design with Figmig'],['font-preview-numbers','1234567890'],['font-preview-symbols','!@#$%^&*()-+'],['font-preview-symbols','?.,{}[]\\|/`~+_']];
+export function FontCatalogCard({row,missingContext,onSelect}:{row:FontCatalogRow;missingContext:boolean;onSelect():void}) { return <div className={`font-card ${row.installed===false?'is-missing':''}${row.selected?' is-selected':''}${missingContext?' is-missing-fonts-context':''}`} data-font-sample-node-id={row.sampleNodeId} role="button" tabIndex={0} onClick={onSelect} onKeyDown={event=>{event.stopPropagation();if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();onSelect();}}}>
+  <div className="font-row"><div className="font-name">{row.family}</div><span className={`font-status ${row.installed===true?'is-installed':row.installed===false?'is-missing':''}`}>{row.statusLabel}</span></div>
+  <div className="font-meta-row">{row.count.toLocaleString()} text layers · {row.styles}</div><div className="font-meta-row">{row.statusMessage}</div>
+  <div className="font-preview" style={{fontFamily:row.preview.family,fontWeight:row.preview.weight,fontStyle:row.preview.style,fontSynthesis:'none'}}>{previews.map(([className,text],index)=><div key={index} className={className}>{text}</div>)}</div>
+</div>; }

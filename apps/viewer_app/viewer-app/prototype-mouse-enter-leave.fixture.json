@@ -1,0 +1,125 @@
+{
+  "source": {
+    "archiveJobId": "30e2eb6936be4fc99413837db6a934d2",
+    "archiveShard": "manifest-nodes/00002.json",
+    "pageId": "0:2",
+    "componentSetId": "1:10600"
+  },
+  "nodes": [
+    {
+      "id": "1:10601",
+      "name": "Size=xs, State=Default",
+      "type": "SYMBOL",
+      "pageId": "0:2",
+      "parentId": "1:10600",
+      "x": 1400,
+      "y": 636,
+      "width": 24,
+      "height": 24,
+      "prototypeInteractions": [
+        {
+          "id": "8642:443190",
+          "event": {
+            "interactionType": "MOUSE_ENTER"
+          },
+          "actions": [
+            {
+              "destinationId": "1:10628",
+              "navigationType": "SWAP_STATE",
+              "connectionType": "INTERNAL_NODE",
+              "transitionType": "DISSOLVE",
+              "transitionDuration": 0.1,
+              "easingType": "OUT_CUBIC",
+              "easingFunction": [0, 0, 0.58, 1],
+              "resetVideoPosition": false
+            }
+          ],
+          "stateManagementVersion": 1
+        }
+      ]
+    },
+    {
+      "id": "1:10628",
+      "name": "Size=xs, State=Hover",
+      "type": "SYMBOL",
+      "pageId": "0:2",
+      "parentId": "1:10600",
+      "x": 1400,
+      "y": 735,
+      "width": 24,
+      "height": 24,
+      "prototypeInteractions": [
+        {
+          "id": "8642:443194",
+          "event": {
+            "interactionType": "ON_CLICK"
+          },
+          "actions": [
+            {
+              "destinationId": "1:10610",
+              "navigationType": "SWAP_STATE",
+              "connectionType": "INTERNAL_NODE",
+              "transitionType": "DISSOLVE",
+              "transitionDuration": 0.1,
+              "easingType": "LINEAR",
+              "easingFunction": [0, 0, 1, 1],
+              "resetVideoPosition": false
+            }
+          ],
+          "stateManagementVersion": 1
+        },
+        {
+          "id": "8642:443197",
+          "event": {
+            "interactionType": "MOUSE_LEAVE"
+          },
+          "actions": [
+            {
+              "destinationId": "1:10601",
+              "navigationType": "SWAP_STATE",
+              "connectionType": "INTERNAL_NODE",
+              "transitionType": "SMART_ANIMATE",
+              "transitionDuration": 0.1,
+              "easingType": "IN_CUBIC",
+              "easingFunction": [0.42, 0, 1, 1]
+            }
+          ],
+          "stateManagementVersion": 1
+        }
+      ]
+    },
+    {
+      "id": "1:10657",
+      "name": "_Avatar add button",
+      "type": "INSTANCE",
+      "pageId": "0:2",
+      "parentId": "1:10644",
+      "symbolId": "1:10601",
+      "x": 3648,
+      "y": 636,
+      "width": 24,
+      "height": 24,
+      "prototypeInteractions": [
+        {
+          "id": "8642:443190",
+          "event": {
+            "interactionType": "MOUSE_ENTER"
+          },
+          "actions": [
+            {
+              "destinationId": "1:10628",
+              "navigationType": "SWAP_STATE",
+              "connectionType": "INTERNAL_NODE",
+              "transitionType": "DISSOLVE",
+              "transitionDuration": 0.1,
+              "easingType": "OUT_CUBIC",
+              "easingFunction": [0, 0, 0.58, 1],
+              "resetVideoPosition": false
+            }
+          ],
+          "stateManagementVersion": 1
+        }
+      ]
+    }
+  ]
+}

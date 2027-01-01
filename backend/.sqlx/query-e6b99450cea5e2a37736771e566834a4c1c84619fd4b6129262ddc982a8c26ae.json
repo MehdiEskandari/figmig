@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                a.id AS \"authorization_id!: Uuid\",\n                ap.id AS \"app_id!: Uuid\",\n                ap.name AS \"app_name!: String\",\n                ap.homepage_url AS \"app_homepage_url?: String\",\n                ap.logo_url AS \"app_logo_url?: String\",\n                a.scopes AS \"scopes!: Vec<String>\",\n                a.created_at AS \"created_at!: DateTime<Utc>\",\n                (\n                    SELECT MAX(t.last_used_at)\n                    FROM oauth_access_tokens t\n                    WHERE t.authorization_id = a.id\n                ) AS \"last_used_at?: DateTime<Utc>\"\n            FROM oauth_authorizations a\n            JOIN oauth_apps ap ON ap.id = a.app_id\n            WHERE a.user_id = $1 AND a.revoked_at IS NULL\n            ORDER BY a.created_at DESC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "authorization_id!: Uuid",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "app_id!: Uuid",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "app_name!: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "app_homepage_url?: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "app_logo_url?: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "scopes!: Vec<String>",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at!: DateTime<Utc>",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 7,
+        "name": "last_used_at?: DateTime<Utc>",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "e6b99450cea5e2a37736771e566834a4c1c84619fd4b6129262ddc982a8c26ae"
+}

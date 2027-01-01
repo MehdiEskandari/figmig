@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO document_snapshots\n                    (document_id, page_id, snapshot_seq, s3_key, byte_len)\n                VALUES ($1, $2, $3, $4, $5)\n                ON CONFLICT (document_id, page_id, snapshot_seq) DO NOTHING\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4495f4bd9b4a6e4fcf4c0fbb9e0f4cb4bd72ef80fa2fab67b24d0b27678a4ed8"
+}

@@ -1,0 +1,74 @@
+[package]
+name = "figma-api"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "figma_api"
+path = "src/lib.rs"
+
+[[bin]]
+name = "figma-api"
+path = "src/main.rs"
+
+[dependencies]
+figma-domain = { workspace = true }
+figma-protocol = { workspace = true }
+figma-storage = { workspace = true }
+figma-auth = { workspace = true }
+figma-observability = { workspace = true }
+figma-email = { workspace = true }
+figma-crdt = { path = "../figma-crdt" }
+tokio = { workspace = true }
+axum = { workspace = true }
+tower = { workspace = true }
+tower-http = { workspace = true }
+hyper = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+sqlx = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+async-nats = { workspace = true }
+deadpool-redis = { workspace = true }
+redis = { workspace = true }
+metrics = { workspace = true }
+# M13.23: PAT secret generation + hashing
+sha2 = { workspace = true }
+# M0+: Stripe webhook signature verification (HMAC-SHA256).
+hmac = { workspace = true }
+aes-gcm = { workspace = true }
+base64 = { workspace = true }
+rand = { workspace = true }
+# M14.2: avatar uploads need ByteStream
+aws-sdk-s3 = { workspace = true }
+# M14.3: thumbnail backfill fetches manifests over HTTP
+reqwest = { workspace = true }
+# M14.7: TOTP enrollment + verification
+totp-rs = { workspace = true }
+emojis = { workspace = true }
+[dev-dependencies]
+tokio = { workspace = true }
+tower = { workspace = true }
+http-body-util = "0.1"
+rsa = "0.9"
+rand = { workspace = true }
+deadpool-redis = { workspace = true }
+redis = { workspace = true }
+figma-auth = { workspace = true }
+figma-storage = { workspace = true }
+figma-converter = { path = "../figma-converter" }
+figma-worker = { path = "../figma-worker" }
+sqlx = { workspace = true }
+yrs = { workspace = true }
+zstd = { workspace = true }
+futures = { workspace = true }

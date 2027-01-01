@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Figmig Board</title>
+  <!-- ── Auth gate ─────────────────────────────────────────────
+       Identical synchronous pattern the other apps use: bail to
+       /login before the body renders if there's no usable token
+       in tab-scoped sessionStorage. Keeps us out of "flash of unauth content"
+       territory and avoids late-flickering the canvas chrome.
+       ────────────────────────────────────────────────────── -->
+  <script>
+    (function () {
+      function readActiveFromAccounts() {
+        try {
+          window.localStorage.removeItem('figma.accounts');
+          var raw = window.sessionStorage.getItem('figma.accounts');
+          if (!raw) return null;
+          var arr = JSON.parse(raw);
+          if (!Array.isArray(arr)) return null;
+          var active = arr.find(function (a) { return a && a.active; });
+          return active && active.access_token ? active : null;
+        } catch (_) { return null; }
+      }
+      function valid(tok) {
+        return tok && typeof tok.access_token === 'string'
+          && typeof tok.expires_at === 'number'
+          && tok.expires_at >= Date.now();
+      }
+      try {
+        // Pre-hardening builds persisted bearer credentials. Delete that copy,
+        // but never import it back into the active session.
+        window.localStorage.removeItem('figma.auth');
+        var raw = window.sessionStorage.getItem('figma.auth');
+        var parsed = raw ? JSON.parse(raw) : null;
+        if (valid(parsed)) return;
+        var active = readActiveFromAccounts();
+        if (valid(active)) {
+          window.sessionStorage.setItem('figma.auth', JSON.stringify({
+            access_token: active.access_token,
+            expires_at: active.expires_at,
+          }));
+          return;
+        }
+      } catch (_err) { /* fall through to redirect */ }
+      document.documentElement.style.visibility = 'hidden';
+      var here = window.location.pathname + window.location.search + window.location.hash;
+      window.location.replace('/login/?return=' + encodeURIComponent(here));
+    })();
+  </script>
+  <style>
+    /* ── Reset ───────────────────────────────────────────── */
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; height: 100%; background: #1e1e1e; color: #e6e6e6; font-family: 'Inter', system-ui, -apple-system, sans-serif; overflow: hidden; }
+
+    /* ── Header ──────────────────────────────────────────── */
+    .board-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 44px;
+      padding: 0 14px;
+      background: #2c2c2c;
+      border-bottom: 1px solid #1a1a1a;
+      position: relative;
+      z-index: 2;
+    }
+    .board-header-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .board-back {
+      color: #9b9b9b;
+      text-decoration: none;
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      transition: background 120ms;
+    }
+    .board-back:hover { background: #383838; color: #e6e6e6; }
+    .board-title {
+      font-size: 13px;
+      font-weight: 500;
+      color: #f0f0f0;
+      background: transparent;
+      border: 1px solid transparent;
+      padding: 4px 8px;
+      border-radius: 4px;
+      min-width: 120px;
+      max-width: 320px;
+      outline: none;
+    }
+    .board-title:hover, .board-title:focus { border-color: #444; background: #1e1e1e; }
+    .board-header-right { color: #6b6b6b; font-size: 11px; }
+
+    /* ── Canvas wrapper ──────────────────────────────────── */
+    .board-canvas-wrap {
+      position: absolute;
+      top: 44px;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      overflow: hidden;
+      /* subtle dot grid so the board feels infinite */
+      background:
+        radial-gradient(circle, #2e2e2e 1px, transparent 1px) 0 0 / 24px 24px,
+        #1a1a1a;
+    }
+    canvas.board-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: default;
+    }
+    canvas.board-canvas.dragging { cursor: grabbing; }
+
+    /* ── Toolbar ─────────────────────────────────────────── */
+    .board-toolbar {
+      position: absolute;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      background: #2c2c2c;
+      border: 1px solid #1a1a1a;
+      border-radius: 10px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.55), 0 2px 6px rgba(0,0,0,0.4);
+      z-index: 3;
+    }
+    .tool-button {
+      background: #383838;
+      color: #e6e6e6;
+      border: 1px solid #1a1a1a;
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: background 120ms;
+    }
+    .tool-button:hover { background: #444; }
+    .tool-divider { width: 1px; height: 22px; background: #1a1a1a; }
+    .swatch {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: transform 120ms;
+    }
+    .swatch:hover { transform: scale(1.1); }
+    .swatch.is-active { border-color: #f0f0f0; }
+
+    /* ── Edit-text overlay ───────────────────────────────── */
+    .board-edit-textarea {
+      position: absolute;
+      background: rgba(255,255,255,0.96);
+      color: #1a1a1a;
+      border: 2px solid #0d99ff;
+      border-radius: 4px;
+      padding: 6px 8px;
+      font-family: inherit;
+      font-size: 13px;
+      line-height: 1.35;
+      resize: none;
+      outline: none;
+      z-index: 4;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    }
+  </style>
+</head>
+<body>
+  <header class="board-header">
+    <div class="board-header-left">
+      <a class="board-back" href="/files/" data-board-back>← Back to files</a>
+      <input
+        class="board-title"
+        type="text"
+        value="Untitled board"
+        spellcheck="false"
+        aria-label="Document title"
+        data-board-title
+      >
+    </div>
+    <div class="board-header-right" data-board-status>Loading…</div>
+  </header>
+  <div class="board-canvas-wrap">
+    <canvas class="board-canvas" data-board-canvas></canvas>
+  </div>
+  <div class="board-toolbar" role="toolbar" aria-label="Board toolbar">
+    <button class="tool-button" type="button" data-board-add-sticky>+ Sticky note</button>
+    <button class="tool-button" type="button" data-board-add-text>+ Text</button>
+    <span class="tool-divider"></span>
+    <button class="swatch" type="button" style="background:#ffe066" data-color="#ffe066" aria-label="Yellow"></button>
+    <button class="swatch" type="button" style="background:#ff8787" data-color="#ff8787" aria-label="Red"></button>
+    <button class="swatch" type="button" style="background:#74c0fc" data-color="#74c0fc" aria-label="Blue"></button>
+    <button class="swatch" type="button" style="background:#b197fc" data-color="#b197fc" aria-label="Purple"></button>
+    <button class="swatch" type="button" style="background:#8ce99a" data-color="#8ce99a" aria-label="Green"></button>
+  </div>
+
+  <script>
+    'use strict';
+    // ── State ───────────────────────────────────────────────
+    // The whole board lives in `state.notes`. Each note is an
+    // axis-aligned rectangle with a colour and a text body.
+    // Persistence is intentionally crude for M0: stash the JSON
+    // under a per-document localStorage key. A follow-up wires
+    // this to /v1/documents/<id>/snapshots so boards can be
+    // shared between sessions.
+    const STICKY_W = 200;
+    const STICKY_H = 160;
+    const TEXT_W = 200;
+    const TEXT_H = 60;
+    const COLORS = ['#ffe066', '#ff8787', '#74c0fc', '#b197fc', '#8ce99a'];
+
+    const state = {
+      docId: null,
+      docName: 'Untitled board',
+      kind: 'board',
+      activeColor: COLORS[0],
+      notes: [],         // [{ id, kind: 'sticky'|'text', x, y, w, h, color, text }]
+      drag: null,        // { id, dx, dy } while pointer is down
+      editing: null,     // id of note whose text is being edited
+    };
+
+    // ── Auth helper ────────────────────────────────────────
+    function authToken() {
+      try {
+        window.localStorage.removeItem('figma.auth');
+        const raw = window.sessionStorage.getItem('figma.auth');
+        const parsed = raw ? JSON.parse(raw) : null;
+        return parsed && parsed.access_token ? parsed.access_token : null;
+      } catch (_) { return null; }
+    }
+
+    function redirectToLogin() {
+      const here = window.location.pathname + window.location.search + window.location.hash;
+      window.location.replace('/login/?return=' + encodeURIComponent(here));
+    }
+
+    async function apiFetch(path, init) {
+      const tok = authToken();
+      if (!tok) { redirectToLogin(); return null; }
+      const headers = Object.assign({}, (init && init.headers) || {}, {
+        'Authorization': 'Bearer ' + tok,
+      });
+      if (init && init.body && !headers['Content-Type']) {
+        headers['Content-Type'] = 'application/json';
+      }
+      const apiBase = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+        ? 'http://127.0.0.1:8080'
+        : '';
+      const res = await fetch(apiBase + path, Object.assign({}, init, { headers }));
+      if (res.status === 401) { redirectToLogin(); return null; }
+      return res;
+    }
+
+    // ── Document id ────────────────────────────────────────
+    // We accept any of:
+    //   /board/<uuid>            (path)
+    //   /board/?doc=<uuid>       (query)
+    //   /board/#<uuid>           (hash)
+    // First non-empty one wins. UUIDs aren't strictly validated
+    // here — the backend will 404 on garbage and the auth gate
+    // already kicked unauth callers out before we ran.
+    function readDocId() {
+      const path = window.location.pathname.replace(/^\/board\/?/, '');
+      const trimmed = path.replace(/\/$/, '');
+      if (trimmed) return trimmed.split('/')[0];
+      const q = new URLSearchParams(window.location.search);
+      if (q.get('doc')) return q.get('doc');
+      if (window.location.hash) return window.location.hash.replace(/^#/, '');
+      return null;
+    }
+
+    // ── Persistence ────────────────────────────────────────
+    function notesKey(docId) { return 'figma.board.' + docId + '.notes'; }
+
+    function saveNotes() {
+      if (!state.docId) return;
+      try {
+        window.localStorage.setItem(
+          notesKey(state.docId),
+          JSON.stringify(state.notes),
+        );
+      } catch (_) { /* quota errors are surfaced to the user via header status below */ }
+    }
+
+    function loadNotes() {
+      if (!state.docId) return [];
+      try {
+        const raw = window.localStorage.getItem(notesKey(state.docId));
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (_) { return []; }
+    }
+
+    // ── Bootstrap ──────────────────────────────────────────
+    async function bootstrap() {
+      const statusEl = document.querySelector('[data-board-status]');
+      const titleEl = document.querySelector('[data-board-title]');
+      state.docId = readDocId();
+      if (!state.docId) {
+        statusEl.textContent = 'No document id';
+        return;
+      }
+      // Hit GET /v1/documents/<id> to verify access AND pull the
+      // current name. 401 → bounced to login by apiFetch; 404 →
+      // surfaced as the header status so the user knows what's
+      // happening.
+      const res = await apiFetch('/v1/documents/' + encodeURIComponent(state.docId));
+      if (!res) return;
+      if (!res.ok) {
+        statusEl.textContent = 'Document ' + res.status;
+        return;
+      }
+      const doc = await res.json();
+      state.docName = doc.name || 'Untitled board';
+      state.kind = doc.kind || 'design';
+      titleEl.value = state.docName;
+      if (state.kind !== 'board') {
+        // Render anyway — the user can still drop notes on top —
+        // but flag the mismatch in the header so it's not silent.
+        statusEl.textContent = 'kind=' + state.kind + ' (expected board)';
+      } else {
+        statusEl.textContent = 'Saved locally';
+      }
+      state.notes = loadNotes();
+      render();
+    }
+
+    // ── Canvas + rendering ─────────────────────────────────
+    const canvas = document.querySelector('[data-board-canvas]');
+    const ctx = canvas.getContext('2d');
+
+    function resize() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      render();
+    }
+    window.addEventListener('resize', resize);
+
+    function render() {
+      const rect = canvas.getBoundingClientRect();
+      ctx.clearRect(0, 0, rect.width, rect.height);
+      for (const n of state.notes) drawNote(n);
+    }
+
+    function drawNote(n) {
+      // Shadow first so the body covers the inner side cleanly.
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.35)';
+      ctx.shadowBlur = 12;
+      ctx.shadowOffsetY = 4;
+      if (n.kind === 'text') {
+        // Transparent text card — just colour the border.
+        ctx.fillStyle = 'rgba(20,20,20,0.85)';
+        roundRect(ctx, n.x, n.y, n.w, n.h, 4);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = n.color;
+        roundRect(ctx, n.x, n.y, n.w, n.h, 4);
+        ctx.fill();
+      }
+      ctx.restore();
+      // Body text
+      ctx.save();
+      ctx.fillStyle = n.kind === 'text' ? '#f0f0f0' : '#1a1a1a';
+      ctx.font = '13px Inter, system-ui, sans-serif';
+      ctx.textBaseline = 'top';
+      wrapText(ctx, n.text || (n.kind === 'text' ? 'Text' : 'Double-click to edit'), n.x + 12, n.y + 12, n.w - 24, 18);
+      ctx.restore();
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
+      const lines = String(text).split('\n');
+      let cursorY = y;
+      for (const line of lines) {
+        const words = line.split(' ');
+        let buf = '';
+        for (let i = 0; i < words.length; i++) {
+          const trial = buf ? buf + ' ' + words[i] : words[i];
+          if (ctx.measureText(trial).width > maxWidth && buf) {
+            ctx.fillText(buf, x, cursorY);
+            cursorY += lineHeight;
+            buf = words[i];
+          } else {
+            buf = trial;
+          }
+        }
+        if (buf) {
+          ctx.fillText(buf, x, cursorY);
+          cursorY += lineHeight;
+        }
+      }
+    }
+
+    function pointToNote(px, py) {
+      // Top-of-stack hit first — iterate in reverse so the most
+      // recently added note (visually on top) wins ties.
+      for (let i = state.notes.length - 1; i >= 0; i--) {
+        const n = state.notes[i];
+        if (px >= n.x && px <= n.x + n.w && py >= n.y && py <= n.y + n.h) {
+          return n;
+        }
+      }
+      return null;
+    }
+
+    function bringToFront(id) {
+      const idx = state.notes.findIndex((n) => n.id === id);
+      if (idx === -1 || idx === state.notes.length - 1) return;
+      const [n] = state.notes.splice(idx, 1);
+      state.notes.push(n);
+    }
+
+    // ── Pointer interactions ───────────────────────────────
+    canvas.addEventListener('pointerdown', (ev) => {
+      const rect = canvas.getBoundingClientRect();
+      const px = ev.clientX - rect.left;
+      const py = ev.clientY - rect.top;
+      const hit = pointToNote(px, py);
+      if (!hit) return;
+      bringToFront(hit.id);
+      state.drag = { id: hit.id, dx: px - hit.x, dy: py - hit.y };
+      canvas.setPointerCapture(ev.pointerId);
+      canvas.classList.add('dragging');
+      render();
+    });
+
+    canvas.addEventListener('pointermove', (ev) => {
+      if (!state.drag) return;
+      const rect = canvas.getBoundingClientRect();
+      const px = ev.clientX - rect.left;
+      const py = ev.clientY - rect.top;
+      const note = state.notes.find((n) => n.id === state.drag.id);
+      if (!note) return;
+      note.x = px - state.drag.dx;
+      note.y = py - state.drag.dy;
+      render();
+    });
+
+    function endDrag(ev) {
+      if (!state.drag) return;
+      state.drag = null;
+      canvas.classList.remove('dragging');
+      try { canvas.releasePointerCapture(ev.pointerId); } catch (_) { /* already released */ }
+      saveNotes();
+    }
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+
+    canvas.addEventListener('dblclick', (ev) => {
+      const rect = canvas.getBoundingClientRect();
+      const px = ev.clientX - rect.left;
+      const py = ev.clientY - rect.top;
+      const hit = pointToNote(px, py);
+      if (!hit) return;
+      openEditor(hit);
+    });
+
+    // ── Inline text editor ─────────────────────────────────
+    // Renders a positioned <textarea> over the note, focuses it,
+    // and writes the result back on blur. Keeps the canvas as
+    // the single source of truth for layout — the textarea is
+    // only borrowed for the duration of the edit.
+    function openEditor(note) {
+      if (state.editing) return;
+      state.editing = note.id;
+      const wrap = document.querySelector('.board-canvas-wrap');
+      const ta = document.createElement('textarea');
+      ta.className = 'board-edit-textarea';
+      ta.style.left = note.x + 'px';
+      ta.style.top = note.y + 'px';
+      ta.style.width = note.w + 'px';
+      ta.style.height = note.h + 'px';
+      ta.value = note.text || '';
+      wrap.appendChild(ta);
+      ta.focus();
+      ta.select();
+      ta.addEventListener('blur', () => commitEditor(ta, note));
+      ta.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape') {
+          ev.preventDefault();
+          ta.value = note.text || '';
+          ta.blur();
+        }
+        if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) {
+          ev.preventDefault();
+          ta.blur();
+        }
+      });
+    }
+
+    function commitEditor(ta, note) {
+      note.text = ta.value;
+      ta.remove();
+      state.editing = null;
+      render();
+      saveNotes();
+    }
+
+    // ── Toolbar wiring ─────────────────────────────────────
+    document.querySelector('[data-board-add-sticky]').addEventListener('click', () => {
+      addNote('sticky');
+    });
+    document.querySelector('[data-board-add-text]').addEventListener('click', () => {
+      addNote('text');
+    });
+    document.querySelectorAll('.swatch').forEach((el) => {
+      el.addEventListener('click', () => {
+        state.activeColor = el.getAttribute('data-color');
+        document.querySelectorAll('.swatch').forEach((s) => s.classList.remove('is-active'));
+        el.classList.add('is-active');
+      });
+    });
+    // Default-select the first swatch so the visible "active"
+    // chip matches `state.activeColor`.
+    const firstSwatch = document.querySelector('.swatch');
+    if (firstSwatch) firstSwatch.classList.add('is-active');
+
+    function addNote(kind) {
+      const rect = canvas.getBoundingClientRect();
+      const w = kind === 'text' ? TEXT_W : STICKY_W;
+      const h = kind === 'text' ? TEXT_H : STICKY_H;
+      // Drop the new note roughly mid-viewport with a small
+      // jitter so a click-spam doesn't stack notes on top of
+      // each other and look like nothing happened.
+      const jitter = (Math.random() - 0.5) * 60;
+      const note = {
+        id: 'n_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+        kind,
+        x: rect.width / 2 - w / 2 + jitter,
+        y: rect.height / 2 - h / 2 + jitter,
+        w,
+        h,
+        color: kind === 'text' ? '#1a1a1a' : state.activeColor,
+        text: '',
+      };
+      state.notes.push(note);
+      render();
+      saveNotes();
+    }
+
+    // ── Title rename ───────────────────────────────────────
+    // Commit on blur or Enter — we PATCH the doc with just the
+    // new name. 401 falls into apiFetch's redirect; anything
+    // else surfaces in the status pill so failures aren't
+    // silent.
+    const titleInput = document.querySelector('[data-board-title]');
+    async function commitTitle() {
+      const trimmed = titleInput.value.trim();
+      if (!trimmed) {
+        titleInput.value = state.docName;
+        return;
+      }
+      if (trimmed === state.docName) return;
+      const statusEl = document.querySelector('[data-board-status]');
+      statusEl.textContent = 'Saving…';
+      const res = await apiFetch('/v1/documents/' + encodeURIComponent(state.docId), {
+        method: 'PATCH',
+        body: JSON.stringify({ name: trimmed }),
+      });
+      if (!res) return;
+      if (res.ok) {
+        state.docName = trimmed;
+        statusEl.textContent = 'Saved';
+      } else {
+        statusEl.textContent = 'Save failed (' + res.status + ')';
+        titleInput.value = state.docName;
+      }
+    }
+    titleInput.addEventListener('blur', commitTitle);
+    titleInput.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') { ev.preventDefault(); titleInput.blur(); }
+      if (ev.key === 'Escape') { ev.preventDefault(); titleInput.value = state.docName; titleInput.blur(); }
+    });
+
+    // ── Kickoff ────────────────────────────────────────────
+    resize();
+    bootstrap();
+  </script>
+</body>
+</html>

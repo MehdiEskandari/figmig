@@ -1,0 +1,10 @@
+interface:
+  display_name: "Design with Figmig"
+  short_description: "Inspect Figmig context and guide design changes"
+  default_prompt: "Use $design-with-figmig to review the current Figmig selection and propose the next design changes."
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "figmig"
+      description: "Read the active Figmig file, page, and selection"
+      transport: "stdio"

@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT COUNT(*)                                                       AS \"n!: i64\",\n               COUNT(*) FILTER (WHERE created_at >= now() - interval '24 hours') AS \"last_24h!: i64\"\n        FROM workspace_audit_log\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "last_24h!: i64",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "06eb94b4044a4fa646cc7e149ea9c622cd9c2e42770cf75676a8865bc04403b4"
+}

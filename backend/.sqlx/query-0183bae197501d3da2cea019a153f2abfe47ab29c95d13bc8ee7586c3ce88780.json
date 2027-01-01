@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT batch_seq, payload\n            FROM document_updates\n            WHERE document_id = $1\n              AND page_id = $2\n              AND batch_seq > $3\n            ORDER BY batch_seq ASC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "batch_seq",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "payload",
+        "type_info": "Bytea"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "0183bae197501d3da2cea019a153f2abfe47ab29c95d13bc8ee7586c3ce88780"
+}

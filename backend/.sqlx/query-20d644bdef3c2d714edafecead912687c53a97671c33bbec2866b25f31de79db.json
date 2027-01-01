@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT snapshot_seq, s3_key\n            FROM document_snapshots\n            WHERE document_id = $1 AND page_id = $2\n            ORDER BY snapshot_seq DESC\n            LIMIT 1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "snapshot_seq",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "s3_key",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "20d644bdef3c2d714edafecead912687c53a97671c33bbec2866b25f31de79db"
+}

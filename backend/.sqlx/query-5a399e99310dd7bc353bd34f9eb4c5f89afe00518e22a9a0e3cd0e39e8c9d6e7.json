@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT COUNT(*) AS \"admin_count!: i64\"\n        FROM organization_members\n        WHERE organization_id = $1 AND role IN ('admin','owner')\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "admin_count!: i64",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5a399e99310dd7bc353bd34f9eb4c5f89afe00518e22a9a0e3cd0e39e8c9d6e7"
+}

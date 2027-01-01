@@ -1,0 +1,145 @@
+name: Production gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source-tests:
+    name: Source tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgres@sha256:57c72fd2a128e416c7fcc499958864df5301e940bca0a56f58fddf30ffc07777
+        env:
+          POSTGRES_DB: figma
+          POSTGRES_USER: figma
+          POSTGRES_PASSWORD: figma
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U figma -d figma"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 30
+      redis:
+        image: redis@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 30
+      nats:
+        image: nats@sha256:b83efabe3e7def1e0a4a31ec6e078999bb17c80363f881df35edc70fcb6bb927
+        ports:
+          - 4222:4222
+          - 8222:8222
+        options: >-
+          --health-cmd "wget -qO- http://127.0.0.1:8222/healthz"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgres://figma:figma@127.0.0.1:5432/figma
+      REDIS_URL: redis://127.0.0.1:6379
+      NATS_URL: nats://127.0.0.1:4222
+      S3_ENDPOINT: http://127.0.0.1:9000
+      S3_REGION: us-east-1
+      S3_FORCE_PATH_STYLE: "true"
+      AWS_ACCESS_KEY_ID: figmig-ci
+      AWS_SECRET_ACCESS_KEY: figmig-ci-secret-key
+      SQLX_OFFLINE: "true"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: Install Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.4.1
+          cache: npm
+      - name: Install JavaScript dependencies
+        run: npm ci --ignore-scripts
+      - name: Install pinned backend Rust toolchain
+        run: rustup toolchain install 1.91.1 --profile minimal --component rustfmt --component clippy
+      - name: Start disposable object storage
+        run: |
+          docker run -d --name figmig-ci-minio \
+            -e MINIO_ROOT_USER="$AWS_ACCESS_KEY_ID" \
+            -e MINIO_ROOT_PASSWORD="$AWS_SECRET_ACCESS_KEY" \
+            -p 127.0.0.1:9000:9000 \
+            minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e \
+            server /data
+          for attempt in $(seq 1 60); do
+            if docker exec figmig-ci-minio curl -fsS http://127.0.0.1:9000/minio/health/live; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs figmig-ci-minio
+          exit 1
+      - name: Prepare backend integration database
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client
+          PGPASSWORD=figma psql -h 127.0.0.1 -U figma -d figma -v ON_ERROR_STOP=1 \
+            -c 'CREATE EXTENSION IF NOT EXISTS citext;'
+          cargo +1.91.1 run --manifest-path backend/Cargo.toml -p figma-cli --bin figma-cli -- migrate
+      - name: Run JavaScript, decoder, viewer, and realtime tests
+        run: npm test
+      - name: Audit production JavaScript dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - name: Test Rust/WASM engine
+        run: cargo +1.91.1 test --manifest-path engine/Cargo.toml --locked
+      - name: Test backend workspace
+        run: cargo +1.91.1 test --manifest-path backend/Cargo.toml --workspace --locked
+
+  production-runtime:
+    name: Production image and runtime
+    needs: source-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out complete history
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
+      - name: Install Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.4.1
+          cache: npm
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends binaryen
+          rustup toolchain install 1.91.1 --profile minimal
+          rustup target add --toolchain 1.91.1 wasm32-unknown-unknown
+          cargo install wasm-pack --version 0.15.0 --locked
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+      - name: Run production-equivalent gate
+        env:
+          FIGMIG_RUN_SOURCE_TESTS: "0"
+          FIGMIG_RUN_SECURITY_SCANS: "1"
+          FIGMIG_RUN_ZAP: "1"
+        run: ./scripts/production/production-gate.sh
+      - name: Upload production evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: production-gate-evidence-${{ github.run_id }}
+          path: artifacts/production-gate/
+          if-no-files-found: warn
+          retention-days: 14

@@ -1,0 +1,117 @@
+name: backend-ci
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend-ci.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend-ci.yml"
+
+defaults:
+  run:
+    working-directory: backend
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: "-D warnings"
+  RUST_BACKTRACE: 1
+
+jobs:
+  fmt:
+    name: cargo fmt --check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all -- --check
+
+  offline-check:
+    name: cargo check (SQLX_OFFLINE)
+    runs-on: ubuntu-latest
+    needs: fmt
+    env:
+      SQLX_OFFLINE: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      - run: cargo check --workspace --all-targets --all-features
+
+  clippy-and-test:
+    name: clippy + test (live DB)
+    runs-on: ubuntu-latest
+    needs: fmt
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: figma
+          POSTGRES_PASSWORD: figma
+          POSTGRES_DB: figma
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U figma"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+
+      nats:
+        image: nats:2.10-alpine
+        ports: ["4222:4222", "8222:8222"]
+        options: >-
+          --health-cmd "wget -qO- http://localhost:8222/healthz"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+
+    env:
+      DATABASE_URL: postgres://figma:figma@127.0.0.1:5432/figma
+      REDIS_URL: redis://127.0.0.1:6379
+      NATS_URL: nats://127.0.0.1:4222
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+
+      - name: install sqlx-cli
+        run: cargo install sqlx-cli --version ^0.8 --no-default-features --features postgres,rustls
+
+      - name: enable citext extension
+        run: |
+          PGPASSWORD=figma psql -h 127.0.0.1 -U figma -d figma -c "CREATE EXTENSION IF NOT EXISTS citext;"
+
+      - name: run migrations
+        run: sqlx migrate run
+
+      - name: verify sqlx cache is up to date
+        run: cargo sqlx prepare --workspace --check -- --all-targets
+
+      - name: clippy
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+      - name: test
+        run: cargo test --workspace --all-features

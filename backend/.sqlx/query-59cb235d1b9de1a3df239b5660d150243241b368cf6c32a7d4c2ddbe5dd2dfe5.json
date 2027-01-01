@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            a.id                                        AS \"id!: Uuid\",\n            a.action                                    AS \"action!: String\",\n            a.target_type                               AS \"target_type!: String\",\n            a.target_id                                 AS \"target_id: Uuid\",\n            a.actor_user_id                             AS \"actor_user_id: Uuid\",\n            u.display_name                              AS \"actor_display_name?: String\",\n            a.note                                      AS \"note: String\",\n            a.created_at                                AS \"created_at!: chrono::DateTime<chrono::Utc>\"\n        FROM workspace_audit_log a\n        JOIN workspaces w ON w.id = a.workspace_id\n        LEFT JOIN users u ON u.id = a.actor_user_id\n        WHERE w.organization_id = $1\n          AND w.deleted_at IS NULL\n        ORDER BY a.created_at DESC\n        LIMIT 200\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!: Uuid",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "action!: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "target_type!: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "target_id: Uuid",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "actor_user_id: Uuid",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 5,
+        "name": "actor_display_name?: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "note: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "created_at!: chrono::DateTime<chrono::Utc>",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "59cb235d1b9de1a3df239b5660d150243241b368cf6c32a7d4c2ddbe5dd2dfe5"
+}

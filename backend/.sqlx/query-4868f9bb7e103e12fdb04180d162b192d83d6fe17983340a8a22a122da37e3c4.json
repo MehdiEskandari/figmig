@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO document_snapshots\n                (document_id, page_id, snapshot_seq, s3_key, byte_len)\n            VALUES ($1, $2, $3, $4, $5)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4868f9bb7e103e12fdb04180d162b192d83d6fe17983340a8a22a122da37e3c4"
+}

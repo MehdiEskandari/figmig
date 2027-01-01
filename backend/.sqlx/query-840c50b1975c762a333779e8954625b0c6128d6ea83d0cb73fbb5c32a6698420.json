@@ -1,0 +1,114 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT d.id, d.workspace_id, d.project_id, d.name, d.owner_user_id,\n                   d.schema_version, d.created_at, d.updated_at, d.manifest_url,\n                   d.thumbnail_url, d.kind, d.forked_from_document_id,\n                   a.role AS \"acl_role?: String\",\n                   wm.role AS \"ws_role?: String\"\n            FROM documents d\n            JOIN workspaces w ON w.id = d.workspace_id\n            LEFT JOIN document_acl a\n                   ON a.document_id = d.id\n                  AND a.principal_type = 'user'\n                  AND a.principal_id = $2\n            LEFT JOIN workspace_members wm\n                   ON wm.workspace_id = d.workspace_id\n                  AND wm.user_id = $2\n            WHERE w.organization_id = $1\n              AND w.deleted_at IS NULL\n              AND (CASE WHEN $5::bool THEN d.deleted_at IS NOT NULL\n                                      ELSE d.deleted_at IS NULL\n                   END)\n              AND (NOT $6::bool OR d.project_id IS NULL)\n              AND ($7::text IS NULL OR d.name ILIKE $7)\n              AND ($8::text IS NULL OR d.name_fts @@ to_tsquery('simple', $8))\n              AND (NOT $9::bool OR (a.role IS NOT NULL AND d.owner_user_id <> $2))\n              -- Caller must have some effective access on the row:\n              -- workspace member OR ACL grant OR is the owner.\n              AND (wm.role IS NOT NULL OR a.role IS NOT NULL OR d.owner_user_id = $2)\n              AND ($10::timestamptz IS NULL OR (d.updated_at, d.id) < ($10, $11))\n              -- ?tag=foo: narrow to docs that carry the tag. EXISTS\n              -- keeps the row de-duplicated even when a doc carries\n              -- multiple tags. TODO: future could accept\n              -- `?tags=a,b` and chain EXISTS clauses for AND.\n              AND ($12::text IS NULL OR EXISTS (\n                SELECT 1 FROM document_tags dt\n                WHERE dt.document_id = d.id AND dt.tag = $12\n              ))\n              -- ?owner=me: narrow to docs the caller owns. The flag\n              -- short-circuits to `TRUE` (no-op) when unset, so the\n              -- predicate is free on the default list path.\n              AND (NOT $13::bool OR d.owner_user_id = $2)\n              -- ?kind=design|board: same predicate the workspace-\n              -- scoped `list` uses. NULL = no filter.\n              AND ($14::text IS NULL OR d.kind = $14)\n              -- ?content=foo: full-text search across the doc\n              -- body (text harvested from snapshots) via the GIN\n              -- index from migration 0042. AND-combines with the\n              -- name filter so both must match when both are set.\n              -- NOTE: `text_content` is NULL on every row until\n              -- the snapshot-walker worker ships — see the gap\n              -- doc on `ListQuery::content`.\n              AND ($15::text IS NULL OR d.text_content_fts @@ to_tsquery('simple', $15))\n            ORDER BY\n              CASE WHEN $8::text IS NULL THEN 0\n                   ELSE ts_rank(d.name_fts, to_tsquery('simple', $8))\n              END DESC,\n              d.sort_order DESC,\n              d.updated_at DESC\n            LIMIT $3 OFFSET $4\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "workspace_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "project_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "owner_user_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 5,
+        "name": "schema_version",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 7,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 8,
+        "name": "manifest_url",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "thumbnail_url",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "forked_from_document_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 12,
+        "name": "acl_role?: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 13,
+        "name": "ws_role?: String",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Int8",
+        "Bool",
+        "Bool",
+        "Text",
+        "Text",
+        "Bool",
+        "Timestamptz",
+        "Uuid",
+        "Text",
+        "Bool",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "840c50b1975c762a333779e8954625b0c6128d6ea83d0cb73fbb5c32a6698420"
+}

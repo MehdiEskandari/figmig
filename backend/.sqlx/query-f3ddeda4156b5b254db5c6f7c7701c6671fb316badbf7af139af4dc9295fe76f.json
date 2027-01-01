@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE stripe_customers\n        SET\n            stripe_subscription_id = COALESCE($2, stripe_subscription_id),\n            current_plan = COALESCE($3, current_plan),\n            current_period_end = COALESCE($4, current_period_end),\n            updated_at = now()\n        WHERE stripe_customer_id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f3ddeda4156b5b254db5c6f7c7701c6671fb316badbf7af139af4dc9295fe76f"
+}

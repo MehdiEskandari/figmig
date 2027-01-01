@@ -1,0 +1,23 @@
+.workspace-content-page { min-width: 0; color: var(--files-ink-primary, #fff); }
+.workspace-content-page .admin-console-body--content { width: 100%; margin-left: 0; padding: 24px 32px 40px; }
+.workspace-content-page .admin-content-panel { width: 100%; margin-top: 20px; }
+.workspace-content-page .admin-info-banner--content { width: 100%; height: auto; min-height: 88px; background: var(--files-surface-secondary, #383838); margin: 0 0 20px; }
+.workspace-content-page .admin-info-banner--content div { width: auto; min-width: 0; }
+.workspace-content-page .admin-info-banner--content strong, .workspace-content-page .admin-info-banner--content span { width: auto; white-space: normal; }
+.workspace-content-page .content-search { width: min(360px, 100%); margin: 0 0 12px; }
+.content-search input { width: 100%; min-width: 0; }
+.content-table-scroll { overflow: auto; }
+.content-data-table { min-width: 640px; font-size: 11px; line-height: 16px; }
+.content-data-head, .content-data-row { display: grid; grid-template-columns: minmax(280px, 1fr) 100px 160px; gap: 16px; align-items: center; min-height: 56px; border-bottom: 1px solid var(--files-border-default, #444); }
+.content-data-head { min-height: 48px; font-weight: 600; }
+.content-data-head button { padding: 4px 0; cursor: pointer; text-align: left; }
+.content-person { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px 0; }
+.content-person-copy { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.content-person-copy strong, .content-person-copy a { font-weight: 550; color: var(--files-ink-primary, #fff); }
+.content-person-copy a { text-decoration: none; }
+.content-person-copy a:hover { text-decoration: underline; }
+.content-person-copy > span { color: var(--files-ink-secondary, #aaa); }
+.content-resource-note { padding: 24px; font-size: 12px; color: var(--files-ink-secondary, #aaa); }
+.workspace-content-page [aria-disabled="true"] { opacity: .5; cursor: default; }
+.workspace-content-page :focus-visible { outline: 2px solid var(--files-ink-link, #7cc4f8); outline-offset: 2px; }
+@media (max-width: 540px) { .workspace-content-page .admin-console-body--content { padding: 24px 16px; } .workspace-content-page .admin-console-tabs { flex-wrap: wrap; } }

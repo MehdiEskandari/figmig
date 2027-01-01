@@ -1,0 +1,80 @@
+import { VARIABLE_LIBRARY_KEYS } from './variable-library-catalogs.js';
+
+export const ASSET_LIBRARY_PRESETS = [
+  {
+    key: VARIABLE_LIBRARY_KEYS.ios27,
+    name: 'iOS and iPadOS 27',
+    subtitle: 'Apple Design Resources',
+    components: 175,
+    art: 'ios',
+  },
+  {
+    key: VARIABLE_LIBRARY_KEYS.material3,
+    name: 'Material 3 Design Kit',
+    subtitle: 'Google UI Kit',
+    components: 357,
+    art: 'material',
+  },
+  {
+    key: VARIABLE_LIBRARY_KEYS.simple,
+    name: 'Simple Design System',
+    subtitle: 'Figmig UI Kit',
+    components: 1844,
+    art: 'simple',
+  },
+];
+
+// Figma does not serialize enabled team-library color styles into the local
+// document. Keep the live library palettes available so the Custom color
+// picker remains useful when those remote collections are selected.
+export const ASSET_LIBRARY_SWATCHES = {
+  variablesPreviewPage: [
+    'FFFFFF', '4C4045', 'DDD8DA', 'FF4F6E', '78696F', '463B40', 'FE4465', '000000', 'CAC3C6',
+    '33272C', '9747FF', 'F7F6F6', '94868C', 'FF3256', 'FF7A92', 'D9D9D9', '3366FF', '2952CC',
+    '1F3D99', '00D084', 'FF7A92', 'F5F5F5', 'F0F0F0', 'D6D6D6', '508FED',
+  ],
+  variablesPreviewLocal: [
+    'FFF2F5', 'FFEEF1', 'FFDCE2', 'FFC6D0', 'FFAFBD', 'FF9AAC', 'FE859B', 'FF778F', 'FF6581', 'FF4F6E', 'FE4465', 'FF3256',
+    'FFFFFF', 'F7F6F6', 'DDD8DA', 'CAC3C6', 'B1AAAD', '94868C', '78696F', '62565B', '4C4045', '463B40', '3A3034', '33272C',
+    '16DD8A', '3CCEE2', '44BBFE', '508FED', 'ED5089', 'EA50ED', 'FDDD6C', 'FDD56C', 'FAA65D', 'F36666', 'FFFFFF', 'F7F6F6',
+    '463B40', '78696F', '94868C', 'FFFFFF', 'F7F6F6', 'DDD8DA', 'CAC3C6', '463B40', '78696F', '78696F', 'FFFFFF', 'F7F6F6',
+    '4C4045', '78696F', 'CAC3C6', 'FFFFFF', 'DDD8DA', '4C4045', '78696F', 'CAC3C6', 'FFFFFF', '62565B', 'B1AAAD', 'DDD8DA',
+    '62565B', 'FE4465', 'FFFFFF', 'FE4465', 'FFFFFF', 'FF3256', 'FF4F6E', '94868C', 'FFFFFF', 'FE4465', '4C4045', '78696F',
+    'CAC3C6', 'FFFFFF', 'FF4F6E', 'FE4465', 'FF778F', 'FFF2F5', '16DD8A', 'FDD56C', 'FAA65D', 'F36666', 'FFFFFF', 'FFFFFF',
+    'F2F2F7', 'D1D3D9', 'D1D3D9', 'ABB0BC', '8E8E92', 'ABB0BC', '6F6F70', '49484B', '000000', '0A84FF', 'FFFFFF', 'F2F2F7',
+    'FF9500', 'D1D3D9', 'ABB0BC', '8E8E92', '6F6F70', '49484B', 'FF453A', '000000', '0A84FF', 'FF9500', 'FF453A',
+  ],
+  ios: [
+    '98CCFF', 'E6E6E6', '000000', 'EDF4FA', 'DAE6F2', 'B3B3B3', '0088FF', 'FFFFFF', '000000', 'FF383C', 'C6C6C8', '000000',
+    '000000', 'BFBFBF', '727272', '1A1A1A', '3C3C43', '3C3C43', '3C3C43', 'D9D9D9', 'BFBFBF', '727272', '1A1A1A', '000000',
+    'F2F2F7', 'E5E5EA', 'D1D1D6', 'C7C7CC', 'AEAEB2', '8E8E93', 'FFFFFF', '000000', 'EDEDED', 'E0E0E0', 'CCCCCC', '747480',
+    '767680', '787880', '787878', 'F2F2F7', 'FFFFFF', 'F2F2F7', 'F2F2F7', 'FFFFFF', 'F2F2F7', 'FFFFFF', 'F2F2F7', 'FFFFFF',
+    'FFFFFF', 'F2F2F7', 'FFFFFF', 'AC7F5E', 'FF2D55', 'CB30E0', '6155F5', '0088FF', '00C0E8', '00C3D0', '00C8B3', '34C759',
+    'FFCC00', 'FF8D28', 'FF383C', 'FF383C', 'FF8D28', 'FFCC00', '34C759', '00C8B3', '00C3D0', '00C0E8', '0088FF', '6155F5',
+    'CB30E0', 'FF2D55', 'AC7F5E', 'FFFFFF', 'F2F2F7', 'FFFFFF', 'F2F2F7', 'FFFFFF', 'F2F2F7', '787878', '787880', '767680', '747480',
+    '8E8E93', 'AEAEB2', 'C7C7CC', 'D1D1D6', 'E5E5EA', 'F2F2F7', '000000', 'FFFFFF', '000000', '3C3C43', '3C3C43', '3C3C43',
+    'C6C6C8', '000000', '333333', '1F1F1F', '121212', 'CCCCCC', 'E0E0E0', 'EDEDED', 'FFFFFF', '999999', '404040',
+  ],
+  team: ['EF5DA8', 'F178B6', 'FCDDEC', '5D5FEF', '7879F1', 'A5A6F6'],
+  material: [
+    'E6E0E9', 'E6E0E9', 'E6E0E9', 'F3EDF7', 'F3EDF7', 'ECE6F0', 'ECE6F0', 'ECE6F0', 'F3EDF7', '000000', '000000', 'F7F2FA',
+    'F7F2FA', 'F7F2FA', 'FFFFFF', 'FFFFFF', 'FFFFFF', 'FEF7FF', 'FEF7FF', 'FEF7FF', 'DED8E1', 'DED8E1', 'DED8E1', '633B48',
+    '633B48', '633B48', 'EFB8C8', 'EFB8C8', 'EFB8C8', '31111D', '31111D', '31111D', 'FFD8E4', 'FFD8E4', 'FFD8E4', '4A4458',
+    '4A4458', '4A4458', 'CCC2DC', 'CCC2DC', 'CCC2DC', '1D192B', '1D192B', '1D192B', 'E8DEF8', 'E8DEF8', 'E8DEF8', '4F378B',
+    '4F378B', '4F378B', 'D0BCFF', 'D0BCFF', 'D0BCFF', '21005D', '21005D', '21005D', 'EADDFF', 'EADDFF', 'EADDFF', 'D0BCFF',
+    'D0BCFF', 'D0BCFF', 'F5EFF7', 'F5EFF7', 'F5EFF7', '322F35', '322F35', '322F35', '000000', 'CAC4D0', 'CAC4D0', '000000',
+    '000000', '000000', '6750A4', '6750A4', '6750A4', 'CAC4D0', '79747E', '79747E', '79747E', '49454F', '49454F', '49454F',
+    'E7E0EC', 'E7E0EC', 'E7E0EC', '1D1B20', '1D1B20', '1D1B20', 'FEF7FF', 'FEF7FF', 'FEF7FF', '1D1B20', '1D1B20', '1D1B20',
+    'FEF7FF', 'FEF7FF', 'FEF7FF', '852221', '852221', '852221', 'F9DEDC', 'F9DEDC', 'F9DEDC', 'FFFFFF', 'FFFFFF', 'FFFFFF',
+  ],
+  simple: [
+    'B3B3B3', '8A226F', 'D732A8', 'B3B3B3', '900B09', '900B09', 'FEE9E7', 'EC221F', 'C00F0C', '900B09', '522504', '682D03',
+    '401B01', 'BF6A02', '975102', '522504', '024023', '02542D', 'EBFFEE', '14AE5C', '009951', '02542D', '2C2C2C', '1E1E1E',
+    'F5F5F5', '757575', '444444', '2C2C2C', 'B3B3B3', '757575', '434343', '303030', 'F3F3F3', '767676', '5A5A5A', '303030',
+    '1E1E1E', '000000', 'F19EDC', 'B3B3B3', 'EC221F', 'C00F0C', '900B09', 'BF6A02', '975102', '522504', '14AE5C', '009951',
+    '02542D', '757575', '444444', '2C2C2C', 'B2B2B2', '767676', '303030', '383838', '757575', 'D9D9D9', 'B3B3B3', '8A226F',
+    '0C0C0D', 'B3B3B3', '900B09', '900B09', 'FEE9E7', 'EC221F', 'C00F0C', '900B09', '522504', '682D03', '401B01', 'BF6A02',
+    '975102', '522504', '02542D', '02542D', 'EBFFEE', '14AE5C', '009951', '02542D', '2C2C2C', '1E1E1E', 'F5F5F5', '757575',
+    '444444', '2C2C2C', '434343', '303030',
+  ],
+};

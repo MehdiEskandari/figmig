@@ -1,0 +1,1463 @@
+{
+  "schemaVersion": 1,
+  "assessmentId": "figma-viewer-product-maturity",
+  "title": "Figmig product maturity",
+  "summary": "A source-audited view of editor capability, Figma Design parity, and production replacement readiness.",
+  "lastVerified": "2026-07-23",
+  "refreshIntervalMs": 15000,
+  "healthRefreshIntervalMs": 30000,
+  "sources": [
+    {
+      "label": "Product maturity assessment",
+      "path": "docs/reference/product-maturity.md"
+    },
+    {
+      "label": "Figma parity roadmap",
+      "path": "docs/backlog/figma-design-parity-roadmap.md"
+    }
+  ],
+  "methodology": {
+    "summary": "Every goal is a normalized weighted average of capability status points. Goal weights total 100, confidence is reported separately, and visible UI shells never count as completed behavior.",
+    "rules": [
+      "Count a capability only when active code owns the user-visible path.",
+      "Keep feature completeness separate from runtime service health.",
+      "Do not promote a status because a control, route, DTO, or scaffold exists.",
+      "Update status, evidence, blockers, and verification date together.",
+      "Use the roadmap gate as the next proof required, not as automatic progress."
+    ]
+  },
+  "automation": {
+    "description": "The localhost Parity Ops sidecar watches active owner paths, recovers missed changes by comparing persisted Git revisions after restart, reruns affected validation commands after a quiet period, performs a full refresh every 15 minutes, and keeps capability score changes gated behind assessment publication.",
+    "capabilityOwners": {
+      "canvas": [
+        "apps/viewer_app/viewer-app.js",
+        "apps/viewer_app/engine-host",
+        "apps/viewer_app/state",
+        "engine/src"
+      ],
+      "node-editing": [
+        "apps/viewer_app/viewer-app.js",
+        "apps/viewer_app/core",
+        "apps/viewer_app/inspector",
+        "apps/viewer_app/viewer-app/image-upload-controller.js"
+      ],
+      "auto-layout": [
+        "apps/viewer_app/viewer-app/auto-layout-reflow-utils.js",
+        "apps/viewer_app/viewer-app/grid-track-utils.js",
+        "apps/viewer_app/inspector/layout-section.js"
+      ],
+      "vectors": [
+        "apps/viewer_app/viewer-app/native-pen-contract.test.mjs",
+        "apps/viewer_app/viewer-app/document-vector-point*",
+        "apps/viewer_app/viewer-app/vector-width-utils.js",
+        "apps/viewer_app/viewer-app/native-line*",
+        "apps/viewer_app/viewer-app/pencil-path-utils.js",
+        "engine/src"
+      ],
+      "components": [
+        "apps/viewer_app/core/component-properties.js",
+        "apps/viewer_app/viewer-app/component*",
+        "apps/viewer_app/viewer-app.js"
+      ],
+      "variables": [
+        "apps/viewer_app/data/variable-resolver.js",
+        "apps/viewer_app/data/variable-lifecycle.js",
+        "apps/viewer_app/inspector",
+        "apps/viewer_app/viewer-app/text-variable-picker.js",
+        "apps/viewer_app/viewer-app.js"
+      ],
+      "libraries": [
+        "apps/viewer_app/viewer-app.js",
+        "apps/files_app"
+      ],
+      "rendering": [
+        "apps/viewer_app/engine-host",
+        "apps/viewer_app/viewer-app.js",
+        "apps/viewer_app/index.html",
+        "engine/src"
+      ],
+      "prototyping": [
+        "apps/viewer_app/viewer-app/prototype*",
+        "apps/viewer_app/viewer-app/motion*",
+        "apps/viewer_app/viewer-app.js"
+      ],
+      "collaboration": [
+        "apps/viewer_app/realtime*",
+        "apps/viewer_app/offline-*",
+        "apps/viewer_app/comment-rich-text*",
+        "apps/viewer_app/spotlight-controller*",
+        "apps/viewer_app/cursor-limit-controller*",
+        "apps/viewer_app/remote-selection-overlay*",
+        "apps/viewer_app/viewer-loader.js",
+        "apps/viewer_app/yjs-adapter*",
+        "apps/viewer_app/viewer-app/local-comment-controller*",
+        "backend/crates/figma-api/src/comments.rs",
+        "backend/crates/figma-api/src/documents.rs",
+        "backend/crates/figma-api/src/notification_prefs.rs",
+        "backend/crates/figma-auth",
+        "backend/crates/figma-protocol",
+        "backend/crates/figma-realtime",
+        "backend/crates/figma-realtime/src/rooms.rs",
+        "backend/crates/figma-realtime/src/ws.rs",
+        "backend/crates/figma-load",
+        "backend/migrations/005*_comment_*",
+        "scripts/check_collaboration_e2e.js"
+      ],
+      "history": [
+        "apps/viewer_app/viewer-app.js",
+        "apps/viewer_app/viewer-loader.js",
+        "apps/viewer_app/viewer-app/branch-reviewers.js",
+        "apps/viewer_app/viewer-app/server-version-mutations.js",
+        "apps/viewer_app/viewer-app/server-version-preview.js",
+        "apps/viewer_app/viewer-app/history-branching-backend-contract.test.mjs",
+        "apps/viewer_app/realtime-codec.js",
+        "apps/viewer_app/realtime-sync.js",
+        "backend/crates/figma-api/src/app.rs",
+        "backend/crates/figma-api/src/branches.rs",
+        "backend/crates/figma-api/src/documents.rs",
+        "backend/crates/figma-api/tests/document_versions.rs",
+        "backend/crates/figma-api/tests/history_branching.rs",
+        "backend/crates/figma-protocol/src/realtime.rs",
+        "backend/crates/figma-protocol/src/rest.rs",
+        "backend/crates/figma-realtime/src/collaboration_bridge.rs",
+        "backend/crates/figma-realtime/src/main.rs",
+        "backend/migrations/0054_history_branching.sql",
+        "scripts/check_history_branching_gate.sh"
+      ],
+      "dev-mode": [
+        "apps/viewer_app/viewer-app/dev-mode*",
+        "apps/viewer_app/viewer-app.js"
+      ],
+      "agentic": [
+        "apps/viewer_app/viewer-app.js",
+        "apps/viewer_app/viewer-app/ai*",
+        "apps/viewer_app/viewer-app/make-workspace*"
+      ],
+      "platform": [
+        "apps/files_app",
+        "apps/admin_app",
+        "backend/crates/figma-api/src"
+      ],
+      "export": [
+        "apps/converter_app",
+        "apps/viewer_app/viewer-app/export*",
+        "apps/viewer_app/viewer-app.js",
+        "backend/crates/figma-api/src/documents.rs",
+        "backend/crates/figma-converter",
+        "backend/crates/figma-crdt/src/s3pg.rs",
+        "backend/crates/figma-domain/src/jobs.rs",
+        "backend/crates/figma-domain/src/manifest.rs",
+        "backend/crates/figma-render",
+        "backend/crates/figma-worker/src/auto_thumbnail.rs",
+        "backend/crates/figma-worker/tests/export_pipeline.rs"
+      ],
+      "plugins": [
+        "apps/plugin_app",
+        "backend/crates/figma-api/src/plugins.rs"
+      ],
+      "reliability": [
+        "package.json",
+        "scripts",
+        "apps/viewer_app/active-module-graph.test.mjs",
+        "engine"
+      ]
+    }
+  },
+  "statusScale": {
+    "operational": {
+      "label": "Operational",
+      "score": 100,
+      "description": "The intended end-to-end path works and has focused verification."
+    },
+    "substantial": {
+      "label": "Substantial",
+      "score": 70,
+      "description": "The primary path works, but meaningful fidelity, scale, or integration gaps remain."
+    },
+    "partial": {
+      "label": "Partial",
+      "score": 35,
+      "description": "Useful behavior exists, but the Figma capability is materially incomplete."
+    },
+    "shell": {
+      "label": "Shell",
+      "score": 10,
+      "description": "UI or scaffolding exists without the complete product behavior."
+    },
+    "unavailable": {
+      "label": "Unavailable",
+      "score": 0,
+      "description": "There is no active owning path or the operation is explicitly rejected."
+    },
+    "unverified": {
+      "label": "Unverified",
+      "score": 0,
+      "description": "Source suggests behavior, but the end-to-end path has not been proven."
+    }
+  },
+  "confidenceScale": {
+    "high": {
+      "label": "High confidence",
+      "score": 100
+    },
+    "medium": {
+      "label": "Medium confidence",
+      "score": 70
+    },
+    "low": {
+      "label": "Low confidence",
+      "score": 40
+    }
+  },
+  "goals": [
+    {
+      "id": "editor",
+      "label": "Core editor",
+      "shortLabel": "Editor",
+      "description": "How capable the current product is as a focused professional design editor.",
+      "expectedRange": [
+        60,
+        70
+      ],
+      "color": "#171918"
+    },
+    {
+      "id": "figma",
+      "label": "Figma Design parity",
+      "shortLabel": "Figma parity",
+      "description": "How much of the complete modern Figma Design product contract is implemented.",
+      "expectedRange": [
+        50,
+        60
+      ],
+      "color": "#0b9b70"
+    },
+    {
+      "id": "replacement",
+      "label": "Production replacement",
+      "shortLabel": "Replacement",
+      "description": "How ready the product is to replace Figma for real teams under production load.",
+      "expectedRange": [
+        45,
+        55
+      ],
+      "color": "#d87818"
+    }
+  ],
+  "validation": {
+    "label": "Recorded validation snapshot",
+    "checks": [
+      {
+        "id": "viewer-render",
+        "label": "Viewer render suite",
+        "status": "passing",
+        "command": "npm run test:viewer-render",
+        "watchPaths": [
+          "apps/viewer_app",
+          "engine",
+          "scripts/check_render_continuity_regressions.js",
+          "scripts/check_text_render_owner_regressions.js",
+          "scripts/check_font_embedding.py",
+          "package.json"
+        ],
+        "timeoutMs": 180000,
+        "detail": "All 178 pretests and 725 main viewer-render tests passed; all 27 exact-resource render-owner checks, render continuity, and font embedding checks also passed.",
+        "verifiedAt": "2026-07-23"
+      },
+      {
+        "id": "focused-editor",
+        "label": "Focused editor capabilities",
+        "status": "passing",
+        "command": "npm run test:maturity-editor",
+        "watchPaths": [
+          "apps/viewer_app/viewer-app",
+          "apps/viewer_app/inspector",
+          "package.json"
+        ],
+        "timeoutMs": 120000,
+        "detail": "All 174 maturity editor capability tests passed, including vector production-corpus stress, large-document affine stress, and the exact cursor-backed native pen contract.",
+        "verifiedAt": "2026-07-23"
+      },
+      {
+        "id": "expanded-editor",
+        "label": "Expanded editor workflows",
+        "status": "passing",
+        "command": "npm run test:expanded-editor",
+        "watchPaths": [
+          "apps/viewer_app/viewer-app/dev-mode*",
+          "apps/viewer_app/viewer-app/motion*",
+          "apps/viewer_app/viewer-app/make-workspace*",
+          "apps/viewer_app/viewer-app/copy-paste-as*",
+          "apps/viewer_app/viewer-app/document-vector-point*",
+          "apps/viewer_app/viewer-app/image-toolbar*",
+          "apps/viewer_app/viewer-app/editor-settings*",
+          "apps/viewer_app/viewer-app/more-layout-options*",
+          "apps/viewer_app/viewer-app.js",
+          "apps/viewer_app/viewer.css",
+          "package.json"
+        ],
+        "timeoutMs": 120000,
+        "detail": "All 138 Dev Mode, Motion, Figmig Make, Copy/Paste as, vector point, Prototype, layout, toolbar, and editor-settings tests passed.",
+        "verifiedAt": "2026-07-23"
+      },
+      {
+        "id": "backend-compile",
+        "label": "Core Rust services",
+        "status": "passing",
+        "command": "cd backend && ../scripts/run-with-rustup.sh cargo check",
+        "watchPaths": [
+          "backend",
+          "package.json"
+        ],
+        "timeoutMs": 300000,
+        "detail": "The backend workspace compiled successfully with three non-blocking warnings.",
+        "verifiedAt": "2026-07-19"
+      },
+      {
+        "id": "admin-suite",
+        "label": "Admin and Parity Ops",
+        "status": "passing",
+        "command": "npm run test:admin",
+        "watchPaths": [
+          "apps/admin_app",
+          "scripts/parity-ops",
+          "scripts/check_admin_env_loading.sh",
+          "scripts/check_admin_login_e2e.js",
+          "scripts/check_parity_ops_e2e.js",
+          "backend/crates/figma-api/src/app_admin.rs",
+          "backend/crates/figma-api/src/app_admin_ops.rs",
+          "package.json"
+        ],
+        "timeoutMs": 300000,
+        "detail": "All 44 Node tests, the admin login and twelve-view mutation E2E, and the Parity Ops E2E completed successfully.",
+        "verifiedAt": "2026-07-19"
+      },
+      {
+        "id": "decoder",
+        "label": "Decoder regressions",
+        "status": "passing",
+        "command": "npm run test:decoder",
+        "watchPaths": [
+          "scripts/check_decoder_regressions.py",
+          "parse_canvas.cjs",
+          "figma9.py",
+          "DUXFLIX.fig",
+          "airbnb.fig",
+          "package.json"
+        ],
+        "timeoutMs": 120000,
+        "detail": "The decoder regression command completed successfully with the available fixtures.",
+        "verifiedAt": "2026-07-19"
+      },
+      {
+        "id": "split-flow",
+        "label": "Split-flow smoke test",
+        "status": "passing",
+        "command": "npm run test:split",
+        "watchPaths": [
+          "scripts/check_split_flow.py",
+          "apps/converter_app",
+          "figma9.py",
+          "DUXFLIX.fig",
+          "airbnb.fig",
+          "package.json"
+        ],
+        "timeoutMs": 120000,
+        "detail": "The split-flow smoke command completed successfully with the available fixtures.",
+        "verifiedAt": "2026-07-19"
+      },
+      {
+        "id": "realtime",
+        "label": "Realtime browser suite",
+        "status": "passing",
+        "command": "npm run test:realtime",
+        "watchPaths": [
+          "apps/viewer_app/realtime-client.test.js",
+          "apps/viewer_app/realtime-codec.test.js",
+          "apps/viewer_app/realtime-sync.test.js",
+          "apps/viewer_app/offline-document-cache.test.js",
+          "apps/viewer_app/realtime-outbox.test.js",
+          "apps/viewer_app/spotlight-controller.test.js",
+          "apps/viewer_app/cursor-chat-controller.test.js",
+          "apps/viewer_app/cursor-limit-controller.js",
+          "apps/viewer_app/cursor-limit-controller.test.js",
+          "apps/viewer_app/presence-roster.js",
+          "apps/viewer_app/presence-roster.test.js",
+          "apps/viewer_app/remote-selection-overlay.js",
+          "apps/viewer_app/remote-selection-overlay.test.js",
+          "apps/viewer_app/comment-rich-text.test.js",
+          "apps/viewer_app/viewer-comments-contract.test.js",
+          "apps/viewer_app/yjs-adapter.test.js",
+          "apps/viewer_app/multi-client-smoke.test.js",
+          "apps/viewer_app/awareness-smoke.test.js",
+          "apps/viewer_app/viewer-app/realtime-record-map.test.mjs",
+          "apps/viewer_app/viewer-auth-session.test.mjs",
+          "apps/viewer_app/viewer-app/profile-menu-controller.test.mjs",
+          "apps/viewer_app/auth-gate.js",
+          "apps/viewer_app/viewer-loader.js",
+          "apps/files_app/modules/infra/api.js",
+          "apps/login_app/scripts/core/login-storage.js",
+          "scripts/realtime-commonjs-test-entry.cjs",
+          "scripts/check_collaboration_e2e.js",
+          "backend/crates/figma-api/src/comments.rs",
+          "backend/crates/figma-api/src/documents.rs",
+          "backend/crates/figma-api/src/notification_prefs.rs",
+          "backend/crates/figma-auth",
+          "backend/crates/figma-protocol",
+          "backend/crates/figma-email",
+          "backend/crates/figma-realtime",
+          "backend/crates/figma-realtime/src/digest.rs",
+          "backend/crates/figma-realtime/src/rooms.rs",
+          "backend/crates/figma-realtime/src/ws.rs",
+          "backend/crates/figma-load",
+          "backend/migrations/005*_comment_*",
+          "backend/migrations/0061_realtime_event_outbox.sql",
+          "backend/migrations/0062_realtime_event_ids.sql",
+          "backend/migrations/0063_document_collaboration_revision.sql",
+          "backend/migrations/0064_comment_author_reads.sql",
+          "package.json"
+        ],
+        "timeoutMs": 120000,
+        "detail": "All 204 realtime, codec, sync, persistent-reconnect, bounded session-mint, permission-coalescing, offline-cache, durable-outbox, spotlight, cursor-chat, authoritative cursor-limit notification/status, Figma-style user-deduplicated presence rosters, exact top-avatar follow/observed-mode UI and reset, bounded remote-selection awareness/projection and receiver-geometry tracking, rich-comment/read-state/menu/thread-card visibility, mutation-guarded comment-composer selection, Yjs, multi-client, awareness, nested-text convergence, per-tab authentication, phone owner/editor view-only admission, cable-network bridging, peer-card refresh, revision fencing, event deduplication, QA-only per-tab Safari blackout isolation, and hard access-revocation tests completed successfully. API/shared-email unit tests passed 59/59 (33 API plus 26 shared-email, including nine fail-closed RFC 3464 parser contracts and two explicit SMTP Return-Path contracts), focused API integration passed 27/27, and the full Rust realtime crate passed 62/62 tests, including shared-provider digest dispatch/dedupe/retry.",
+        "verifiedAt": "2026-07-19"
+      },
+      {
+        "id": "parity-ops-history",
+        "label": "Version history and branching parity gate",
+        "status": "passing",
+        "command": "(npm run test:history)",
+        "watchPaths": [
+          "apps/viewer_app/viewer-app.js",
+          "apps/viewer_app/viewer-loader.js",
+          "apps/viewer_app/viewer-app/branch-reviewers.js",
+          "apps/viewer_app/viewer-app/server-version-mutations.js",
+          "apps/viewer_app/viewer-app/server-version-preview.js",
+          "apps/viewer_app/viewer-app/history-branching-backend-contract.test.mjs",
+          "apps/viewer_app/realtime-codec.js",
+          "apps/viewer_app/realtime-sync.js",
+          "backend/crates/figma-api/src/app.rs",
+          "backend/crates/figma-api/src/branches.rs",
+          "backend/crates/figma-api/src/documents.rs",
+          "backend/crates/figma-api/tests/document_versions.rs",
+          "backend/crates/figma-api/tests/history_branching.rs",
+          "backend/crates/figma-protocol/src/realtime.rs",
+          "backend/crates/figma-protocol/src/rest.rs",
+          "backend/crates/figma-realtime/src/collaboration_bridge.rs",
+          "backend/crates/figma-realtime/src/main.rs",
+          "backend/migrations/0054_history_branching.sql",
+          "scripts/check_history_branching_gate.sh",
+          "package.json"
+        ],
+        "timeoutMs": 600000,
+        "detail": "All 1 task(s) passed zero parity gap, zero evidence gap, evidence, ownership, and validation gates.",
+        "verifiedAt": "2026-07-19"
+      },
+      {
+        "id": "parity-ops-node-editing",
+        "label": "Node creation and editing parity gate",
+        "status": "passing",
+        "command": "(npm run test:portable-snapshot) && (npm run test:maturity-editor) && (npm run test:viewer-render) && (npm run test:admin)",
+        "watchPaths": [
+          "apps/viewer_app/viewer-app.js",
+          "apps/viewer_app/viewer.css",
+          "apps/viewer_app/viewer-app/image-upload-controller.js",
+          "apps/viewer_app/viewer-app/prototype-video-geometry.js",
+          "apps/viewer_app/viewer-app/scene-document-transform-utils.js"
+        ],
+        "timeoutMs": 600000,
+        "detail": "All 1 task(s) passed zero parity gap, zero evidence gap, evidence, ownership, and validation gates.",
+        "verifiedAt": "2026-07-23"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "id": "canvas",
+      "name": "Canvas navigation and selection",
+      "status": "substantial",
+      "confidence": "high",
+      "weights": {
+        "editor": 14,
+        "figma": 4,
+        "replacement": 1
+      },
+      "summary": "Camera math, hit testing, culling, selection chrome, marquee, move, single-node transforms, normal Move-tool multi-resize and rotation, dedicated multi-selection Scale, rulers, and zoom are active.",
+      "nextMilestone": "Qualify large-file interaction behavior and expand nested affine and mixed-node transform stress coverage.",
+      "evidence": [
+        {
+          "label": "Editor orchestration",
+          "path": "apps/viewer_app/viewer-app.js"
+        },
+        {
+          "label": "Camera and hit testing",
+          "path": "engine/src"
+        },
+        {
+          "label": "Multi-selection transform contracts",
+          "path": "apps/viewer_app/viewer-app/multi-selection-transform-contract.test.mjs"
+        },
+        {
+          "label": "Live/local multi-selection Rotation evidence",
+          "path": "trash/figma-live-inspection/multi-selection-rotation-field-2026-07-23"
+        }
+      ],
+      "blockers": [
+        {
+          "title": "Large-file and nested-transform qualification remains",
+          "detail": "Representative sibling-layer evidence now proves normal Move-tool resize, pointer rotation, inspector absolute rotation, and atomic Undo in WASM and mock runtimes; pathological nested affine selections and large documents still need a broader performance/parity corpus.",
+          "severity": "medium",
+          "gate": "Gate 2"
+        }
+      ]
+    },
+    {
+      "id": "node-editing",
+      "name": "Node creation and editing",
+      "status": "operational",
+      "confidence": "high",
+      "weights": {
+        "editor": 17,
+        "figma": 5,
+        "replacement": 1
+      },
+      "summary": "Shapes, text, images, VIDEO fills, hierarchy, grouping, alignment, distribution, masks, fills, strokes, effects, typography, transforms, history, and portable media mutate active document records end to end. MP4, MOV, and WebM placement, posters, Crop/Fit/Fill editing, missing-poster fallback, masking/clipping, nested affine prototype playback, and clean save/reopen are qualified across Chrome, Firefox, and WebKit/Safari.",
+      "nextMilestone": "Keep the node-editing regression corpus current as browsers, codecs, and imported Figma documents evolve; expand performance sampling without reopening the proven end-to-end path.",
+      "evidence": [
+        {
+          "label": "Native document mutation owner",
+          "path": "apps/viewer_app/viewer-app.js"
+        },
+        {
+          "label": "Image and video upload/placement owner",
+          "path": "apps/viewer_app/viewer-app/image-upload-controller.js"
+        },
+        {
+          "label": "VIDEO crop and nested affine geometry",
+          "path": "apps/viewer_app/viewer-app/prototype-video-geometry.test.mjs"
+        },
+        {
+          "label": "VIDEO media placement contracts",
+          "path": "apps/viewer_app/viewer-app/video-media-placement-contract.test.mjs"
+        },
+        {
+          "label": "Scene transform VIDEO coverage",
+          "path": "apps/viewer_app/viewer-app/scene-document-transform-utils.test.mjs"
+        },
+        {
+          "label": "Cross-engine MP4/MOV/WebM and local runtime audit",
+          "path": "trash/figma-live-inspection/node-editing-video-corpus-2026-07-24"
+        },
+        {
+          "label": "Recursive mask and transform parity corpus",
+          "path": "trash/figma-live-inspection/task2-node-editing-rs"
+        },
+        {
+          "label": "Portable VIDEO/poster save and clean reopen",
+          "path": "trash/figma-live-inspection/portable-video-roundtrip-2026-07-23"
+        }
+      ],
+      "blockers": []
+    },
+    {
+      "id": "auto-layout",
+      "name": "Auto Layout and responsive structure",
+      "status": "substantial",
+      "confidence": "high",
+      "weights": {
+        "editor": 13,
+        "figma": 4,
+        "replacement": 0
+      },
+      "summary": "Horizontal, vertical, wrap, grid, sizing, padding, gaps, alignment, child positioning, tracks, Suggest Auto Layout, branch-recursive removal, Resize to fit, history, persistence, and reflow utilities are active.",
+      "nextMilestone": "Qualify deeply nested mixed-sizing, wrap/grid, stroke, absolute-child, instance, and renderer/export parity cases under repeated structural edits.",
+      "evidence": [
+        {
+          "label": "Auto Layout reflow",
+          "path": "apps/viewer_app/viewer-app/auto-layout-reflow-utils.js"
+        },
+        {
+          "label": "Grid tracks",
+          "path": "apps/viewer_app/viewer-app/grid-track-utils.js"
+        },
+        {
+          "label": "Live/local recursive Auto Layout command proof",
+          "path": "trash/figma-live-inspection/auto-layout-maturity-reconciliation-2026-07-23"
+        }
+      ],
+      "blockers": [
+        {
+          "title": "Deep nested reflow qualification remains",
+          "detail": "Suggest Auto Layout, seven-owner branch-recursive removal, Resize to fit, atomic Undo, and persistence are implemented and browser-proven. A representative corpus still needs to qualify mixed sizing/constraints, wrap/grid overflow, strokes, absolute children, instances, and renderer/export equivalence across repeated nested edits.",
+          "severity": "medium",
+          "gate": "Gate 2"
+        }
+      ]
+    },
+    {
+      "id": "vectors",
+      "name": "Vector and illustration tools",
+      "status": "substantial",
+      "confidence": "high",
+      "weights": {
+        "editor": 10,
+        "figma": 6,
+        "replacement": 0
+      },
+      "summary": "Pen and point editing, lasso, paint, Bend, Cut, Join, Smooth Join, Delete-and-Heal, layer-level Split Vector, Simplify and Offset with preview/Cancel/commit/Undo, Shape Builder, variable width, brushes, booleans, flattening, outlines, masks, and text-on-path are active.",
+      "nextMilestone": "Qualify production boolean/path robustness, complex stroked networks, high-contour documents, and cross-renderer/export equivalence across a broader corpus.",
+      "evidence": [
+        {
+          "label": "Vector editor paths",
+          "path": "apps/viewer_app/viewer-app.js"
+        },
+        {
+          "label": "Focused vector contracts",
+          "path": "apps/viewer_app/viewer-app/native-pen-contract.test.mjs"
+        },
+        {
+          "label": "Point operation contracts",
+          "path": "apps/viewer_app/viewer-app/document-vector-point-operations.test.mjs"
+        },
+        {
+          "label": "Live/local Simplify toolbelt proof",
+          "path": "trash/figma-live-inspection/vector-simplify-2026-07-23"
+        },
+        {
+          "label": "Live/local Offset toolbelt proof",
+          "path": "trash/figma-live-inspection/vector-offset-2026-07-23"
+        },
+        {
+          "label": "Live/local Split Vector proof",
+          "path": "trash/figma-live-inspection/vector-split-2026-07-23"
+        }
+      ],
+      "blockers": [
+        {
+          "title": "Advanced precision path operations remain incomplete",
+          "detail": "Join, Smooth Join, Delete-and-Heal, point-mode Cut, layer-level contour-aware Split Vector, and the Figma-style Simplify and Offset preview/Cancel/commit/Undo flows are implemented and focused-tested. Production boolean/path robustness, complex decoded stroke-network mapping, very high contour counts, and cross-renderer/export qualification remain.",
+          "severity": "medium",
+          "gate": "Gate 2"
+        }
+      ]
+    },
+    {
+      "id": "components",
+      "name": "Components, instances, and variants",
+      "status": "substantial",
+      "confidence": "high",
+      "weights": {
+        "editor": 10,
+        "figma": 5,
+        "replacement": 1
+      },
+      "summary": "Component and instance creation, detach, structured variant creation, properties, overrides, slots, browsing, and local insertion are implemented.",
+      "nextMilestone": "Prove cross-file identity, update, dependency, and failure semantics.",
+      "evidence": [
+        {
+          "label": "Component properties",
+          "path": "apps/viewer_app/core/component-properties.js"
+        },
+        {
+          "label": "Component commands",
+          "path": "apps/viewer_app/viewer-app.js"
+        }
+      ],
+      "blockers": [
+        {
+          "title": "Components are local-first rather than organization-grade",
+          "detail": "Publishing, dependency updates, governance, analytics, and cross-file reliability need a canonical contract.",
+          "severity": "high",
+          "gate": "Gate 4"
+        }
+      ]
+    },
+    {
+      "id": "variables",
+      "name": "Variables and styles",
+      "status": "substantial",
+      "confidence": "high",
+      "weights": {
+        "editor": 8,
+        "figma": 7,
+        "replacement": 3
+      },
+      "summary": "Local collection, mode, and six-type variable CRUD is active with direct values, aliases, scopes, publishability, code syntax, inspector and paint creation, immediate binding, shared history, and persistence; inherited modes and color, layout, and typography consumption remain integrated with the editor.",
+      "nextMilestone": "Add canonical server/realtime definition synchronization and conflict handling, then complete cross-file library publishing, organization governance, and the remaining non-text style lifecycle.",
+      "evidence": [
+        {
+          "label": "Variable resolver",
+          "path": "apps/viewer_app/data/variable-resolver.js"
+        },
+        {
+          "label": "Writable collection lifecycle",
+          "path": "apps/viewer_app/data/variable-lifecycle.js"
+        },
+        {
+          "label": "Variable manager lifecycle contracts",
+          "path": "apps/viewer_app/viewer-app/variable-collection-lifecycle.test.mjs"
+        },
+        {
+          "label": "Live/local Variables manager evidence",
+          "path": "trash/figma-live-inspection/variables-wiring-audit"
+        },
+        {
+          "label": "Variable authoring reconciliation and Width creation proof",
+          "path": "trash/figma-live-inspection/variable-authoring-maturity-reconciliation-2026-07-23"
+        },
+        {
+          "label": "Inspector bindings",
+          "path": "apps/viewer_app/inspector"
+        }
+      ],
+      "blockers": [
+        {
+          "title": "Definition collaboration and publishing remain incomplete",
+          "detail": "Local collection, mode, variable, binding, history, and persistence paths are active. Definition changes are still local-first: server/realtime synchronization, concurrent conflict handling, cross-file library publication, organization governance, and the remaining non-text style lifecycle are not collaboration-grade.",
+          "severity": "high",
+          "gate": "Gate 4"
+        }
+      ]
+    },
+    {
+      "id": "libraries",
+      "name": "Design-system distribution and libraries",
+      "status": "shell",
+      "confidence": "high",
+      "weights": {
+        "editor": 0,
+        "figma": 8,
+        "replacement": 10
+      },
+      "summary": "Library-facing UI exists, but publishing, subscribing, versioning, dependency updates, and governance are not complete.",
+      "nextMilestone": "Define stable cross-file identities and a revisioned publish and subscribe workflow.",
+      "evidence": [
+        {
+          "label": "Assets and library actions",
+          "path": "apps/viewer_app/viewer-app.js"
+        },
+        {
+          "label": "Library roadmap",
+          "path": "docs/backlog/figma-design-parity-roadmap.md"
+        }
+      ],
+      "blockers": [
+        {
+          "title": "No production library publish and update contract",
+          "detail": "A team cannot safely publish, consume, review, and migrate shared design-system changes across files.",
+          "severity": "critical",
+          "gate": "Gate 4"
+        }
+      ]
+    },
+    {
+      "id": "rendering",
+      "name": "Rendering fidelity",
+      "status": "substantial",
+      "confidence": "medium",
+      "weights": {
+        "editor": 12,
+        "figma": 7,
+        "replacement": 2
+      },
+      "summary": "WebGL and WASM, raster tiles, canvas chrome, DOM editors, image resources, text atlases, and fallbacks form an active hybrid renderer.",
+      "nextMilestone": "Establish a representative visual corpus and GPU versus fallback equivalence gates.",
+      "evidence": [
+        {
+          "label": "Viewer render host",
+          "path": "apps/viewer_app/engine-host"
+        },
+        {
+          "label": "Rust render engine",
+          "path": "engine/src"
+        }
+      ],
+      "blockers": [
+        {
+          "title": "Repository-wide visual parity is not proven",
+          "detail": "Representative files, zoom levels, scripts, effects, masks, and fallback transitions need fixed live comparison gates.",
+          "severity": "critical",
+          "gate": "Gate 2"
+        }
+      ]
+    },
+    {
+      "id": "prototyping",
+      "name": "Prototyping and motion",
+      "status": "partial",
+      "confidence": "high",
+      "weights": {
+        "editor": 0,
+        "figma": 10,
+        "replacement": 9
+      },
+      "summary": "The Prototype inspector authors retained Trigger and Action controls with history, persistence, and undo across Navigate-to, Change-to, Scroll-to, Open link, Open/Swap/Close overlay, variables, ordered Conditionals, Motion actions, and Figma's four video action families. Live-matched Position and Overflow menus now retain canonical STICKY_SCROLLS, keyboard and focus lifecycle, replacement Prototype settings with history-backed background color, the exact 57-device catalog, and component-set-specific inspector ownership. Video import owns exact MP4/poster/thumbnail assets and range streaming; the inspector owns Video properties plus media-hit/end triggers; Present owns real playback, autoplay/loop/sound/trim/rate, seeking, reset, timed completion overlays, chapter jumps, atomic click/keyboard interactive-component state, matching-layer playhead preservation across Smart Animate frame navigation, nested virtual-instance controls, instance-authored nested state swaps, matching-layer instance overrides through variant swaps, three-frame pointer-drag social navigation, ended-video replay through component-owner replacement, private video-override continuity across music-player variants, same-node runtime continuity through component swaps, transition-aware autoplay/playhead continuity through a timed four-state audio-message chain, three-state Default/Theatre/Full expansion with preserved playback, per-card hover video overrides with virtual text overrides and leave reset, direct-child animated Product-gallery Scroll-to with exact stroke-inset clipping and restart reset, component and frame-level play/pause continuity, deepest-owner vertical overflow through a clipped component instance with complete-tree bounds, fixed ancestor clips, live media, clamping, and restart reset, and coordinate-invariant horizontal overflow inside the swapped completion overlay with exact terminal clamping and restart reset. The decoded runtime also handles the primary pointer, hover, press, mouse, drag, delay, keyboard, navigation, swap-state, nested overflow, URL, variable, Conditional, Motion, overlay, back/close, history, restart, and transition families.",
+      "nextMilestone": "Add arithmetic/composite expression and nested Conditional authoring, imported Figma Motion timeline-definition and keyframe decoding with per-timeline duration, arbitrary noodle-only Scroll-to descendants, deeper multi-level nested-overflow stress coverage, inertia/overscroll, Fixed/Sticky runtime behavior, deeper animation/Smart Animate and interactive-component fidelity, broader media-codec qualification, then production-scale prototype qualification.",
+      "evidence": [
+        {
+          "label": "Motion timeline runtime",
+          "path": "apps/viewer_app/viewer-app/motion-timeline-controller.js"
+        },
+        {
+          "label": "Motion and interaction contracts",
+          "path": "apps/viewer_app/viewer-app/motion-context-menu-contract.test.mjs"
+        },
+        {
+          "label": "Prototype authoring and playback contracts",
+          "path": "apps/viewer_app/viewer-app/prototype-authoring-contract.test.mjs"
+        },
+        {
+          "label": "Live/local Prototype authoring evidence",
+          "path": "trash/figma-live-inspection/prototype-authoring-2026-07-23/README.md"
+        },
+        {
+          "label": "Live/local Prototype scroll, settings, device, and component-set inspector evidence",
+          "path": "trash/figma-live-inspection/prototype-scroll-position-overflow-menus-2026-07-23/README.md"
+        },
+        {
+          "label": "Live/local Navigate-to destination evidence",
+          "path": "trash/figma-live-inspection/prototype-navigation-2026-07-23/README.md"
+        },
+        {
+          "label": "Live/local Change-to destination evidence",
+          "path": "trash/figma-live-inspection/prototype-change-to-2026-07-23/README.md"
+        },
+        {
+          "label": "Live/local Scroll-to container, destination, and Animate evidence",
+          "path": "trash/figma-live-inspection/prototype-scroll-to-2026-07-23/README.md"
+        },
+        {
+          "label": "Live/local Open-link URL, tab-target, undo, and playback evidence",
+          "path": "trash/figma-live-inspection/prototype-open-link-2026-07-23/README.md"
+        },
+        {
+          "label": "Figma/local overlay authoring, placement, stack, transition, and playback evidence",
+          "path": "trash/figma-live-inspection/prototype-open-overlay-2026-07-23/README.md"
+        },
+        {
+          "label": "Figma/local variable, Conditional, and ordered-actions evidence",
+          "path": "trash/figma-live-inspection/prototype-conditional-actions-2026-07-23/README.md"
+        },
+        {
+          "label": "Figma/local Motion prototype actions and retained-playback evidence",
+          "path": "trash/figma-live-inspection/prototype-motion-actions-2026-07-23/README.md"
+        },
+        {
+          "label": "Figma/local video assets, authoring, media actions, triggers, and playback evidence",
+          "path": "trash/figma-live-inspection/prototype-video-actions-2026-07-23/README.md"
+        },
+        {
+          "label": "Figma/local matching-video Smart Animate state evidence",
+          "path": "trash/figma-live-inspection/prototype-video-state-sharing-2026-07-23/README.md"
+        },
+        {
+          "label": "Imported video-player nested-control and runtime-continuity evidence",
+          "path": "trash/figma-live-inspection/prototype-video-controls-runtime-2026-07-23/README.md"
+        },
+        {
+          "label": "Imported media-hit completion-overlay chain evidence",
+          "path": "trash/figma-live-inspection/prototype-video-completion-overlay-2026-07-23/README.md"
+        },
+        {
+          "label": "Figma/local swapped-overlay nested horizontal-carousel and exact-clamp evidence",
+          "path": "trash/figma-live-inspection/prototype-video-completion-overlay-carousel-2026-07-23/README.md"
+        },
+        {
+          "label": "Imported nested Play Again state-swap and reset evidence",
+          "path": "trash/figma-live-inspection/prototype-video-play-again-2026-07-23/README.md"
+        },
+        {
+          "label": "Imported chapter seeking and matching-variant override evidence",
+          "path": "trash/figma-live-inspection/prototype-video-chapters-2026-07-23/README.md"
+        },
+        {
+          "label": "Imported click/Space atomic video-toggle evidence",
+          "path": "trash/figma-live-inspection/prototype-video-keyboard-toggle-2026-07-23/README.md"
+        },
+        {
+          "label": "Imported three-frame social-video pointer-drag evidence",
+          "path": "trash/figma-live-inspection/prototype-video-social-drag-2026-07-23/README.md"
+        },
+        {
+          "label": "Imported full player-controls and ended-replay evidence",
+          "path": "trash/figma-live-inspection/prototype-video-player-controls-2026-07-23/README.md"
+        },
+        {
+          "label": "Imported music-player private-video override and state-continuity evidence",
+          "path": "trash/figma-live-inspection/prototype-video-music-player-2026-07-23/README.md"
+        },
+        {
+          "label": "Imported timed audio-message Smart Animate and media-continuity evidence",
+          "path": "trash/figma-live-inspection/prototype-video-audio-message-2026-07-23/README.md"
+        },
+        {
+          "label": "Imported Default/Theatre/Full expansion and playback-continuity evidence",
+          "path": "trash/figma-live-inspection/prototype-video-expand-2026-07-23/README.md"
+        },
+        {
+          "label": "Imported per-card hover video, text-override, and leave-reset evidence",
+          "path": "trash/figma-live-inspection/prototype-video-thumbnail-2026-07-23/README.md"
+        },
+        {
+          "label": "Figma/local Product-gallery animated Scroll-to, inner-clip, and restart evidence",
+          "path": "trash/figma-live-inspection/prototype-product-gallery-2026-07-23/README.md"
+        },
+        {
+          "label": "Imported component and frame-level video play/pause continuity evidence",
+          "path": "trash/figma-live-inspection/prototype-video-frame-interactions-2026-07-23/README.md"
+        },
+        {
+          "label": "Figma/local Landing-page nested overflow, complete-instance bounds, live-media, and restart evidence",
+          "path": "trash/figma-live-inspection/prototype-video-landing-page-2026-07-23/README.md"
+        }
+      ],
+      "blockers": [
+        {
+          "title": "Foundational interaction authoring and playback work, but the prototype graph is not complete",
+          "detail": "Node trigger/action records, navigation, state changes, Scroll-to, deepest-owner vertical overflow, translated-instance horizontal overflow, links, overlays, variables, ordered Conditionals, targeted Motion actions, and video assets/properties/media triggers/media actions now work through imported real-file playback. Arithmetic/composite expression and nested Conditional authoring, imported Figma Motion timeline-definition/keyframe decoding and per-timeline duration, arbitrary noodle-only Scroll-to descendants, deeper multi-level nested-overflow stress coverage, inertia/overscroll, Fixed/Sticky runtime behavior, deeper Smart Animate and interactive-component behavior, broader media-codec qualification, and production-scale qualification remain incomplete.",
+          "severity": "critical",
+          "gate": "Gate 3"
+        }
+      ]
+    },
+    {
+      "id": "collaboration",
+      "name": "Multiplayer collaboration",
+      "status": "substantial",
+      "confidence": "high",
+      "weights": {
+        "editor": 1,
+        "figma": 8,
+        "replacement": 12
+      },
+      "summary": "Role-enforced realtime sessions, per-tab account isolation, hard final-access and public-link revocation, Yjs field convergence with nested Y.Text same-layer editing, peer structural hydration into page/parent/Layers indexes, peer-deletion selection cleanup, durable offline replay, bounded session minting, awareness with Figma-style user-deduplicated participant rosters over per-websocket transport presence, exact top-avatar follow/observed-mode chrome and reset, world-projected cursors and remote selections with receiver-side Yjs geometry tracking, awareness-only cursor chat, room-authoritative 200-cursor admission with edit-permission priority and followed-cursor exemption, spotlight, rich anchored comments, full single-RGI Unicode reactions with per-account frequently-used rows and keyboard search, live-matched Comments filters/settings/focus/visibility plus aggregated thread cards and user-scoped unread state, canonical/private shared image delivery, a durable Figma-style viewer edit-request lifecycle with Share badges, editor review, deny/retry, notifications, and live no-reload promotion, grouped email delivery and a shared crash-retry-safe realtime digest provider, coalesced fail-closed permission refresh, reconnect/migration handling, and Figma-aligned 200-editor/500-participant admission are active. Same-page realtime hydration preserves the selected-layer camera across reload, and full-page fit remains distinct from selection fit. Transactional PostgreSQL outboxes publish stable-id control events through file-backed JetStream persistence ACKs; deadline-bounded Redis leases self-fence, mutations cross durability before broadcast, idempotency conflicts fail closed, and every bounded fanout forces slow-consumer resync. Evidence includes the live recursive two-account Task3 comparison and a physical live Figma cursor-chat message from one tester visibly received by another, the current complete 83/83 Chromium, Firefox, Playwright WebKit, and native desktop Safari matrix with genuine durable offline recovery, duplicate backend sessions for one account collapsed to one visible roster/avatar/follow/menu target, view-only peer cursor-chat typing, the live-matched cursor-chat canvas menu/exit lifecycle, and Ask-to-edit coverage, a real iOS Simulator Safari two-account phone-shell/realtime/native-pan/zero-drift reload proof, physical iPhone Safari and Android Chrome gates covering mutual presence, peer create/update/delete, native touch pan, disconnect/reconnect, and missed-update catch-up, credentialed HostIran/Gmail reset and invite messages with exact live Figma template geometry, two genuine controlled invalid-destination SMTP acceptances with durable redacted receipts, a local fail-closed RFC 3464 DSN parser/importer, 204 focused browser tests, 59 API/shared-email unit and 27 focused API integration tests, 62 Rust realtime tests, 10-check Chromium/WebKit phone-contract runs, an isolated passing one-hour 40-editor/575,985-edit qualification, dependency blackout recovery, two-node owner migration, a migration-aware two-node SIGTERM handoff with full-state replay ACKs, a 16-check local logical backup/restore, and 30/30 strict production-readiness/evidence contracts.",
+      "nextMilestone": "Run the prepared external two-day soak during a real rolling deployment, then real multi-region latency/partition/failover and replicated production Postgres/Redis/NATS/object-storage backup/failover/telemetry/alert/on-call drills. Credentialed HostIran SMTP acceptance plus Gmail mailbox observation for five flows, two genuine invalid-destination acceptance receipts, direct live Figma cursor-chat peer propagation, local rolling replay, iOS Simulator, cabled physical iPhone/Android qualification, and a fail-closed generic RFC 3464 parser/importer are complete. Close the strict email category with an authenticated provider event or a genuine DSN returned to an authorized verified-domain Envelope-From/Return-Path mailbox; the currently requested external Gmail Return-Path was accepted by SMTP but neither the diagnostic message nor a DSN arrived.",
+      "evidence": [
+        {
+          "label": "Realtime browser wiring",
+          "path": "apps/viewer_app/viewer-loader.js"
+        },
+        {
+          "label": "Realtime services",
+          "path": "backend/crates/figma-realtime"
+        },
+        {
+          "label": "Shared API and realtime email provider",
+          "path": "backend/crates/figma-email"
+        },
+        {
+          "label": "Crash-retry-safe realtime digest dispatcher",
+          "path": "backend/crates/figma-realtime/src/digest.rs"
+        },
+        {
+          "label": "Redacted provider acceptance and delivery receipt ledger",
+          "path": "backend/crates/figma-storage/src/email_delivery.rs"
+        },
+        {
+          "label": "Explicit delivery and bounce signal provenance migration",
+          "path": "backend/migrations/0068_email_delivery_signal_provenance.sql"
+        },
+        {
+          "label": "Recursive collaboration evidence graph integrity audit",
+          "path": "trash/collaboration-audit/evidence-graph-audit.json"
+        },
+        {
+          "label": "Requirement-to-engine semantic coverage audit",
+          "path": "trash/collaboration-audit/completion-semantic-coverage.json"
+        },
+        {
+          "label": "Credentialed HostIran and Gmail mailbox evidence manifest",
+          "path": "trash/collaboration-audit/email-delivery/mailbox-delivery-evidence-2026-07-19.json"
+        },
+        {
+          "label": "Figma-matched reset and invite Gmail live-check",
+          "path": "trash/collaboration-audit/email-delivery/figma-template-live-check-2026-07-19.json"
+        },
+        {
+          "label": "HostIran provider-event capability audit and support handoff",
+          "path": "trash/collaboration-audit/email-delivery/hostiran-provider-capability-audit-2026-07-19.json"
+        },
+        {
+          "label": "Controlled HostIran bounce-probe SMTP acceptance (DSN pending)",
+          "path": "trash/collaboration-audit/email-delivery/hostiran-controlled-bounce-acceptance-2026-07-19.json"
+        },
+        {
+          "label": "Reserved-domain HostIran bounce-probe SMTP acceptance (DSN pending)",
+          "path": "trash/collaboration-audit/email-delivery/hostiran-controlled-bounce-invalid-domain-acceptance-2026-07-19.json"
+        },
+        {
+          "label": "HostIran external Return-Path preservation diagnostic",
+          "path": "trash/collaboration-audit/email-delivery/hostiran-return-path-diagnostic-2026-07-19.json"
+        },
+        {
+          "label": "RFC 3464 DSN parser and correlated-import local qualification",
+          "path": "trash/collaboration-audit/email-delivery/rfc3464-dsn-ingestion-local-check-2026-07-19.json"
+        },
+        {
+          "label": "Final three-engine two-account results",
+          "path": "trash/collaboration-audit/final/cross-engine-summary.json"
+        },
+        {
+          "label": "Current four-engine 83-check collaboration matrix",
+          "path": "trash/collaboration-audit/full-83-cross-engine-summary.json"
+        },
+        {
+          "label": "Firefox HTTP-cache bypass and durable offline proof",
+          "path": "trash/figma-live-inspection/task3-firefox-offline-cache-fix.json"
+        },
+        {
+          "label": "Native Safari collaboration runner",
+          "path": "scripts/native-safari-browser.js"
+        },
+        {
+          "label": "Full native desktop Safari two-account result",
+          "path": "trash/collaboration-audit/safari-owner-request-exact-83-final/result.json"
+        },
+        {
+          "label": "Live Figma and four-engine Ask-to-edit evidence",
+          "path": "trash/figma-live-inspection/task3-ask-to-edit-live-check.json"
+        },
+        {
+          "label": "Controlled live Figma Ask-to-edit decision lifecycle",
+          "path": "trash/figma-live-inspection/ask-to-edit/figma-controlled-lifecycle-2026-07-19.json"
+        },
+        {
+          "label": "Durable document edit-request API",
+          "path": "backend/crates/figma-api/src/document_edit_requests.rs"
+        },
+        {
+          "label": "Transactionally precise direct document-ACL events",
+          "path": "backend/migrations/0065_precise_document_access_outbox.sql"
+        },
+        {
+          "label": "Requirement-by-requirement collaboration completion audit",
+          "path": "trash/collaboration-audit/completion-audit.json"
+        },
+        {
+          "label": "Live Task3 participant identity-deduplication proof",
+          "path": "trash/figma-live-inspection/task3-participant-roster-dedupe-live-check.json"
+        },
+        {
+          "label": "Live Task3 top-avatar follow and observed-mode proof",
+          "path": "trash/figma-live-inspection/task3-participant-follow-mode-live-check.json"
+        },
+        {
+          "label": "Two-account selected-layer refresh camera proof",
+          "path": "trash/figma-live-inspection/task3-selection-refresh-camera-live-check.json"
+        },
+        {
+          "label": "Live Task3 Comments panel menu and visibility proof",
+          "path": "trash/figma-live-inspection/task3-comments-panel-menu-live-check.json"
+        },
+        {
+          "label": "Live Task3 aggregated thread-card and unread proof",
+          "path": "trash/figma-live-inspection/task3-comment-thread-card-local-live-check.json"
+        },
+        {
+          "label": "Full reaction-picker browser artifact",
+          "path": "trash/collaboration-audit/local-e2e-reaction-catalog-green-final/comment-reaction-full-catalog.png"
+        },
+        {
+          "label": "Same-layer Y.Text convergence contracts",
+          "path": "apps/viewer_app/viewer-app/realtime-record-map.test.mjs"
+        },
+        {
+          "label": "Cursor-chat controller and lifecycle contracts",
+          "path": "apps/viewer_app/cursor-chat-controller.test.js"
+        },
+        {
+          "label": "Cursor-limit controller and exact notification contracts",
+          "path": "apps/viewer_app/cursor-limit-controller.test.js"
+        },
+        {
+          "label": "Authoritative room cursor admission and recovery",
+          "path": "backend/crates/figma-realtime/src/rooms.rs"
+        },
+        {
+          "label": "Cursor observation metadata bridge",
+          "path": "backend/crates/figma-realtime/src/ws.rs"
+        },
+        {
+          "label": "Cursor-limit browser artifact",
+          "path": "trash/collaboration-audit/local-e2e-reaction-catalog-green-final/cursor-limit-notification.png"
+        },
+        {
+          "label": "Remote-selection awareness and projection contracts",
+          "path": "apps/viewer_app/remote-selection-overlay.test.js"
+        },
+        {
+          "label": "Live Task3 cursor-chat evidence",
+          "path": "trash/figma-live-inspection/task3-cursor-chat-live.json"
+        },
+        {
+          "label": "Physical live Figma peer cursor-chat evidence",
+          "path": "trash/figma-live-inspection/task3-cursor-chat-physical-peer.json"
+        },
+        {
+          "label": "Collaboration audit and load evidence",
+          "path": "trash/collaboration-audit/evidence.md"
+        },
+        {
+          "label": "Current external qualification readiness gate",
+          "path": "trash/collaboration-audit/production-qualification-readiness.json"
+        },
+        {
+          "label": "Executed external evidence gate",
+          "path": "trash/collaboration-audit/production-qualification-evidence.json"
+        },
+        {
+          "label": "Migration-aware two-node rolling replay regression",
+          "path": "trash/collaboration-audit/rolling-observation-mode-regression-3/result.json"
+        },
+        {
+          "label": "Admission and chaos load harness",
+          "path": "backend/crates/figma-load"
+        },
+        {
+          "label": "Adverse-network two-account result",
+          "path": "trash/collaboration-audit/adverse-network-e2e/result.json"
+        },
+        {
+          "label": "Five-minute soak summary",
+          "path": "trash/collaboration-audit/soak-40c-5m-summary.json"
+        },
+        {
+          "label": "Clean one-hour 40-client qualification",
+          "path": "trash/collaboration-audit/soak-40c-1h-clean/result.json"
+        },
+        {
+          "label": "Two-node recovery summary",
+          "path": "trash/collaboration-audit/multi-node-recovery-summary.json"
+        },
+        {
+          "label": "Grouped comment email summary",
+          "path": "trash/collaboration-audit/comment-email-delivery-summary.json"
+        },
+        {
+          "label": "Three-engine browser matrix",
+          "path": "trash/collaboration-audit/browser-matrix/chromium/result.json"
+        },
+        {
+          "label": "Phone touch collaboration result",
+          "path": "trash/collaboration-audit/touch-chromium/result.json"
+        },
+        {
+          "label": "Native iOS Simulator Safari collaboration result",
+          "path": "trash/collaboration-audit/ios-simulator/result.json"
+        },
+        {
+          "label": "Physical iPhone Safari collaboration result",
+          "path": "trash/collaboration-audit/ios-physical/result.json"
+        },
+        {
+          "label": "Physical Android Chrome collaboration result",
+          "path": "trash/collaboration-audit/android-physical/result.json"
+        },
+        {
+          "label": "Shared document asset resolver",
+          "path": "apps/viewer_app/viewer-app/document-asset-resolver.js"
+        },
+        {
+          "label": "Dependency interruption and live recovery",
+          "path": "trash/collaboration-audit/dependency-recovery/result.json"
+        },
+        {
+          "label": "Local logical backup and isolated restore",
+          "path": "trash/collaboration-audit/backup-restore/result.json"
+        },
+        {
+          "label": "Live Task3 Figma/local collaboration proof",
+          "path": "trash/figma-live-inspection/task3-live-collaboration.json"
+        },
+        {
+          "label": "Per-tab viewer authentication contracts",
+          "path": "apps/viewer_app/viewer-auth-session.test.mjs"
+        }
+      ],
+      "blockers": [
+        {
+          "title": "External production qualification remains",
+          "detail": "The local collaboration path passes 204/204 focused realtime tests and the complete current 83/83 two-account matrix in Chromium, Firefox, Playwright WebKit, and native desktop Safari, with zero unexpected browser or HTTP failures. The matrix includes genuine IndexedDB-backed offline reload/Yjs recovery, two distinct transport sessions for one peer account collapsed to exactly one visible roster/avatar/follow/menu target, view-only peer cursor-chat typing, the exact canvas cursor-chat menu/exit lifecycle, and all four Figma-style Ask-to-edit lifecycle checks in every engine. A user-authorized real Figma request proves the durable pending viewer state is a disabled View only control with an 85.421875x24px carrier, rgb(117,117,117) background, rgb(44,44,44) text, and the owner-notification tooltip. A controlled two-account Figma file additionally proves editor receipt, denial, retry, approval, the requester permission-refresh reload, and restoration of the original can-edit permission. The live owner surface uses an unnumbered 12px Share badge and a heading-free 40px request row; the local template now matches its 24px avatar, top-right 8px peach marker, 11/16 copy, and 24px Deny/Approve controls. The unrelated Community reference request remains pending with its third-party owner. The complete 368px view-only toolbar matches the observed Figma control order with separate Move, Hand, Comment, and Ask-to-edit controls plus the visible mode segment; edit-owned Draw and Motion are disabled, while Design and read-only Dev Mode inspection remain available without removing the viewer guard. The Ask-to-edit keyboard focus is a 1px rgb(124, 196, 248) outline at -1px plus a 2px white inset shadow. Physical iPhone Safari, physical Android Chrome, direct live Figma cursor chat, 501-participant admission, the one-hour 40-editor soak, local rolling migration/replay, dependency interruption, logical backup/restore, and the external PostgreSQL observation client are also complete. Physical mobile is the only strict executed external-evidence pass, so the aggregate is 1/9. Credentialed HostIran SMTP plus Gmail observation proves comment mention, comment reply, digest, password reset, and document invite delivery, and the reset and invite render with the supplied Figma template geometry. Two controlled invalid destinations, including reserved `example.invalid`, received SMTP 250 and durable redacted acceptance receipts, while a same-mailbox external Return-Path diagnostic was also accepted. Neither probe produced a DSN after more than four hours, and the diagnostic message never arrived, so the requested envelope sender cannot be proven preserved. A fail-closed generic RFC 3464 parser and correlated importer are tested locally; however, the email category remains blocked because HostIran has not supplied a genuine provider event or DSN. The other seven categories still require real staging/regional targets, a deploy context and approved window, replicated PostgreSQL/Redis/NATS/object storage, queryable production telemetry, an alert route, and an authorized on-call target. External two-day/rolling-deployment soak, regional partition/failover, replicated recovery, telemetry, alert, and on-call exercises remain unproven.",
+          "severity": "high",
+          "gate": "Gate 1"
+        }
+      ]
+    },
+    {
+      "id": "history",
+      "name": "Version history and branching",
+      "status": "operational",
+      "confidence": "medium",
+      "weights": {
+        "editor": 1,
+        "figma": 5,
+        "replacement": 10
+      },
+      "summary": "Server-owned named versions, multi-page historical previews, collaboration-safe all-page restore, durable branches, inherited access, reviewer approval, update, merge, persisted conflict recovery, archive/restore, revision fencing, and idempotent retries pass focused runtime gates.",
+      "nextMilestone": "Add server-version deletion and autosave naming, then qualify large-document previews, already-issued token expiry, multi-user load, chaos, multi-region, and backup recovery behavior.",
+      "evidence": [
+        {
+          "label": "Make restore collaboration-safe, then implement branch lineage, review, merge, and conflict recovery. · owner path",
+          "path": "apps/viewer_app/viewer-app/server-version-preview.test.mjs"
+        },
+        {
+          "label": "Make restore collaboration-safe, then implement branch lineage, review, merge, and conflict recovery. · owner path",
+          "path": "backend/crates/figma-api/tests/history_branching.rs"
+        },
+        {
+          "label": "Make restore collaboration-safe, then implement branch lineage, review, merge, and conflict recovery. · owner path",
+          "path": "backend/crates/figma-api/tests/document_versions.rs"
+        },
+        {
+          "label": "Make restore collaboration-safe, then implement branch lineage, review, merge, and conflict recovery. · owner path",
+          "path": "trash/history-parity/evidence.md"
+        },
+        {
+          "label": "Make restore collaboration-safe, then implement branch lineage, review, merge, and conflict recovery. · local after",
+          "path": "trash/history-parity/local-after-branch-review.png"
+        },
+        {
+          "label": "Make restore collaboration-safe, then implement branch lineage, review, merge, and conflict recovery. · live reference",
+          "path": "trash/history-parity/live-figma-version-history.png"
+        },
+        {
+          "label": "Make restore collaboration-safe, then implement branch lineage, review, merge, and conflict recovery. · owner",
+          "path": "apps/viewer_app/viewer-app.js"
+        },
+        {
+          "label": "Make restore collaboration-safe, then implement branch lineage, review, merge, and conflict recovery. · owner",
+          "path": "apps/viewer_app/viewer-loader.js"
+        },
+        {
+          "label": "Make restore collaboration-safe, then implement branch lineage, review, merge, and conflict recovery. · owner",
+          "path": "apps/viewer_app/viewer-app/branch-reviewers.js"
+        },
+        {
+          "label": "Make restore collaboration-safe, then implement branch lineage, review, merge, and conflict recovery. · owner",
+          "path": "apps/viewer_app/viewer-app/server-version-mutations.js"
+        },
+        {
+          "label": "Make restore collaboration-safe, then implement branch lineage, review, merge, and conflict recovery. · owner",
+          "path": "apps/viewer_app/viewer-app/server-version-preview.js"
+        },
+        {
+          "label": "Make restore collaboration-safe, then implement branch lineage, review, merge, and conflict recovery. · owner",
+          "path": "apps/viewer_app/realtime-codec.js"
+        }
+      ],
+      "blockers": [
+        {
+          "title": "History still needs secondary-action and production-scale qualification",
+          "detail": "Server-version deletion and autosave naming are not implemented; large-document preview performance, already-issued realtime JWT expiry up to about 90 seconds, many-user load, chaos, multi-region, and backup recovery remain unproven.",
+          "severity": "high",
+          "gate": "Gate 7"
+        }
+      ]
+    },
+    {
+      "id": "dev-mode",
+      "name": "Dev Mode and handoff",
+      "status": "substantial",
+      "confidence": "high",
+      "weights": {
+        "editor": 1,
+        "figma": 7,
+        "replacement": 9
+      },
+      "summary": "Dev Mode now provides Inspect and Plugins tabs, enforced read-only behavior, box-model and selection measurements, assets, ready-for-dev history, and generated CSS, SwiftUI, UIKit, Compose, Android XML, and JSON output.",
+      "nextMilestone": "Add revision-aware team handoff, Code Connect-style component mapping, and production plugin/codegen integrations.",
+      "evidence": [
+        {
+          "label": "Dev Mode inspector",
+          "path": "apps/viewer_app/viewer-app/dev-mode-inspector.js"
+        },
+        {
+          "label": "Measurements and focused contracts",
+          "path": "apps/viewer_app/viewer-app/dev-mode-measurement.test.mjs"
+        }
+      ],
+      "blockers": [
+        {
+          "title": "Team and codebase integration remain incomplete",
+          "detail": "Local inspection, measurements, assets, tokens, and multi-target code output work, but revision-pinned handoff, Code Connect-like mapping, and production plugin/codegen integrations are missing.",
+          "severity": "critical",
+          "gate": "Gate 5"
+        }
+      ]
+    },
+    {
+      "id": "agentic",
+      "name": "AI and agentic workflows",
+      "status": "partial",
+      "confidence": "high",
+      "weights": {
+        "editor": 0,
+        "figma": 4,
+        "replacement": 7
+      },
+      "summary": "Send to Figmig Make opens a retained workspace with prompt/chat, sandboxed generated preview and code, selected-node SVG/CSS context, and deterministic prompt-driven responsive, interaction, motion, and theme transforms.",
+      "nextMilestone": "Connect the Make workspace to a model-backed planner and transactional, permissioned, reviewable write-to-canvas commands.",
+      "evidence": [
+        {
+          "label": "Retained Make workspace",
+          "path": "apps/viewer_app/viewer-app/make-workspace-controller.js"
+        },
+        {
+          "label": "Make workspace contracts",
+          "path": "apps/viewer_app/viewer-app/make-workspace-controller.test.mjs"
+        }
+      ],
+      "blockers": [
+        {
+          "title": "The workspace is deterministic rather than model-backed",
+          "detail": "The retained workspace can transform and preview selection context, but a real agent still needs pinned revisions, scoped permissions, transactional canvas writes, diffs, approval, rollback, attribution, and provider evaluation.",
+          "severity": "high",
+          "gate": "Gate 6"
+        }
+      ]
+    },
+    {
+      "id": "platform",
+      "name": "Files, workspaces, sharing, and administration",
+      "status": "substantial",
+      "confidence": "high",
+      "weights": {
+        "editor": 1,
+        "figma": 3,
+        "replacement": 5
+      },
+      "summary": "Files, projects, tags, stars, trash, sharing, invites, notifications, workspaces, organizations, auth, billing surfaces, and the owner admin console have broad API support.",
+      "nextMilestone": "Qualify tenancy, permissions, billing, migration, and browser workflows end to end.",
+      "evidence": [
+        {
+          "label": "Files application",
+          "path": "apps/files_app"
+        },
+        {
+          "label": "Admin and Parity Ops E2E",
+          "path": "scripts/check_admin_login_e2e.js"
+        }
+      ],
+      "blockers": [
+        {
+          "title": "Platform breadth is ahead of production qualification",
+          "detail": "Tenancy, permissions, billing, migrations, recovery, and operational behavior need end-to-end evidence.",
+          "severity": "high",
+          "gate": "Gate 8"
+        }
+      ]
+    },
+    {
+      "id": "export",
+      "name": "Import, export, and thumbnails",
+      "status": "substantial",
+      "confidence": "high",
+      "weights": {
+        "editor": 2,
+        "figma": 6,
+        "replacement": 10
+      },
+      "summary": "Schema-validated Figma import, revision-pinned canonical JSON, SVG, PNG, PDF, 16:9 auto/custom thumbnails, viewer job wiring, deterministic bundles, and persisted artifacts are active.",
+      "nextMilestone": "Close masks, boolean geometry, advanced gradients, mixed/wrapped text, image-adjustment, color-profile, and portable-bundle fidelity gaps against a representative visual corpus.",
+      "evidence": [
+        {
+          "label": "Import pipeline",
+          "path": "apps/converter_app/pipeline.py"
+        },
+        {
+          "label": "Backend export path",
+          "path": "backend/crates/figma-converter/src/export.rs"
+        },
+        {
+          "label": "Canonical scene renderer",
+          "path": "backend/crates/figma-render/src/lib.rs"
+        },
+        {
+          "label": "Revision-aware export and thumbnail integration",
+          "path": "backend/crates/figma-worker/tests/export_pipeline.rs"
+        },
+        {
+          "label": "Manifest import validation",
+          "path": "backend/crates/figma-api/tests/manifest_import.rs"
+        },
+        {
+          "label": "Viewer canonical export wiring",
+          "path": "apps/viewer_app/viewer-app/export-job-utils.test.mjs"
+        }
+      ],
+      "blockers": [
+        {
+          "title": "Canonical output still needs full Figma fidelity qualification",
+          "detail": "Masks, production boolean operations, advanced gradients, complex text layout, image adjustments, color profiles, fully portable imported assets, and corpus-wide pixel gates remain incomplete.",
+          "severity": "high",
+          "gate": "Gate 5"
+        }
+      ]
+    },
+    {
+      "id": "plugins",
+      "name": "Plugins and extensibility",
+      "status": "shell",
+      "confidence": "medium",
+      "weights": {
+        "editor": 0,
+        "figma": 6,
+        "replacement": 10
+      },
+      "summary": "Registry routes and a sandboxed iframe manifest host exist without a mature editor plugin API.",
+      "nextMilestone": "Define versioned, permissioned document, selection, command, UI, storage, network, and codegen APIs.",
+      "evidence": [
+        {
+          "label": "Plugin host",
+          "path": "apps/plugin_app/index.html"
+        },
+        {
+          "label": "Plugin API routes",
+          "path": "backend/crates/figma-api/src/plugins.rs"
+        }
+      ],
+      "blockers": [
+        {
+          "title": "The plugin host is not an editor extension platform",
+          "detail": "Document APIs, commands, selection integration, permissions, widgets, codegen, and marketplace lifecycle are absent.",
+          "severity": "high",
+          "gate": "Gate 8"
+        }
+      ]
+    },
+    {
+      "id": "reliability",
+      "name": "Reliability, architecture, and scale",
+      "status": "partial",
+      "confidence": "high",
+      "weights": {
+        "editor": 10,
+        "figma": 5,
+        "replacement": 10
+      },
+      "summary": "The complete local validation matrix is green across viewer rendering, focused and expanded editor workflows, decoding, split flow, admin/Parity Ops, realtime, and the full History/Branching gate. Collaboration additionally has transactional JetStream-backed control events, revocable public sharing, awareness-only cursor chat, room-authoritative cursor admission, user-deduplicated rosters over transport-owned sessions, world-projected cursors and remote selections with receiver-side Yjs geometry tracking, peer structural hydration and deletion cleanup, nested Y.Text convergence, full single-RGI Unicode reaction bridging, live-matched Comments menus/thread cards/unread state, durable viewer edit requests with editor review and no-reload promotion, deadline-bounded self-fencing leases, fail-closed idempotency, bounded offline session minting, coalesced permission refresh, hard final-access revocation, 501-participant admission, reconnect/drain chaos, an isolated passing one-hour 40-editor/575,985-edit run, throttled blackout and shared-image recovery, a current 83/83 Chromium/Firefox/Playwright-WebKit/native-Safari desktop matrix with genuine IndexedDB recovery, duplicate-session visible-roster collapse, view-only peer cursor chat, canvas cursor-chat menu exits, and Ask-to-edit coverage, Chromium/WebKit phone-width qualification, passing cabled physical iPhone Safari and Android Chrome gates, two-node durable owner migration, live dependency recovery, and a 16-check local logical restore.",
+      "nextMilestone": "Add representative visual and large-document gates, then qualify a day-scale soak during a real rolling deployment, real multi-region partitions and failover, replicated data-service recovery with measured RPO/RTO, and production telemetry, alert, and on-call drills.",
+      "evidence": [
+        {
+          "label": "Root test commands",
+          "path": "package.json"
+        },
+        {
+          "label": "Active module graph",
+          "path": "apps/viewer_app/active-module-graph.test.mjs"
+        },
+        {
+          "label": "Collaboration reliability evidence",
+          "path": "trash/collaboration-audit/evidence.md"
+        }
+      ],
+      "blockers": [
+        {
+          "title": "External production resilience is not qualified",
+          "detail": "The local validation baseline is green. A two-day staging soak during a real rolling deployment, real multi-region partition and failover, replicated PostgreSQL/Redis/NATS/object-storage recovery with measured RPO/RTO, and production telemetry, alert routing, acknowledgment, resolution, and on-call drills remain unproven.",
+          "severity": "critical",
+          "gate": "Gate 0"
+        }
+      ]
+    }
+  ]
+}

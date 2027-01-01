@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT COALESCE(SUM(s.byte_len), 0) AS \"storage_bytes!: i64\"\n        FROM document_snapshots s\n        JOIN documents d ON d.id = s.document_id\n        JOIN workspaces w ON w.id = d.workspace_id\n        WHERE w.organization_id = $1\n          AND w.deleted_at IS NULL\n          AND d.deleted_at IS NULL\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "storage_bytes!: i64",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b19bc044abc9e3096c5404eb88f1be2440fa00289293590912a53f25f8c1fa64"
+}

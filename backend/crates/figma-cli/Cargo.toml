@@ -1,0 +1,38 @@
+[package]
+name = "figma-cli"
+default-run = "figma-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "figma-cli"
+path = "src/main.rs"
+
+[[bin]]
+name = "figma-healthcheck"
+path = "src/bin/figma-healthcheck.rs"
+
+[dependencies]
+figma-domain = { workspace = true }
+figma-storage = { workspace = true }
+figma-auth = { workspace = true }
+figma-crdt = { path = "../figma-crdt" }
+figma-observability = { workspace = true }
+clap = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
+sqlx = { workspace = true }
+uuid = { workspace = true }
+yrs = { workspace = true }
+rpassword = { workspace = true }
+rsa = "0.9"
+rand = { workspace = true }
+reqwest = { workspace = true }
+serde_json = { workspace = true }

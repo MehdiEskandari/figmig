@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO workspace_members (workspace_id, user_id, role)\n            VALUES ($1, $2, $3)\n            ON CONFLICT (workspace_id, user_id)\n            DO UPDATE SET role = EXCLUDED.role\n                          WHERE workspace_members.role <> 'owner'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "937d10aef6fc1eb50c4996cda0dca57f639b819b5dddc39ef42af6e8a02305b5"
+}

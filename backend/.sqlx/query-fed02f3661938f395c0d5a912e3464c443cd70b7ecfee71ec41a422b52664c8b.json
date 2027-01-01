@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM documents\n            WHERE workspace_id = $1\n              AND owner_user_id = $2\n              AND deleted_at IS NOT NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fed02f3661938f395c0d5a912e3464c443cd70b7ecfee71ec41a422b52664c8b"
+}

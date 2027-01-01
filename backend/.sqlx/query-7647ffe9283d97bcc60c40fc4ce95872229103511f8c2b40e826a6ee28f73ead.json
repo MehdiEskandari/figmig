@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE documents\n            SET latest_update_seq = latest_update_seq + 1, updated_at = now()\n            WHERE id = $1 AND deleted_at IS NULL\n            RETURNING latest_update_seq\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "latest_update_seq",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7647ffe9283d97bcc60c40fc4ce95872229103511f8c2b40e826a6ee28f73ead"
+}

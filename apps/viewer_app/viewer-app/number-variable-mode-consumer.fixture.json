@@ -1,0 +1,207 @@
+{
+  "provenance": {
+    "title": "Figma's Variables Design System_Preview (Community)",
+    "sourceFile": "apps/converter_app/jobs/02629d0a4942/input/canvas.fig",
+    "manifest": "apps/converter_app/jobs/02629d0a4942/manifest.json",
+    "pageId": "0:2",
+    "pageName": "Internal Only Canvas",
+    "nodeId": "3232:29657",
+    "nodeName": "Menu/ Nav Top"
+  },
+  "pages": [
+    {
+      "id": "0:2",
+      "name": "Internal Only Canvas"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "3232:29657",
+      "parentId": "0:2",
+      "pageId": "0:2",
+      "type": "SYMBOL",
+      "name": "Menu/ Nav Top",
+      "width": 1440,
+      "height": 68,
+      "layoutMode": "HORIZONTAL",
+      "paddingLeft": 120,
+      "paddingRight": 120,
+      "variableModeBySet": [
+        {
+          "setId": "3201:19275",
+          "modeId": "3229:10"
+        }
+      ],
+      "variableBindings": [
+        {
+          "field": "STACK_PADDING_LEFT",
+          "value": {
+            "type": "ALIAS",
+            "resolvedType": "FLOAT",
+            "aliasId": "3229:29517"
+          }
+        },
+        {
+          "field": "STACK_PADDING_RIGHT",
+          "value": {
+            "type": "ALIAS",
+            "resolvedType": "FLOAT",
+            "aliasId": "3229:29517"
+          }
+        },
+        {
+          "field": "WIDTH",
+          "value": {
+            "type": "ALIAS",
+            "resolvedType": "FLOAT",
+            "aliasId": "3201:19276"
+          }
+        }
+      ]
+    }
+  ],
+  "variableCollections": [
+    {
+      "id": "3201:19275",
+      "name": "Theme [ Screen Sizes ]",
+      "modes": [
+        {
+          "id": "3201:7",
+          "name": "Mobile"
+        },
+        {
+          "id": "3201:8",
+          "name": "iPad"
+        },
+        {
+          "id": "3229:10",
+          "name": "Web"
+        }
+      ]
+    },
+    {
+      "id": "3148:30",
+      "name": "Primitive [ Level 1 ]",
+      "modes": [
+        {
+          "id": "3148:0",
+          "name": "Value"
+        }
+      ]
+    }
+  ],
+  "variables": [
+    {
+      "id": "3229:29517",
+      "name": "Screen Size/Screen Padding/Padding",
+      "collectionId": "3201:19275",
+      "resolvedType": "FLOAT",
+      "values": [
+        {
+          "modeId": "3201:7",
+          "value": {
+            "type": "FLOAT",
+            "resolvedType": "FLOAT",
+            "numberValue": 20
+          }
+        },
+        {
+          "modeId": "3201:8",
+          "value": {
+            "type": "FLOAT",
+            "resolvedType": "FLOAT",
+            "numberValue": 50
+          }
+        },
+        {
+          "modeId": "3229:10",
+          "value": {
+            "type": "FLOAT",
+            "resolvedType": "FLOAT",
+            "numberValue": 120
+          }
+        }
+      ]
+    },
+    {
+      "id": "3201:19276",
+      "name": "Screen Size/Screen Width/Width",
+      "collectionId": "3201:19275",
+      "resolvedType": "FLOAT",
+      "values": [
+        {
+          "modeId": "3201:7",
+          "value": {
+            "type": "ALIAS",
+            "resolvedType": "FLOAT",
+            "aliasId": "3229:29518"
+          }
+        },
+        {
+          "modeId": "3201:8",
+          "value": {
+            "type": "ALIAS",
+            "resolvedType": "FLOAT",
+            "aliasId": "3229:29519"
+          }
+        },
+        {
+          "modeId": "3229:10",
+          "value": {
+            "type": "ALIAS",
+            "resolvedType": "FLOAT",
+            "aliasId": "3229:29520"
+          }
+        }
+      ]
+    },
+    {
+      "id": "3229:29518",
+      "name": "Numbers/Screen Size/Screen Width/Screen-Mobile",
+      "collectionId": "3148:30",
+      "resolvedType": "FLOAT",
+      "values": [
+        {
+          "modeId": "3148:0",
+          "value": {
+            "type": "FLOAT",
+            "resolvedType": "FLOAT",
+            "numberValue": 375
+          }
+        }
+      ]
+    },
+    {
+      "id": "3229:29519",
+      "name": "Numbers/Screen Size/Screen Width/Screen-IPad",
+      "collectionId": "3148:30",
+      "resolvedType": "FLOAT",
+      "values": [
+        {
+          "modeId": "3148:0",
+          "value": {
+            "type": "FLOAT",
+            "resolvedType": "FLOAT",
+            "numberValue": 744
+          }
+        }
+      ]
+    },
+    {
+      "id": "3229:29520",
+      "name": "Numbers/Screen Size/Screen Width/Screen-Web",
+      "collectionId": "3148:30",
+      "resolvedType": "FLOAT",
+      "values": [
+        {
+          "modeId": "3148:0",
+          "value": {
+            "type": "FLOAT",
+            "resolvedType": "FLOAT",
+            "numberValue": 1440
+          }
+        }
+      ]
+    }
+  ]
+}

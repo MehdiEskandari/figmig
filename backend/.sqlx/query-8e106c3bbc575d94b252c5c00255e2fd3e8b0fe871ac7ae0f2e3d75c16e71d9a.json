@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            w.id                                         AS \"id!: Uuid\",\n            w.name                                       AS \"name!: String\",\n            w.plan                                       AS \"plan!: String\",\n            w.created_at                                 AS \"created_at!: chrono::DateTime<chrono::Utc>\",\n            (SELECT COUNT(*) FROM workspace_members m\n              WHERE m.workspace_id = w.id)               AS \"member_count!: i64\",\n            (SELECT COUNT(*) FROM documents d\n              WHERE d.workspace_id = w.id\n                AND d.deleted_at IS NULL)                AS \"document_count!: i64\"\n        FROM workspaces w\n        WHERE w.organization_id = $1\n          AND w.deleted_at IS NULL\n        ORDER BY w.created_at ASC\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!: Uuid",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name!: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "plan!: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at!: chrono::DateTime<chrono::Utc>",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "member_count!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 5,
+        "name": "document_count!: i64",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "8e106c3bbc575d94b252c5c00255e2fd3e8b0fe871ac7ae0f2e3d75c16e71d9a"
+}

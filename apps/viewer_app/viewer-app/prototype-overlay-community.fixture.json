@@ -1,0 +1,161 @@
+{
+  "sourceFile": "Prototyping in figma (Community).fig",
+  "sourceSha256": "e019c848ea1409b5ece9cc5fc5b1f44477feacc385213d858d06124fbd4ae75e",
+  "sourceCommunity": {
+    "title": "Prototyping in figma",
+    "creator": "Kirtanya",
+    "resourceId": "1366386815452042795",
+    "license": "CC BY 4.0"
+  },
+  "nodes": [
+    {
+      "id": "94:1456",
+      "name": "Card",
+      "type": "INSTANCE",
+      "parentId": "94:1455",
+      "x": 3892,
+      "y": -1141,
+      "width": 156,
+      "height": 264,
+      "prototypeInteractions": [
+        {
+          "event": { "interactionType": "ON_CLICK" },
+          "actions": [
+            {
+              "destinationId": "94:1750",
+              "navigationType": "OVERLAY",
+              "connectionType": "INTERNAL_NODE",
+              "overlayRelativePosition": {
+                "x": -15.999893,
+                "y": -145.999954
+              },
+              "transitionType": "INSTANT_TRANSITION",
+              "transitionDuration": 0.3,
+              "easingType": "INOUT_CUBIC",
+              "easingFunction": [0.42, 0, 0.58, 1],
+              "resetVideoPosition": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "94:1750",
+      "name": "Card",
+      "type": "FRAME",
+      "parentId": "94:1407",
+      "x": 4325,
+      "y": -1371,
+      "width": 360,
+      "height": 516,
+      "overlayPositionType": "MANUAL",
+      "overlayBackgroundInteraction": "CLOSE_ON_CLICK_OUTSIDE",
+      "overlayBackgroundAppearance": {
+        "backgroundType": "SOLID_COLOR",
+        "backgroundColor": "rgba(0, 0, 0, 0.4)"
+      }
+    },
+    {
+      "id": "94:1769",
+      "name": "Frame 5",
+      "type": "FRAME",
+      "parentId": "94:1753",
+      "prototypeInteractions": [
+        {
+          "event": { "interactionType": "ON_CLICK" },
+          "actions": [
+            {
+              "destinationId": "94:1773",
+              "navigationType": "SWAP",
+              "connectionType": "INTERNAL_NODE"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "94:1792",
+      "name": "Frame 5",
+      "type": "FRAME",
+      "parentId": "94:1776",
+      "prototypeInteractions": [
+        {
+          "event": { "interactionType": "ON_CLICK" },
+          "actions": [
+            {
+              "destinationId": "94:1796",
+              "navigationType": "SWAP",
+              "connectionType": "INTERNAL_NODE"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "94:1815",
+      "name": "Frame 5",
+      "type": "FRAME",
+      "parentId": "94:1799",
+      "prototypeInteractions": [
+        {
+          "event": { "interactionType": "ON_CLICK" },
+          "actions": [
+            {
+              "destinationId": "94:1819",
+              "navigationType": "SWAP",
+              "connectionType": "INTERNAL_NODE"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "94:1771",
+      "name": "Cross",
+      "type": "FRAME",
+      "parentId": "94:1750",
+      "prototypeInteractions": [
+        {
+          "event": { "interactionType": "ON_CLICK" },
+          "actions": [{ "connectionType": "CLOSE" }]
+        }
+      ]
+    },
+    {
+      "id": "94:1794",
+      "name": "Cross",
+      "type": "FRAME",
+      "parentId": "94:1773",
+      "prototypeInteractions": [
+        {
+          "event": { "interactionType": "ON_CLICK" },
+          "actions": [{ "connectionType": "CLOSE" }]
+        }
+      ]
+    },
+    {
+      "id": "94:1817",
+      "name": "Cross",
+      "type": "FRAME",
+      "parentId": "94:1796",
+      "prototypeInteractions": [
+        {
+          "event": { "interactionType": "ON_CLICK" },
+          "actions": [{ "connectionType": "CLOSE" }]
+        }
+      ]
+    },
+    {
+      "id": "94:1840",
+      "name": "Cross",
+      "type": "FRAME",
+      "parentId": "94:1819",
+      "prototypeInteractions": [
+        {
+          "event": { "interactionType": "ON_CLICK" },
+          "actions": [{ "connectionType": "CLOSE" }]
+        }
+      ]
+    }
+  ]
+}

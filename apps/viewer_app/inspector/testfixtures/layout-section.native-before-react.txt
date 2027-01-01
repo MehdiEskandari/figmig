@@ -1,0 +1,2184 @@
+import {
+  layoutVariableBindingForProperty,
+  layoutVariableFieldsForProperty,
+  layoutVariableMenuIdForProperty,
+  layoutVariableNumericDetachIsWired,
+} from './layout-variable-binding-utils.js';
+import { nativeLineHeightIsEditable } from '../viewer-app/native-line-presentation-utils.js';
+import { selectionSpacingValues } from '../viewer-app/selection-spacing-utils.js';
+import { variableDefinitionAvailableForBinding } from '../data/variable-lifecycle.js';
+import {
+  autoLayoutCommandCapability,
+  autoLayoutLooseSelectionPlan,
+} from '../viewer-app/auto-layout-command-capability.js';
+
+export function createLayoutSectionRenderer(context) {
+  const {
+    state,
+    variables = [],
+    variableLibraries = [],
+    variableById,
+    variableCollectionById,
+    el,
+    nodeById,
+    childrenById,
+    utils,
+    escapeHtml,
+    figmaIconMarkup,
+    designControlDataAttrs,
+    designMenuIsOpen,
+    autoLayoutInfo,
+    parentNodeForInspector,
+    effectiveLayoutSizingModeForAxis,
+    normalizedLayoutSizingMode,
+    normalizeAutoLayoutAlign,
+    isAspectRatioLocked,
+    textAutoResizeLabel,
+    designSelectMenuPopoverMarkup,
+    designFlyoutPosition,
+    variablePickerPopoverPosition,
+    variableResolvedType,
+    designVariableDisplayName,
+    designVariableLeafName,
+    designVariableCollectionName,
+    designVariableValueLabel,
+    designDimensionVariableValueLabel,
+    normalizeGridTracksForNode,
+    gridTrackLabel,
+    gridTrackValue,
+    LAYOUT_DISTRIBUTION_OPTIONS,
+    LAYOUT_STROKES_OPTIONS,
+    LAYOUT_CANVAS_STACKING_OPTIONS,
+    LAYOUT_TEXT_BASELINE_OPTIONS,
+  } = context;
+
+  const GRID_COLUMN_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10 7.5v9c0 .276-.224.5-.5.5h-2c-.276 0-.5-.224-.5-.5v-9c0-.276.224-.5.5-.5h2c.276 0 .5.224.5.5M9.5 6c.828 0 1.5.672 1.5 1.5v9c0 .828-.672 1.5-1.5 1.5h-2c-.828 0-1.5-.672-1.5-1.5v-9C6 6.672 6.672 6 7.5 6zM17 7.5v9c0 .276-.224.5-.5.5h-2c-.276 0-.5-.224-.5-.5v-9c0-.276.224-.5.5-.5h2c.276 0 .5.224.5.5M16.5 6c.828 0 1.5.672 1.5 1.5v9c0 .828-.672 1.5-1.5 1.5h-2c-.828 0-1.5-.672-1.5-1.5v-9c0-.828.672-1.5 1.5-1.5z"/></svg>';
+  const GRID_ROW_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7.5 7h9c.276 0 .5.224.5.5v2c0 .276-.224.5-.5.5h-9c-.276 0-.5-.224-.5-.5v-2c0-.276.224-.5.5-.5M6 7.5C6 6.672 6.672 6 7.5 6h9c.828 0 1.5.672 1.5 1.5v2c0 .828-.672 1.5-1.5 1.5h-9C6.672 11 6 10.328 6 9.5zM7.5 14h9c.276 0 .5.224.5.5v2c0 .276-.224.5-.5.5h-9c-.276 0-.5-.224-.5-.5v-2c0-.276.224-.5.5-.5m-1.5.5c0-.828.672-1.5 1.5-1.5h9c.828 0 1.5.672 1.5 1.5v2c0 .828-.672 1.5-1.5 1.5h-9c-.828 0-1.5-.672-1.5-1.5z"/></svg>';
+  function inspectorNodeEffectivelyLocked(node) {
+    const seen = new Set();
+    let cursor = node || null;
+    while (cursor?.id && !seen.has(cursor.id)) {
+      if (cursor.locked === true) return true;
+      seen.add(cursor.id);
+      cursor = cursor.parentId ? nodeById.get(cursor.parentId) || null : null;
+    }
+    return false;
+  }
+
+  function inspectorLooseAutoLayoutPlan(entries) {
+    return autoLayoutLooseSelectionPlan({
+      nodeById,
+      childrenById,
+      selectedIds: (entries || []).map((entry) => entry?.sourceId || entry?.inspectorNode?.id).filter(Boolean),
+      isLocked: inspectorNodeEffectivelyLocked,
+    });
+  }
+
+  const GRID_CHEVRON_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9.146 11.146a.5.5 0 0 1 .708 0l1.646 1.647 1.646-1.647a.5.5 0 0 1 .708.708l-2 2a.5.5 0 0 1-.708 0l-2-2a.5.5 0 0 1 0-.708"/></svg>';
+  const GRID_TRACK_ICON_PATHS = Object.freeze({
+    close: 'M7.146 7.146a.5.5 0 0 1 .708 0L12 11.293l4.146-4.147a.5.5 0 0 1 .708.708L12.707 12l4.147 4.146a.5.5 0 0 1-.708.708L12 12.707l-4.146 4.147a.5.5 0 0 1-.708-.708L11.293 12 7.146 7.854a.5.5 0 0 1 0-.708',
+    add: 'M11.5 6a.5.5 0 0 1 .5.5V11h4.5a.5.5 0 0 1 0 1H12v4.5a.5.5 0 0 1-1 0V12H6.5a.5.5 0 0 1 0-1H11V6.5a.5.5 0 0 1 .5-.5',
+    remove: 'M6 11.5a.5.5 0 0 1 .5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5',
+    drag: 'M11 10.5a.5.5 0 0 1-.5.5h-5a.5.5 0 0 1 0-1h5a.5.5 0 0 1 .5.5m0-3a.5.5 0 0 1-.5.5h-5a.5.5 0 0 1 0-1h5a.5.5 0 0 1 .5.5m0-3a.5.5 0 0 1-.5.5h-5a.5.5 0 0 1 0-1h5a.5.5 0 0 1 .5.5',
+    caret: 'M9.146 11.146a.5.5 0 0 1 .708 0l1.646 1.647 1.646-1.647a.5.5 0 0 1 .708.708l-2 2a.5.5 0 0 1-.708 0l-2-2a.5.5 0 0 1 0-.708',
+    check: 'M11.584 3.723a.5.5 0 0 1 .832.554l-5 7.5a.502.502 0 0 1-.77.077l-3-3a.5.5 0 0 1 .708-.708l2.568 2.569z',
+    columnFixed: 'M16.5 8.5a.5.5 0 0 1 .5.5v5a.5.5 0 1 1-1 0v-2H7v2a.5.5 0 0 1-1 0V9a.5.5 0 0 1 1 0v2h9V9a.5.5 0 0 1 .5-.5',
+    columnHug: 'M7.146 8.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .707l-3 3a.5.5 0 1 1-.708-.707L9.793 11.5 7.146 8.854a.5.5 0 0 1 0-.708m9.708 0a.5.5 0 0 1 0 .708L14.207 11.5l2.647 2.646a.5.5 0 0 1-.708.707l-3-3a.5.5 0 0 1 0-.707l3-3a.5.5 0 0 1 .708 0',
+    columnFill: 'M9.354 8.146a.5.5 0 0 1 0 .708L7.207 11h9.586l-2.146-2.146a.5.5 0 0 1 .707-.708l3 3a.5.5 0 0 1 0 .707l-3 3a.5.5 0 0 1-.708-.707L16.793 12H7.207l2.147 2.146a.5.5 0 0 1-.708.708l-3-3a.5.5 0 0 1 0-.708l3-3a.5.5 0 0 1 .708 0',
+    rowFixed: 'M8.5 6.5A.5.5 0 0 1 9 6h5a.5.5 0 0 1 0 1h-2v9h2a.5.5 0 0 1 0 1H9a.5.5 0 0 1 0-1h2V7H9a.5.5 0 0 1-.5-.5',
+    rowHug: 'M14.854 7.146a.5.5 0 0 1 0 .708l-3 3a.5.5 0 0 1-.708 0l-3-3a.5.5 0 1 1 .708-.708L11.5 9.793l2.646-2.647a.5.5 0 0 1 .707 0m0 9.708a.5.5 0 0 1-.708 0L11.5 14.207l-2.646 2.647a.5.5 0 0 1-.708-.708l3-3a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708',
+    rowFill: 'M14.854 14.146a.5.5 0 0 1 0 .707l-3 3a.5.5 0 0 1-.708 0l-3-3a.5.5 0 1 1 .708-.707L11 16.293V7.707L8.854 9.854a.5.5 0 0 1-.708-.708l3-3a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1-.708.708L12 7.707v8.586l2.146-2.147a.5.5 0 0 1 .708 0',
+  });
+
+  function gridTrackExactIcon(name, size = 24) {
+    const path = GRID_TRACK_ICON_PATHS[name] || '';
+    return `<svg width="${size}" height="${size}" fill="none" viewBox="0 0 ${size} ${size}" data-fpl-icon-size="${size}" aria-hidden="true"><path fill="var(--fpl-icon-color, var(--color-icon))" d="${path}"></path></svg>`;
+  }
+
+  function layoutDimensionVariableBinding(node, property) {
+    return layoutVariableBindingForProperty(node, property)?.binding || null;
+  }
+
+  function layoutDimensionVariableOptions(query = '', property = '', activeVariableId = '', variableSetFilter = 'ALL_LIBRARIES') {
+    const normalizedQuery = String(query || '').trim().toLowerCase();
+    const acceptsDimensions = ['width', 'height', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight'].includes(property);
+    const libraryPrefix = 'LIBRARY:';
+    const selectedLibraryKey = String(variableSetFilter || '').startsWith(libraryPrefix)
+      ? String(variableSetFilter).slice(libraryPrefix.length)
+      : '';
+    return variables
+      .filter((variable) => ['FLOAT', 'NUMBER'].includes(variableResolvedType(variable)))
+      .filter((variable) => variableDefinitionAvailableForBinding(variable, variableCollectionById))
+      .filter((variable) => {
+        const remote = variable?.remote === true || !!String(variable?.sourceLibraryKey || '').trim();
+        if (selectedLibraryKey) {
+          return remote && String(variable?.sourceLibraryKey || '') === selectedLibraryKey;
+        }
+        if (variableSetFilter === 'CREATED_IN_FILE') {
+          return !remote || String(variable?.id || '') === String(activeVariableId || '');
+        }
+        return true;
+      })
+      .filter((variable) => {
+        const scopes = Array.isArray(variable?.scopes) ? variable.scopes.map((scope) => String(scope).toUpperCase()) : [];
+        if (!scopes.length) {
+          return !acceptsDimensions
+            || variable?.isPublishable !== false
+            || String(variable?.id || '') === String(activeVariableId || '');
+        }
+        if (scopes.includes('ALL_SCOPES')) {
+          return true;
+        }
+        return acceptsDimensions
+          ? scopes.includes('WIDTH_HEIGHT')
+          : scopes.includes('GAP');
+      })
+      .filter((variable) => {
+        if (!normalizedQuery) {
+          return true;
+        }
+        return [
+          designVariableDisplayName(variable),
+          designVariableCollectionName(variable),
+          designVariableValueLabel(variable),
+        ].join(' ').toLowerCase().includes(normalizedQuery);
+      })
+      .sort((left, right) => {
+        const leftPosition = String(left?.sortPosition || '');
+        const rightPosition = String(right?.sortPosition || '');
+        if (leftPosition === rightPosition) return 0;
+        if (!leftPosition) return 1;
+        if (!rightPosition) return -1;
+        return leftPosition < rightPosition ? -1 : 1;
+      })
+      .slice(0, 96);
+  }
+
+  function designLayoutDimensionVariableButtonMarkup(property, node) {
+    if (node?.sourceLocalObjectId || !node?.id || (nodeById.size && !nodeById.has(node.id))) {
+      return '';
+    }
+    const menuId = `layout-${property}-variable`;
+    const expanded = designMenuIsOpen(menuId);
+    const active = !!layoutDimensionVariableBinding(node, property);
+    return `
+      <button
+        class="design-layout-dimension-variable-button${active ? ' is-bound' : ''}${expanded ? ' is-open' : ''}"
+        type="button"
+        data-design-menu-trigger="${escapeHtml(menuId)}"
+        aria-label="Apply variable"
+        aria-haspopup="dialog"
+        aria-expanded="${expanded ? 'true' : 'false'}"
+        tabindex="-1"
+      >
+        <svg viewBox="0 0 12 12" aria-hidden="true"><path fill="currentColor" d="m2 3.693 4-2.31 4 2.31v4.619l-4 2.31-4-2.31zM6 .23l5 2.887V8.89l-5 2.887L1 8.89V3.116zM7 6c0 .553-.448 1-1 1-.552 0-1-.447-1-1 0-.552.448-1 1-1 .552 0 1 .448 1 1"/></svg>
+      </button>
+    `;
+  }
+
+  function designLayoutBoundVariableFieldMarkup(options = {}, node = null) {
+    const property = options.property || '';
+    const bindingInfo = layoutVariableBindingForProperty(node, property);
+    if (!bindingInfo) {
+      return '';
+    }
+    const variable = variableById.get(bindingInfo.aliasId) || null;
+    const variableName = variable
+      ? designVariableDisplayName(variable)
+      : bindingInfo.aliasId;
+    const value = String(options.value ?? options.currentValue ?? '');
+    const label = options.ariaLabel || options.label || 'Value';
+    const pickerWired = layoutVariableNumericDetachIsWired(property);
+    const menuId = pickerWired ? layoutVariableMenuIdForProperty(property) : '';
+    const expanded = menuId ? designMenuIsOpen(menuId) : false;
+    const fieldClasses = [
+      'design-field',
+      'design-layout-field',
+      'design-layout-field--bound-variable',
+      options.icon ? 'design-layout-field--has-icon' : '',
+      options.label ? 'design-layout-field--has-label' : '',
+      options.className || '',
+    ].filter(Boolean).join(' ');
+    const leading = options.icon
+      ? `<span class="design-layout-field-icon">${figmaIconMarkup(options.icon)}</span>`
+      : options.label
+        ? `<span class="design-layout-field-icon design-layout-field-icon--text" aria-hidden="true">${escapeHtml(options.label)}</span>`
+        : '';
+    const triggerAttrs = menuId
+      ? ` data-design-menu-trigger="${escapeHtml(menuId)}" aria-haspopup="dialog" aria-expanded="${expanded ? 'true' : 'false'}"`
+      : ' aria-disabled="true" tabindex="-1"';
+    const isBoundDimension = options.className === 'design-layout-field--dimension' && !!options.menuId;
+    if (isBoundDimension) {
+      const dimensionClasses = `${fieldClasses} design-layout-field--combo design-layout-field--bound-dimension`;
+      return `
+        <div class="${dimensionClasses}" data-design-property="${escapeHtml(property)}" data-design-noneditable="true" data-layout-variable-carrier="${escapeHtml(bindingInfo.aliasId)}" data-layout-variable-fields="${escapeHtml(bindingInfo.fields.join(','))}">
+          <div class="design-input">
+            ${leading}
+            <button class="design-layout-bound-variable-chip${expanded ? ' is-active' : ''}" type="button" aria-label="${escapeHtml(`${label}: ${value}. Bound to ${variableName}`)}" title="${escapeHtml(variableName)}"${triggerAttrs}>${escapeHtml(value)}</button>
+            ${designLayoutFieldMenuButtonMarkup(
+              options.menuId,
+              options.menuTitle || label,
+              options.popupRole || 'listbox',
+              label,
+            )}
+            <button class="design-layout-bound-variable-detach" type="button" title="Detach variable" aria-label="Detach variable" data-design-menu-option="true" data-design-action="set-layout-dimension-variable" data-design-property="${escapeHtml(property)}" data-design-value="detach">
+              <svg width="16" height="16" fill="none" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M4.465 8a.5.5 0 0 1 .707.708l-.732.732a1.5 1.5 0 1 0 2.121 2.121l.732-.732a.5.5 0 0 1 .707.707l-.732.732a2.5 2.5 0 0 1-3.535-3.535zM3.147 3.148a.5.5 0 0 1 .629-.064l.078.064 9 9 .064.078a.5.5 0 0 1-.693.694l-.078-.065-9-9-.065-.078a.5.5 0 0 1 .065-.629m5.586.586a2.5 2.5 0 1 1 3.535 3.535l-.732.733a.5.5 0 0 1-.707-.707l.732-.733A1.5 1.5 0 0 0 9.44 4.44l-.733.732A.5.5 0 0 1 8 4.465z"></path></svg>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+    return `
+      <div class="${fieldClasses}" data-design-property="${escapeHtml(property)}" data-design-noneditable="true" data-layout-variable-carrier="${escapeHtml(bindingInfo.aliasId)}" data-layout-variable-fields="${escapeHtml(bindingInfo.fields.join(','))}">
+        <div class="design-input${expanded ? ' is-active' : ''}">
+          <button class="design-layout-bound-variable-trigger" type="button" aria-label="${escapeHtml(`${label}: ${value}. Bound to ${variableName}`)}" title="${escapeHtml(variableName)}"${triggerAttrs}>
+            ${leading}
+            <strong>${escapeHtml(value)}</strong>
+            <span class="design-layout-field-compact-mode design-layout-field-compact-mode--icon" aria-hidden="true">${figmaIconMarkup('variableNumber')}</span>
+          </button>
+          <button class="design-layout-bound-variable-detach" type="button" title="Detach variable" aria-label="Detach variable" data-design-menu-option="true" data-design-action="set-layout-dimension-variable" data-design-property="${escapeHtml(property)}" data-design-value="detach">
+            <svg width="16" height="16" fill="none" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M4.465 8a.5.5 0 0 1 .707.708l-.732.732a1.5 1.5 0 1 0 2.121 2.121l.732-.732a.5.5 0 0 1 .707.707l-.732.732a2.5 2.5 0 0 1-3.535-3.535zM3.147 3.148a.5.5 0 0 1 .629-.064l.078.064 9 9 .064.078a.5.5 0 0 1-.693.694l-.078-.065-9-9-.065-.078a.5.5 0 0 1 .065-.629m5.586.586a2.5 2.5 0 1 1 3.535 3.535l-.732.733a.5.5 0 0 1-.707-.707l.732-.733A1.5 1.5 0 0 0 9.44 4.44l-.733.732A.5.5 0 0 1 8 4.465z"></path></svg>
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  function designLayoutDimensionVariableRowMarkup(variable, property, activeVariableId, node) {
+    const valueLabel = designDimensionVariableValueLabel(variable, node) || designVariableValueLabel(variable);
+    const collectionName = designVariableCollectionName(variable);
+    const isActive = String(activeVariableId || '') === String(variable.id || '');
+    return `
+      <button class="design-layout-guide-variable-row${isActive ? ' is-active' : ''}" type="button" role="option" aria-selected="${isActive ? 'true' : 'false'}" data-design-menu-option="true" data-design-action="set-layout-dimension-variable" data-design-property="${escapeHtml(property)}" data-design-value="${escapeHtml(variable.id)}">
+        <span class="design-layout-guide-variable-token">${figmaIconMarkup('variableNumber')}</span>
+        <span class="design-layout-guide-variable-name" title="${escapeHtml(designVariableDisplayName(variable))}">${escapeHtml(designVariableLeafName(variable))}</span>
+        <span class="design-layout-guide-variable-meta" title="${escapeHtml([collectionName, valueLabel].filter(Boolean).join(' · '))}">${escapeHtml(valueLabel || collectionName)}</span>
+      </button>
+    `;
+  }
+
+  function designLayoutDimensionVariableMenuMarkup(anchorRect, node, property) {
+    if (!anchorRect || !layoutVariableFieldsForProperty(property).length) {
+      return '';
+    }
+    const propertyLabel = {
+      width: 'Width',
+      height: 'Height',
+      minWidth: 'Minimum width',
+      maxWidth: 'Maximum width',
+      minHeight: 'Minimum height',
+      maxHeight: 'Maximum height',
+      itemSpacing: 'Gap between objects',
+      counterAxisSpacing: 'Gap between rows',
+      gridColumnGap: 'Gap between columns',
+      gridRowGap: 'Gap between rows',
+      horizontal: 'Horizontal padding',
+      vertical: 'Vertical padding',
+      paddingLeft: 'Left padding',
+      paddingTop: 'Top padding',
+      paddingRight: 'Right padding',
+      paddingBottom: 'Bottom padding',
+    }[property] || 'Layout';
+    const width = 216;
+    const height = Math.min(387, Math.max(220, window.innerHeight - 24));
+    const menuId = layoutVariableMenuIdForProperty(property);
+    const position = variablePickerPopoverPosition(menuId, anchorRect, width, height);
+    if (!state.variablePickerPopoverPositions?.[menuId]) {
+      const sizeConstraintProperty = ['minWidth', 'maxWidth', 'minHeight', 'maxHeight'].includes(property);
+      position.left = utils.clamp(anchorRect.right - width - 1, 12, Math.max(12, window.innerWidth - width - 12));
+      position.top = utils.clamp(
+        anchorRect.top - (sizeConstraintProperty ? 4 : 24),
+        12,
+        Math.max(12, window.innerHeight - height - 16),
+      );
+    }
+    const query = String(state.designVariableSearch || '');
+    const variableSetFilter = String(state.designVariableSetFilter || 'CREATED_IN_FILE');
+    const boundVariableId = layoutDimensionVariableBinding(node, property)?.value?.aliasId || '';
+    const activeVariableId = variableById.get(boundVariableId)?.id || boundVariableId;
+    const options = layoutDimensionVariableOptions(query, property, activeVariableId, variableSetFilter);
+    const hasSearchNoMatches = !!query.trim() && !options.length;
+    const hasEmptyVariables = !options.length;
+    const renderedHeight = hasEmptyVariables ? 163 : height;
+    const groups = [];
+    const byCollection = new Map();
+    options.forEach((variable) => {
+      const collectionName = designVariableCollectionName(variable);
+      if (!byCollection.has(collectionName)) {
+        byCollection.set(collectionName, []);
+        groups.push(collectionName);
+      }
+      byCollection.get(collectionName).push(variable);
+    });
+    const collectionPriority = (collectionName) => {
+      if (/^Mapped\b/i.test(collectionName)) return 0;
+      if (/^Primitive\b/i.test(collectionName)) return 1;
+      if (/^Theme\b.*Component/i.test(collectionName)) return 2;
+      if (/^Theme\b.*Screen/i.test(collectionName)) return 3;
+      if (/^Theme\b/i.test(collectionName)) return 4;
+      if (/^Tokens\b/i.test(collectionName)) return 5;
+      return 6;
+    };
+    groups.sort((left, right) => collectionPriority(left) - collectionPriority(right));
+    const rows = options.length
+      ? groups.map((collectionName) => {
+          let previousPath = '';
+          return `
+            <div class="design-layout-guide-variable-group">${escapeHtml(collectionName)}</div>
+            ${byCollection.get(collectionName).map((variable) => {
+              const parts = designVariableDisplayName(variable).split('/').filter(Boolean);
+              const path = parts.slice(0, -1).join('/');
+              const pathMarkup = path && path !== previousPath
+                ? `<div class="design-layout-guide-variable-group is-path">${escapeHtml(path)}</div>`
+                : '';
+              previousPath = path;
+              return `${pathMarkup}${designLayoutDimensionVariableRowMarkup(variable, property, activeVariableId, node)}`;
+            }).join('')}
+          `;
+        }).join('')
+      : `<div class="design-layout-guide-variable-empty">${hasSearchNoMatches ? 'No matches found for this search' : 'No variables available'}</div>`;
+    const externalVariableSetOptions = variableLibraries
+      .filter((library) => String(library?.key || '').trim() && String(library?.name || '').trim())
+      .map((library) => ({
+        value: `LIBRARY:${String(library.key).trim()}`,
+        label: String(library.name).trim(),
+        library: true,
+      }));
+    const variableSetOptions = [
+      { value: 'ALL_LIBRARIES', label: 'All libraries' },
+      { separator: true },
+      { value: 'CREATED_IN_FILE', label: 'Created in this file' },
+      ...(externalVariableSetOptions.length ? [{ separator: true }, ...externalVariableSetOptions] : []),
+    ];
+    const variableSetLabel = variableSetOptions.find((option) => option.value === variableSetFilter)?.label || 'All libraries';
+    let variableSetSelectedRowOffset = 8;
+    for (const option of variableSetOptions) {
+      if (option.separator) {
+        variableSetSelectedRowOffset += 15;
+      } else if (option.value === variableSetFilter) {
+        break;
+      } else {
+        variableSetSelectedRowOffset += 24;
+      }
+    }
+    const variableSetMenuTop = 50 - variableSetSelectedRowOffset;
+    const variableSetMenu = state.designVariableSetMenuOpen
+      ? `
+          <ul class="design-variable-set-menu" id="${escapeHtml(`${menuId}-variable-set-menu`)}" role="listbox" aria-label="Variable set options" style="top:${variableSetMenuTop}px;">
+            ${variableSetOptions.map((option) => {
+              if (option.separator) {
+                return '<div class="design-variable-set-menu-separator" role="separator"></div>';
+              }
+              const selected = option.value === variableSetFilter;
+              return `
+                <li class="design-variable-set-menu-option${selected ? ' is-selected' : ''}" role="option" aria-selected="${selected ? 'true' : 'false'}" tabindex="${selected ? '0' : '-1'}" data-design-variable-set-option="${escapeHtml(option.value)}">
+                  <span class="design-variable-set-menu-check">${figmaIconMarkup('checkSmall')}</span>
+                  <span class="design-variable-set-menu-label">${escapeHtml(option.label)}${option.library ? '<svg class="design-variable-set-menu-library-icon" width="16" height="16" fill="none" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M12.01 5.694a.75.75 0 0 1 .991.71v4.287c0 .379-.215.724-.553.894l-4.723 2.362a.5.5 0 0 1-.448 0l-4.723-2.362a1 1 0 0 1-.555-.894V6.404c0-.522.518-.873.993-.71l.094.04L7.5 7.94l4.414-2.207zM3 10.691l4 2V8.808l-4-2zm5-1.882v3.881l4-1.999V6.81zM7.501 2a2 2 0 1 1-.002 4.002A2 2 0 0 1 7.501 2m0 1a1 1 0 1 0 0 2 1 1 0 0 0 0-2"/></svg>' : ''}</span>
+                </li>
+              `;
+            }).join('')}
+          </ul>
+        `
+      : '';
+    return `
+      <div class="design-flyout-popover design-layout-guide-variable-menu design-layout-dimension-variable-menu${hasSearchNoMatches ? ' has-search-no-matches' : ''}" style="left:${position.left}px;top:${position.top}px;width:${width}px;height:${renderedHeight}px;" role="dialog" aria-label="${escapeHtml(propertyLabel)} variable menu" data-variable-picker-popover="${escapeHtml(menuId)}">
+        <div class="design-layout-guide-variable-head" data-variable-picker-drag-handle="${escapeHtml(menuId)}">
+          <button class="design-layout-guide-variable-close" type="button" title="Close" aria-label="Close" data-design-variable-picker-close="true">${figmaIconMarkup('close')}</button>
+        </div>
+        <label class="design-layout-guide-variable-search">
+          ${figmaIconMarkup('searchSmall')}
+          <input class="design-layout-guide-variable-search-input" type="text" value="${escapeHtml(query)}" placeholder="Search" aria-label="Search" data-design-variable-search="true" autocomplete="off" spellcheck="false">
+        </label>
+        <div class="design-layout-guide-variable-set">
+          <div class="design-layout-guide-variable-set-field">
+            <label class="design-layout-guide-variable-set-label">Variable set</label>
+            <button class="design-layout-guide-variable-set-trigger" type="button" role="combobox" aria-label="Variable set" aria-haspopup="listbox" aria-controls="${escapeHtml(`${menuId}-variable-set-menu`)}" aria-expanded="${state.designVariableSetMenuOpen ? 'true' : 'false'}" data-design-variable-set-trigger="true"><span>${escapeHtml(variableSetLabel)}</span>${figmaIconMarkup('caretDown')}</button>
+          </div>
+          <div class="design-layout-guide-variable-set-actions">
+            <button class="design-layout-guide-variable-set-new" type="button" title="New variable" aria-label="New variable" data-design-menu-option="true" data-design-action="set-layout-dimension-variable" data-design-property="${escapeHtml(property)}" data-design-value="create">${figmaIconMarkup('plus')}</button>
+          </div>
+        </div>
+        ${variableSetMenu}
+        <div class="design-layout-guide-variable-list${hasEmptyVariables ? ' has-empty' : ''}" role="listbox" aria-label="${escapeHtml(propertyLabel)} variables">${rows}</div>
+      </div>
+    `;
+  }
+
+  function figmaAveragePadding(autoLayout) {
+    const padding = autoLayout?.padding || {};
+    return {
+      horizontal: ((padding.left || 0) + (padding.right || 0)) / 2,
+      vertical: ((padding.top || 0) + (padding.bottom || 0)) / 2,
+    };
+  }
+
+  function autoLayoutFlowValue(autoLayout) {
+    const layoutMode = String(autoLayout?.layoutMode || '').toUpperCase();
+    if (layoutMode === 'GRID') {
+      return 'Grid';
+    }
+    return layoutMode === 'VERTICAL' ? 'Vertical' : 'Horizontal';
+  }
+
+  function autoLayoutAlignmentCells(autoLayout) {
+    const layoutMode = String(autoLayout?.layoutMode || '').toUpperCase() === 'VERTICAL' ? 'VERTICAL' : 'HORIZONTAL';
+    const primary = normalizeAutoLayoutAlign(autoLayout?.primaryAxisAlign, 'MIN');
+    const counter = normalizeAutoLayoutAlign(autoLayout?.counterAxisAlign, 'MIN');
+    const rowToken = {
+      MIN: 'top',
+      CENTER: 'center',
+      MAX: 'bottom',
+      BASELINE: 'center',
+    };
+    const columnToken = {
+      MIN: 'left',
+      CENTER: 'center',
+      MAX: 'right',
+      BASELINE: 'center',
+    };
+    if (primary === 'SPACE_BETWEEN') {
+      if (layoutMode === 'VERTICAL') {
+        const column = columnToken[counter] || 'left';
+        return [`top-${column}`, `center-${column}`, `bottom-${column}`];
+      }
+      const row = rowToken[counter] || 'top';
+      return [`${row}-left`, `${row}-center`, `${row}-right`];
+    }
+    if (layoutMode === 'VERTICAL') {
+      return [`${rowToken[primary] || 'top'}-${columnToken[counter] || 'left'}`];
+    }
+    return [`${rowToken[counter] || 'top'}-${columnToken[primary] || 'left'}`];
+  }
+
+  function layoutSizingLabel(axis, sizingMode, sizeValue) {
+    const token = String(sizingMode || '').trim().toUpperCase();
+    if (token === 'HUG' || token === 'HUG_CONTENT' || token === 'HUG_CONTENTS' || token === 'AUTO' || token === 'MIN') {
+      return 'Hug contents';
+    }
+    if (token === 'FILL' || token === 'FILL_CONTAINER' || token === 'STRETCH' || token === 'MAX') {
+      return 'Fill container';
+    }
+    return `Fixed ${axis} (${utils.formatMetric(sizeValue)})`;
+  }
+
+  function compactLayoutSizingLabel(sizingMode) {
+    const token = normalizedLayoutSizingMode(sizingMode);
+    if (token === 'HUG') {
+      return 'Hug';
+    }
+    if (token === 'FILL') {
+      return 'Fill';
+    }
+    return '';
+  }
+
+  function layoutDimensionMinimum(node, property) {
+    const type = String(node?.type || node?.kind || '').trim().toUpperCase();
+    return property === 'height' && (type === 'LINE' || type === 'ARROW') ? 0 : 1;
+  }
+
+  function designLayoutSectionMarkup(title, stateValue, headerActions, content) {
+    return `
+      <section class="design-section design-layout-section" data-design-section="autoLayout" data-layout-state="${escapeHtml(stateValue)}" data-open="true">
+        <div class="design-layout-section-header">
+          <h2 class="design-layout-section-title">${escapeHtml(title)}</h2>
+          <div class="design-layout-section-actions">
+            ${headerActions}
+          </div>
+        </div>
+        <div class="design-layout-section-body">
+          ${content}
+        </div>
+      </section>
+    `;
+  }
+
+  function designLayoutClipContentMarkup(checked) {
+    return `
+      <label class="design-layout-checkbox">
+        <input class="design-layout-checkbox-input" type="checkbox" ${checked ? 'checked' : ''} data-design-input="layout-clips-content">
+        <span class="design-layout-checkbox-control${checked ? ' is-checked' : ''}" aria-hidden="true">
+          <span class="design-layout-checkbox-check design-layout-checkbox-check--shadow">${figmaIconMarkup('checkboxCheck')}</span>
+          <span class="design-layout-checkbox-check">${figmaIconMarkup('checkboxCheck')}</span>
+        </span>
+        <span class="design-layout-checkbox-label">Clip content</span>
+      </label>
+    `;
+  }
+
+  function sharedSelectionScalar(entries, property, fallback) {
+    const values = entries.map((entry) => {
+      const node = entry?.inspectorNode || entry?.record || entry;
+      const value = node?.[property];
+      return value === undefined ? fallback : value;
+    });
+    if (!values.length) {
+      return { mixed: true, value: fallback };
+    }
+    const first = values[0];
+    const mixed = values.some((value) => (
+      typeof first === 'number' && typeof value === 'number'
+        ? Math.abs(first - value) >= 0.001
+        : value !== first
+    ));
+    return { mixed, value: first };
+  }
+
+  function componentSetListSpacings(node) {
+    const kind = String(node?.kind || '').trim().toUpperCase();
+    if (!node?.id || kind !== 'COMPONENT_SET') return [];
+    const rects = (childrenById?.get(node.id) || []).map((childId) => {
+      const child = nodeById.get(childId);
+      const rect = child ? {
+        x: Number(child.x),
+        y: Number(child.y),
+        width: Number(child.width),
+        height: Number(child.height),
+      } : null;
+      return rect && Object.values(rect).every(Number.isFinite) ? rect : null;
+    }).filter(Boolean);
+    if (rects.length < 2) return [];
+
+    const spacingForAxis = (axis) => {
+      const orthogonal = axis === 'x' ? 'y' : 'x';
+      const size = axis === 'x' ? 'width' : 'height';
+      const groups = [];
+      rects.forEach((rect) => {
+        let group = groups.find((candidate) => Math.abs(candidate.coordinate - rect[orthogonal]) < 0.001);
+        if (!group) {
+          group = { coordinate: rect[orthogonal], rects: [] };
+          groups.push(group);
+        }
+        group.rects.push(rect);
+      });
+      const gaps = groups.flatMap((group) => {
+        if (group.rects.length < 2) return [];
+        const ordered = group.rects.slice().sort((left, right) => left[axis] - right[axis]);
+        return ordered.slice(1).map((rect, index) => rect[axis] - (ordered[index][axis] + ordered[index][size]));
+      });
+      if (!gaps.length || gaps.some((gap) => gap < -0.001)) return null;
+      const first = gaps[0];
+      return {
+        axis,
+        mixed: gaps.some((gap) => Math.abs(gap - first) >= 0.001),
+        value: first,
+      };
+    };
+
+    return ['x', 'y'].map(spacingForAxis).filter(Boolean);
+  }
+
+  function designLayoutFieldMenuButtonMarkup(menuId, title, popupRole = 'listbox', ariaLabel = title) {
+    const expanded = designMenuIsOpen(menuId);
+    return `
+      <button
+        class="design-layout-field-menu-button${expanded ? ' is-open' : ''}"
+        type="button"
+        role="combobox"
+        data-design-menu-trigger="${escapeHtml(menuId)}"
+        aria-haspopup="${escapeHtml(popupRole)}"
+        aria-expanded="${expanded ? 'true' : 'false'}"
+        title="${escapeHtml(title)}"
+        aria-label="${escapeHtml(ariaLabel)}"
+      >
+        ${figmaIconMarkup('caretDown')}
+      </button>
+    `;
+  }
+
+  function designLayoutEditableFieldMarkup(options = {}) {
+    const dataAttrs = designControlDataAttrs({
+      action: options.action,
+      property: options.property,
+      step: options.step,
+      min: options.min,
+      max: options.max,
+    });
+    const classes = ['design-field', 'design-layout-field'];
+    if (options.className) {
+      classes.push(options.className);
+    }
+    const compactMenu = !!(options.menuId && options.compactMenu);
+    if (compactMenu) {
+      classes.push('design-layout-field--combo');
+    }
+    const currentValueAttr = typeof options.currentValue === 'number' && Number.isFinite(options.currentValue)
+      ? ` data-design-current-value="${escapeHtml(options.currentValue)}"`
+      : '';
+    const interactionTitle = options.editable === false
+      ? (options.editHint || (options.menuId ? 'Use the menu to change this setting.' : 'Value is read only.'))
+      : options.scrubbable === false
+        ? (options.editHint || 'Click to edit')
+        : `${options.dragHint || 'Drag'} to adjust. Shift = coarse, Alt = fine.`;
+    const leading = options.icon
+      ? `<span class="design-layout-field-icon${options.editable === false || options.scrubbable === false ? '' : ' is-scrubbable'}" ${dataAttrs}${currentValueAttr}>${figmaIconMarkup(options.icon)}</span>`
+      : options.label
+        ? `<span class="design-layout-field-icon design-layout-field-icon--text${options.editable === false || options.scrubbable === false ? '' : ' is-scrubbable'}" ${dataAttrs}${currentValueAttr}>${escapeHtml(options.label)}</span>`
+        : '';
+    if (options.icon) {
+      classes.push('design-layout-field--has-icon');
+    } else if (options.label) {
+      classes.push('design-layout-field--has-label');
+    }
+    const menuExpanded = options.menuId ? designMenuIsOpen(options.menuId) : false;
+    const mode = options.mode
+      ? compactMenu
+        ? ''
+        : options.menuId
+          ? `
+            <button
+              class="design-layout-field-mode-button${menuExpanded ? ' is-open' : ''}"
+              type="button"
+              data-design-menu-trigger="${escapeHtml(options.menuId)}"
+              aria-haspopup="listbox"
+              aria-expanded="${menuExpanded ? 'true' : 'false'}"
+              title="${escapeHtml(options.menuTitle || options.mode)}"
+              aria-label="${escapeHtml(options.menuTitle || options.mode)}"
+            >
+              <span class="design-layout-field-mode">${escapeHtml(String(options.mode))}</span>
+              <span class="design-layout-field-caret">${figmaIconMarkup('caretDown')}</span>
+            </button>
+          `
+          : `<span class="design-layout-field-mode">${escapeHtml(String(options.mode))}</span>`
+      : '';
+    const compactModeLabel = options.compactMode !== undefined ? options.compactMode : options.mode;
+    const compactModeTriggerAttrs = compactMenu && options.menuId
+      ? ` data-design-menu-trigger="${escapeHtml(options.menuId)}" aria-haspopup="${escapeHtml(options.popupRole || 'listbox')}" aria-expanded="${menuExpanded ? 'true' : 'false'}"`
+      : '';
+    const compactModeIcon = compactMenu && options.compactModeIcon && !compactModeLabel;
+    const compactMode = compactModeLabel || compactModeIcon
+      ? compactMenu && options.menuId
+        ? `<button class="design-layout-field-compact-mode${compactModeIcon ? ' design-layout-field-compact-mode--icon' : ''}${menuExpanded ? ' is-open' : ''}" type="button" role="combobox" aria-label="${escapeHtml(options.ariaLabel || options.menuTitle || options.mode || 'Options')}" title="${escapeHtml(options.menuTitle || options.mode || options.ariaLabel || 'Options')}"${compactModeTriggerAttrs}>${compactModeIcon ? figmaIconMarkup(options.compactModeIcon) : escapeHtml(String(compactModeLabel))}</button>`
+        : `<span class="design-layout-field-compact-mode${compactModeIcon ? ' design-layout-field-compact-mode--icon' : ''}${menuExpanded ? ' is-open' : ''}">${compactModeIcon ? figmaIconMarkup(options.compactModeIcon) : escapeHtml(String(compactModeLabel))}</span>`
+      : '';
+    if (compactModeLabel) {
+      classes.push('design-layout-field--has-compact-mode');
+    }
+    const value = `<strong>${escapeHtml(String(options.value ?? ''))}</strong>${compactMode}`;
+    const trailingMenu = compactMenu && !compactMode
+      ? designLayoutFieldMenuButtonMarkup(
+          options.menuId,
+          options.menuTitle || options.mode || options.ariaLabel || 'Options',
+          options.popupRole || 'listbox',
+          options.ariaLabel || options.menuTitle || options.mode || 'Options'
+        )
+      : '';
+    const trailingCaret = options.caret && !options.menuId
+      ? `<span class="design-layout-field-caret">${figmaIconMarkup('caretDown')}</span>`
+      : '';
+    const editor = options.editable === false
+      ? ''
+      : `<input class="design-inline-editor" type="text" value="${escapeHtml(String(options.editorValue ?? options.currentValue ?? options.value ?? ''))}" aria-label="${escapeHtml(options.ariaLabel || 'Value')}"${options.inputRole ? ` role="${escapeHtml(options.inputRole)}"` : ''}${Number.isFinite(options.min) ? ` aria-valuemin="${escapeHtml(options.min)}"` : ''}${Number.isFinite(options.max) ? ` aria-valuemax="${escapeHtml(options.max)}"` : ''}${Number.isFinite(options.currentValue) ? ` aria-valuenow="${escapeHtml(options.currentValue)}"` : ''}>`;
+    const fieldAttrs = [dataAttrs, options.editable === false ? 'data-design-noneditable="true"' : '']
+      .filter(Boolean)
+      .join(' ');
+    const dimensionVariableButton = options.className === 'design-layout-field--dimension'
+      ? designLayoutDimensionVariableButtonMarkup(options.property, options.node)
+      : '';
+    const persistentScalarEditor = options.persistent === true
+      || (options.className === 'design-layout-field--scalar' && (options.property === 'width' || options.property === 'height'));
+    if (persistentScalarEditor) {
+      classes.push('design-field--persistent-editor', 'design-layout-field--persistent-editor');
+      if (options.editable === false) {
+        classes.push('is-disabled');
+      }
+      const persistentLeading = options.icon
+        ? `<span class="design-layout-field-icon${options.editable === false || options.scrubbable === false ? '' : ' is-scrubbable'}" aria-hidden="true" ${dataAttrs}${currentValueAttr}>${figmaIconMarkup(options.icon)}</span>`
+        : options.label
+          ? `<span class="design-layout-field-icon design-layout-field-icon--text${options.editable === false || options.scrubbable === false ? '' : ' is-scrubbable'}" aria-hidden="true" ${dataAttrs}${currentValueAttr}>${escapeHtml(options.label)}</span>`
+          : '';
+      const persistentMenuExpanded = options.menuId ? designMenuIsOpen(options.menuId) : false;
+      const persistentMenuTrigger = options.menuId
+        ? `<span class="design-layout-persistent-menu-trigger${persistentMenuExpanded ? ' is-open' : ''}" aria-hidden="true" data-design-menu-trigger="${escapeHtml(options.menuId)}" data-design-menu-id="${escapeHtml(options.menuId)}">${figmaIconMarkup('caretDown')}</span>`
+        : '';
+      const persistentInputA11yAttrs = [
+        options.inputRole ? `role="${escapeHtml(options.inputRole)}"` : '',
+        Number.isFinite(options.min) ? `aria-valuemin="${escapeHtml(options.min)}"` : '',
+        Number.isFinite(options.max) ? `aria-valuemax="${escapeHtml(options.max)}"` : '',
+        Number.isFinite(options.currentValue) ? `aria-valuenow="${escapeHtml(options.currentValue)}"` : '',
+        options.testId ? `data-testid="${escapeHtml(options.testId)}"` : '',
+      ].filter(Boolean).join(' ');
+      return `
+        <label class="${classes.join(' ')}" ${fieldAttrs} aria-label="${escapeHtml(options.ariaLabel || 'Value')}"${options.editable === false ? ' aria-disabled="true"' : ''}>
+          <div class="design-input" data-tooltip="${escapeHtml(options.ariaLabel || 'Value')}" ${dataAttrs}${currentValueAttr}>
+            ${persistentLeading}
+            <input class="design-inline-editor" type="text" value="${escapeHtml(String(options.editorValue ?? options.currentValue ?? options.value ?? ''))}" aria-label="${escapeHtml(options.ariaLabel || 'Value')}" autocomplete="false" spellcheck="false" data-field="${escapeHtml(options.property)}"${options.combobox === true ? ` role="combobox" aria-haspopup="listbox" aria-expanded="${persistentMenuExpanded ? 'true' : 'false'}" aria-description="Press = to apply a variable"` : (persistentInputA11yAttrs ? ` ${persistentInputA11yAttrs}` : '')}${options.editable === false ? ' disabled aria-disabled="true" tabindex="-1"' : ''}>
+            ${persistentMenuTrigger}
+            ${options.editable === false || !['width', 'height'].includes(options.property) ? '' : designLayoutDimensionVariableButtonMarkup(options.property, options.node)}
+          </div>
+        </label>
+      `;
+    }
+    const fieldTag = compactMenu ? 'div' : 'label';
+    return `
+      <${fieldTag} class="${classes.join(' ')}" ${fieldAttrs}>
+        <div class="design-input" title="${escapeHtml(interactionTitle)}" ${dataAttrs}${currentValueAttr}>
+          ${leading}
+          ${mode}
+          ${value}
+          ${trailingMenu}
+          ${trailingCaret}
+          ${dimensionVariableButton}
+        </div>
+        ${editor}
+      </${fieldTag}>
+    `;
+  }
+
+  function designAutoLayoutFieldMarkup(options = {}) {
+    return designLayoutBoundVariableFieldMarkup(options, options.node)
+      || designLayoutEditableFieldMarkup(options);
+  }
+
+  function designAutoLayoutDimensionFieldMarkup(axis, sizingMode, value, node = null, displayValue = value) {
+    const property = axis === 'H' ? 'height' : 'width';
+    const rawValue = Number.parseFloat(String(value).replace(/[^0-9+-.]/g, ''));
+    const displayNumeric = Number.parseFloat(String(displayValue).replace(/[^0-9+-.]/g, ''));
+    const sizingLabel = layoutSizingLabel(property, sizingMode, Number.isFinite(displayNumeric) ? displayNumeric : rawValue);
+    const dimensionLabel = property === 'width' ? 'Width' : 'Height';
+    const minProperty = property === 'width' ? 'minWidth' : 'minHeight';
+    const maxProperty = property === 'width' ? 'maxWidth' : 'maxHeight';
+    const hasMin = typeof node?.[minProperty] === 'number' && Number.isFinite(node[minProperty]);
+    const hasMax = typeof node?.[maxProperty] === 'number' && Number.isFinite(node[maxProperty]);
+    const constrainedDimensionLabel = `${dimensionLabel}${hasMin ? ` + min ${property}` : ''}${hasMax ? ` + max ${property}` : ''}`;
+    const options = {
+      label: axis,
+      mode: sizingLabel,
+      compactMode: compactLayoutSizingLabel(sizingMode),
+      value: displayValue,
+      currentValue: Number.isFinite(rawValue) ? rawValue : 0,
+      editorValue: Number.isFinite(displayNumeric) ? displayNumeric : (Number.isFinite(rawValue) ? rawValue : 0),
+      property,
+      min: layoutDimensionMinimum(node, property),
+      compactMenu: true,
+      compactModeIcon: 'caretDown',
+      menuId: property === 'width' ? 'layout-width-sizing' : 'layout-height-sizing',
+      menuTitle: `${constrainedDimensionLabel} sizing: ${sizingLabel}`,
+      ariaLabel: hasMin || hasMax
+        ? constrainedDimensionLabel
+        : (property === 'width' ? 'Horizontal resizing' : 'Vertical resizing'),
+      className: 'design-layout-field--dimension',
+      node,
+    };
+    return designLayoutBoundVariableFieldMarkup(options, node)
+      || designLayoutEditableFieldMarkup(options);
+  }
+
+  function designLayoutScalarFieldMarkup(axis, value, node = null, fieldOptions = {}) {
+    const property = axis === 'H' ? 'height' : 'width';
+    const binding = layoutDimensionVariableBinding(node, property);
+    const boundVariable = binding?.value?.aliasId ? variableById.get(binding.value.aliasId) : null;
+    const displayValue = boundVariable
+      ? designDimensionVariableValueLabel(boundVariable, node) || value
+      : value;
+    const rawValue = Number.parseFloat(String(displayValue).replace(/[^0-9+-.]/g, ''));
+    const options = {
+      label: axis,
+      value: displayValue,
+      currentValue: Number.isFinite(rawValue) ? rawValue : 0,
+      editorValue: Number.isFinite(rawValue) ? rawValue : 0,
+      property,
+      min: layoutDimensionMinimum(node, property),
+      ariaLabel: property === 'width' ? 'Width' : 'Height',
+      className: 'design-layout-field--scalar',
+      node,
+      ...fieldOptions,
+    };
+    return designLayoutBoundVariableFieldMarkup(options, node)
+      || designLayoutEditableFieldMarkup(options);
+  }
+
+  function designLayoutTextDimensionFieldMarkup(axis, node) {
+    const property = axis === 'H' ? 'height' : 'width';
+    const rawValue = typeof node?.[property] === 'number' ? node[property] : 0;
+    const value = utils.formatMetric(rawValue);
+    const displayMetric = Math.round(rawValue - (Number.EPSILON * Math.max(Math.abs(rawValue), 1)));
+    const displayValue = utils.formatMetric(displayMetric);
+    if (layoutSizingCanFillContainer(node)) {
+      return designAutoLayoutDimensionFieldMarkup(
+        axis,
+        effectiveLayoutSizingModeForAxis(node, property, autoLayoutInfo(node)),
+        value,
+        node,
+        displayValue,
+      );
+    }
+    const autoResize = String(node?.textAutoResize || '').trim().toUpperCase();
+    const hug = (property === 'width' && autoResize === 'WIDTH_AND_HEIGHT') || (property === 'height' && autoResize !== 'NONE');
+    return designLayoutEditableFieldMarkup({
+      label: axis,
+      value: displayValue,
+      compactMode: hug ? 'Hug' : '',
+      currentValue: rawValue,
+      editorValue: displayMetric,
+      property,
+      min: 1,
+      ariaLabel: property === 'width' ? 'Width' : 'Height',
+      className: 'design-layout-field--text-dimension',
+    });
+  }
+
+  function designAutoLayoutGapFieldMarkup(iconName, value, distributionValue, ariaLabel, node = null) {
+    const packed = String(distributionValue || '').trim().toUpperCase() !== 'SPACE_BETWEEN';
+    return designAutoLayoutFieldMarkup({
+      icon: iconName,
+      value: packed ? utils.formatMetric(value) : 'Auto',
+      property: 'itemSpacing',
+      currentValue: value,
+      editorValue: packed ? value : 'Auto',
+      persistent: true,
+      combobox: true,
+      menuId: 'layout-spacing',
+      menuTitle: ariaLabel,
+      ariaLabel,
+      className: 'design-layout-field--gap',
+      editable: true,
+      scrubbable: packed,
+      editHint: 'Click to edit',
+      node,
+    });
+  }
+
+  function designAutoLayoutSegmentedMarkup(items, options = {}) {
+    const className = `design-layout-segmented${options.className ? ` ${options.className}` : ''}`;
+    const isRadioGroup = options.role === 'radiogroup';
+    const isFlowRadioGroup = isRadioGroup && options.action === 'set-layout-mode';
+    const activeFlowIndex = isFlowRadioGroup
+      ? items.findIndex((item) => item?.placeholder !== true && item?.active === true)
+      : -1;
+    const firstFlowIndex = isFlowRadioGroup
+      ? items.findIndex((item) => item?.placeholder !== true)
+      : -1;
+    const flowTabIndex = activeFlowIndex >= 0 ? activeFlowIndex : firstFlowIndex;
+    const groupAttrs = isRadioGroup
+      ? ` role="radiogroup" aria-label="${escapeHtml(options.ariaLabel || 'Layout')}"`
+      : '';
+    return `
+      <div class="${className}" style="--segment-columns:${Math.max(options.columns || items.length || 1, 1)}"${groupAttrs}>
+        ${items.map((item, itemIndex) => {
+          if (item?.placeholder === true) {
+            return '<span class="design-layout-segmented-empty-slot" aria-hidden="true"></span>';
+          }
+          const actionAttrs = designControlDataAttrs({
+            action: item.action || options.action,
+            property: item.property || options.property,
+          });
+          const value = item.value ?? item.label ?? '';
+          const selectionAttr = typeof item.active === 'boolean'
+            ? isRadioGroup
+              ? ` role="radio" aria-checked="${item.active ? 'true' : 'false'}"`
+              : ` aria-pressed="${item.active ? 'true' : 'false'}"`
+            : '';
+          const focusAttr = isFlowRadioGroup
+            ? ` tabindex="${item.disabled !== true && itemIndex === flowTabIndex ? '0' : '-1'}"`
+            : '';
+          const disabledAttrs = item.disabled === true
+            ? ' disabled aria-disabled="true"'
+            : '';
+          const label = item.title || item.label || value;
+          return `<button class="${item.active ? 'is-active' : ''}" type="button" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"${selectionAttr}${focusAttr}${disabledAttrs} ${actionAttrs} data-design-value="${escapeHtml(value)}">${item.html || escapeHtml(item.label || value)}</button>`;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  function designAutoLayoutIconButtonMarkup(iconName, title, active = false, options = {}) {
+    let isActive = !!active;
+    let config = options;
+    if (active && typeof active === 'object') {
+      config = active;
+      isActive = !!config.active;
+    }
+    const attrs = [];
+    if (config.action) {
+      attrs.push(`data-design-action="${escapeHtml(config.action)}"`);
+      attrs.push(`data-design-value="${escapeHtml(config.value || 'toggle')}"`);
+    }
+    if (config.property) {
+      attrs.push(`data-design-property="${escapeHtml(config.property)}"`);
+    }
+    if (config.menuId) {
+      const expanded = designMenuIsOpen(config.menuId);
+      isActive = isActive || expanded;
+      attrs.push(`data-design-menu-trigger="${escapeHtml(config.menuId)}"`);
+      attrs.push(`aria-haspopup="${escapeHtml(config.popupRole || 'listbox')}"`);
+      attrs.push(`aria-expanded="${expanded ? 'true' : 'false'}"`);
+    }
+    if (!config.menuId && config.popupRole) {
+      attrs.push(`aria-haspopup="${escapeHtml(config.popupRole)}"`);
+    }
+    if (!config.menuId && config.expanded !== undefined) {
+      attrs.push(`aria-expanded="${config.expanded ? 'true' : 'false'}"`);
+    }
+    if (config.pressed !== undefined) {
+      attrs.push(`aria-pressed="${config.pressed ? 'true' : 'false'}"`);
+    }
+    if (config.role === 'checkbox') {
+      attrs.push('role="checkbox"');
+      attrs.push(`aria-checked="${config.checked ? 'true' : 'false'}"`);
+    }
+    if (config.disabled === true) {
+      attrs.push('disabled');
+      attrs.push('aria-disabled="true"');
+    }
+    return `<button class="design-layout-icon-button${isActive ? ' is-active' : ''}" type="button" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}" ${attrs.join(' ')}>${figmaIconMarkup(iconName)}</button>`;
+  }
+
+  function designGridAutoPositionToggleMarkup(active) {
+    return `
+      <label class="design-layout-icon-button design-grid-auto-position${active ? ' is-active' : ''}" title="Toggle automatic positioning">
+        <input class="design-grid-auto-position-input" type="checkbox" aria-label="Toggle automatic positioning" ${active ? 'checked' : ''} data-design-action="toggle-grid-auto-position" data-design-value="toggle">
+        <span aria-hidden="true">${figmaIconMarkup('gridAutoPosition')}</span>
+      </label>
+    `;
+  }
+
+  function designAutoLayoutAlignmentMarkup(autoLayout) {
+    const activeCells = new Set(autoLayoutAlignmentCells(autoLayout));
+    const direction = String(autoLayout?.layoutMode || '').toUpperCase() === 'VERTICAL' ? 'vertical' : 'horizontal';
+    const primary = normalizeAutoLayoutAlign(autoLayout?.primaryAxisAlign, 'MIN');
+    const counter = normalizeAutoLayoutAlign(autoLayout?.counterAxisAlign, 'MIN');
+    const isSpaceBetween = primary === 'SPACE_BETWEEN';
+    const cells = [
+      ['top-left', 'Align top left'],
+      ['top-center', 'Align top center'],
+      ['top-right', 'Align top right'],
+      ['center-left', 'Align left'],
+      ['center-center', 'Align center'],
+      ['center-right', 'Align right'],
+      ['bottom-left', 'Align bottom left'],
+      ['bottom-center', 'Align bottom center'],
+      ['bottom-right', 'Align bottom right'],
+    ];
+    const dotGrid = `
+      <div class="design-layout-alignment-dot-grid" aria-hidden="true">
+        ${cells.map(() => `
+          <span class="design-layout-alignment-dot-cell">
+            <span class="design-layout-alignment-dot"></span>
+          </span>
+        `).join('')}
+      </div>
+    `;
+    const indicatorMarkup = (extraClass = '') => `
+      <span class="design-layout-alignment-indicator${extraClass ? ` ${extraClass}` : ''}" aria-hidden="true">
+        <span></span><span></span><span></span>
+      </span>
+    `;
+    const standardControls = `
+      <div class="design-layout-alignment-controls design-layout-alignment-controls--grid" role="radiogroup" aria-label="Alignment">
+        ${cells.map(([cell, title]) => `
+          <button class="design-layout-alignment-cell${activeCells.has(cell) ? ' is-active' : ''}" type="button" role="radio" aria-label="${escapeHtml(title)}" data-design-tooltip="${escapeHtml(title)}" data-design-action="set-auto-layout-alignment" data-design-value="${escapeHtml(cell)}" aria-checked="${activeCells.has(cell) ? 'true' : 'false'}">
+            ${indicatorMarkup()}
+          </button>
+        `).join('')}
+      </div>
+    `;
+    const spaceBetweenCells = direction === 'vertical'
+      ? [
+        ['space-between-left', 'Align left', 'MIN'],
+        ['space-between-center', 'Align center', 'CENTER'],
+        ['space-between-right', 'Align right', 'MAX'],
+      ]
+      : [
+        ['space-between-top', 'Align top', 'MIN'],
+        ['space-between-center', 'Align center', 'CENTER'],
+        ['space-between-bottom', 'Align bottom', 'MAX'],
+      ];
+    const spaceBetweenControls = `
+      <div class="design-layout-alignment-controls design-layout-alignment-controls--space-between" role="radiogroup" aria-label="Alignment">
+        ${spaceBetweenCells.map(([cell, title, counterValue]) => {
+          const active = counter === counterValue || (counterValue === 'CENTER' && counter === 'BASELINE');
+          return `
+            <button class="design-layout-alignment-cell design-layout-alignment-space-cell${active ? ' is-active' : ''}" type="button" role="radio" aria-label="${escapeHtml(title)}" data-design-tooltip="${escapeHtml(title)}" data-design-action="set-auto-layout-alignment" data-design-value="${escapeHtml(cell)}" aria-checked="${active ? 'true' : 'false'}">
+              ${indicatorMarkup('design-layout-alignment-indicator--space-between')}
+            </button>
+          `;
+        }).join('')}
+      </div>
+    `;
+    return `
+      <div class="design-layout-alignment${isSpaceBetween ? ' is-space-between' : ''}" data-testid="alignment-view" data-layout-direction="${direction}" data-layout-spacing="${isSpaceBetween ? 'space-between' : 'packed'}">
+        ${dotGrid}
+        ${isSpaceBetween ? spaceBetweenControls : standardControls}
+      </div>
+    `;
+  }
+
+  function designLayoutDistributionValue(node) {
+    const token = String(node?.primaryAxisAlignItems || node?.primaryAxisAlignment || '').trim().toUpperCase();
+    return token === 'SPACE_BETWEEN' || token === 'SPACE_EVENLY'
+      ? 'SPACE_BETWEEN'
+      : 'MIN';
+  }
+
+  function designLayoutStrokesValue(node) {
+    return node?.layoutStrokesIncluded === true ||
+      node?.strokesIncludedInLayout === true ||
+      node?.includeStrokesInLayout === true
+      ? 'INCLUDED'
+      : 'EXCLUDED';
+  }
+
+  function designLayoutCanvasStackingValue(node) {
+    const token = String(node?.layoutCanvasStacking || node?.canvasStacking || '').trim().toUpperCase();
+    if (token === 'FIRST_ON_TOP' || token === 'FIRST') {
+      return 'FIRST_ON_TOP';
+    }
+    if (token === 'LAST_ON_TOP' || token === 'LAST') {
+      return 'LAST_ON_TOP';
+    }
+    return node?.itemReverseZIndex === true ? 'FIRST_ON_TOP' : 'LAST_ON_TOP';
+  }
+
+  function designLayoutTextBaselineValue(node) {
+    return node?.layoutAlignTextBaseline === true ||
+      node?.alignTextBaseline === true ||
+      node?.textBaselineAlignment === 'ENABLED'
+      ? 'ENABLED'
+      : 'DISABLED';
+  }
+
+  function layoutSizingCanFillContainer(node) {
+    const parent = typeof parentNodeForInspector === 'function'
+      ? parentNodeForInspector(node)
+      : (node?.parentId ? nodeById.get(node.parentId) : null);
+    const parentLayout = autoLayoutInfo(parent);
+    const parentMode = String(parentLayout?.layoutMode || '').toUpperCase();
+    return parentMode === 'VERTICAL' || parentMode === 'HORIZONTAL' || parentMode === 'GRID';
+  }
+
+  function layoutSizingCanHugContents(node) {
+    const nodeType = String(node?.type || '').trim().toUpperCase();
+    return nodeType === 'TEXT' || !!autoLayoutInfo(node);
+  }
+
+  function designGridChildSpanMarkup(node) {
+    const parent = typeof parentNodeForInspector === 'function'
+      ? parentNodeForInspector(node)
+      : (node?.parentId ? nodeById.get(node.parentId) : null);
+    const parentLayout = autoLayoutInfo(parent);
+    if (String(parentLayout?.layoutMode || '').trim().toUpperCase() !== 'GRID') {
+      return '';
+    }
+    const columnCount = Math.max(Math.floor(Number(parentLayout?.gridColumnCount ?? parent?.gridColumnCount) || 1), 1);
+    const explicitRowCount = Math.floor(Number(parentLayout?.gridRowCount ?? parent?.gridRowCount) || 0);
+    const columnSpan = Math.min(Math.max(Math.floor(Number(node?.gridColumnSpan) || 1), 1), columnCount);
+    const rowSpan = Math.max(Math.floor(Number(node?.gridRowSpan) || 1), 1);
+    return `
+      <div class="design-layout-row-label design-layout-row-label--pair design-grid-child-span-labels">
+        <span>Column span</span><span>Row span</span><span aria-hidden="true"></span>
+      </div>
+      <div class="design-layout-row design-layout-row--dimensions design-layout-row--grid-child-spans" role="group" aria-label="Grid span">
+        ${designLayoutEditableFieldMarkup({
+          value: columnSpan,
+          currentValue: columnSpan,
+          editorValue: columnSpan,
+          action: 'set-grid-child-span',
+          property: 'gridColumnSpan',
+          min: 1,
+          max: columnCount,
+          step: 1,
+          ariaLabel: 'Column span',
+          className: 'design-layout-field--grid-child-span',
+          persistent: true,
+          inputRole: 'spinbutton',
+          testId: 'grid-column-span-input',
+        })}
+        ${designLayoutEditableFieldMarkup({
+          value: rowSpan,
+          currentValue: rowSpan,
+          editorValue: rowSpan,
+          action: 'set-grid-child-span',
+          property: 'gridRowSpan',
+          min: 1,
+          max: explicitRowCount > 0 ? explicitRowCount : undefined,
+          step: 1,
+          ariaLabel: 'Row span',
+          className: 'design-layout-field--grid-child-span',
+          persistent: true,
+          inputRole: 'spinbutton',
+          testId: 'grid-row-span-input',
+        })}
+        <span aria-hidden="true"></span>
+      </div>
+    `;
+  }
+
+  function designLayoutSizingMenuOptions(axis, node) {
+    const rawMetric = axis === 'height' ? node?.height : node?.width;
+    const numericMetric = Number(rawMetric);
+    const metric = Number.isFinite(numericMetric)
+      ? utils.formatMetric(Math.round(numericMetric - (Number.EPSILON * Math.max(Math.abs(numericMetric), 1))))
+      : utils.formatMetric(rawMetric);
+    const dimension = axis === 'height' ? 'Height' : 'Width';
+    const minProperty = axis === 'height' ? 'minHeight' : 'minWidth';
+    const maxProperty = axis === 'height' ? 'maxHeight' : 'maxWidth';
+    const minValue = typeof node?.[minProperty] === 'number' && Number.isFinite(node[minProperty])
+      ? node[minProperty]
+      : null;
+    const maxValue = typeof node?.[maxProperty] === 'number' && Number.isFinite(node[maxProperty])
+      ? node[maxProperty]
+      : null;
+    const options = [
+      { value: 'FIXED', label: `Fixed ${axis} (${metric})`, icon: `sizing${dimension}Fixed` },
+    ];
+    if (layoutSizingCanHugContents(node)) {
+      options.push({ value: 'HUG', label: 'Hug contents', icon: `sizing${dimension}Hug` });
+    }
+    if (layoutSizingCanFillContainer(node)) {
+      options.push({ value: 'FILL', label: 'Fill container', icon: `sizing${dimension}Fill` });
+    }
+    options.push(
+      { divider: true },
+      minValue === null
+        ? { value: axis === 'height' ? 'MIN_HEIGHT' : 'MIN_WIDTH', label: `Add min ${axis}…`, icon: `sizingMin${dimension}`, action: 'add-layout-size-constraint', property: axis }
+        : { value: axis === 'height' ? 'MIN_HEIGHT' : 'MIN_WIDTH', label: `Min ${axis}: ${utils.formatMetric(minValue)}`, icon: `sizingMin${dimension}`, action: 'focus-layout-size-constraint', property: minProperty },
+      maxValue === null
+        ? { value: axis === 'height' ? 'MAX_HEIGHT' : 'MAX_WIDTH', label: `Add max ${axis}…`, icon: `sizingMax${dimension}`, action: 'add-layout-size-constraint', property: axis }
+        : { value: axis === 'height' ? 'MAX_HEIGHT' : 'MAX_WIDTH', label: `Max ${axis}: ${utils.formatMetric(maxValue)}`, icon: `sizingMax${dimension}`, action: 'focus-layout-size-constraint', property: maxProperty },
+    );
+    if (minValue !== null || maxValue !== null) {
+      options.push({ divider: true });
+      if (minValue !== null) {
+        options.push({ value: '__REMOVE_MIN__', label: 'Remove min', icon: `sizingMin${dimension}`, action: 'remove-layout-size-constraint', property: minProperty });
+      }
+      if (maxValue !== null) {
+        options.push({ value: '__REMOVE_MAX__', label: 'Remove max', icon: `sizingMax${dimension}`, action: 'remove-layout-size-constraint', property: maxProperty });
+      }
+    }
+    return options;
+  }
+
+  function designLayoutConstraintFieldMarkup(node, property) {
+    const axis = property.endsWith('Height') ? 'height' : 'width';
+    const kind = property.startsWith('max') ? 'Max' : 'Min';
+    const label = `${kind} ${axis}`;
+    const emptyPlaceholder = `${kind} ${axis === 'height' ? 'H' : 'W'}`;
+    const dimension = axis === 'height' ? 'Height' : 'Width';
+    const value = typeof node?.[property] === 'number' && Number.isFinite(node[property])
+      ? utils.formatMetric(node[property])
+      : '';
+    const placeholder = value ? '' : emptyPlaceholder;
+    const bindingInfo = layoutVariableBindingForProperty(node, property);
+    if (bindingInfo) {
+      const variable = variableById.get(bindingInfo.aliasId) || null;
+      const variableName = variable ? designVariableDisplayName(variable) : bindingInfo.aliasId;
+      const resolvedValue = variable
+        ? designDimensionVariableValueLabel(variable, node) || value
+        : value;
+      const variableMenuId = layoutVariableMenuIdForProperty(property);
+      const variableExpanded = designMenuIsOpen(variableMenuId);
+      const constraintMenuId = `layout-constraint-${property}`;
+      const constraintMenuExpanded = designMenuIsOpen(constraintMenuId);
+      return `
+        <div class="design-layout-constraint-menu-owner is-bound${constraintMenuExpanded ? ' is-open' : ''}" role="listbox" tabindex="-1" aria-label="${escapeHtml(label)} options" aria-controls="${escapeHtml(`design-select-menu-${constraintMenuId}`)}" data-layout-constraint-menu-owner="${escapeHtml(property)}">
+          <div class="design-layout-constraint-field is-bound" aria-label="${escapeHtml(label)}" data-layout-variable-carrier="${escapeHtml(bindingInfo.aliasId)}" data-layout-variable-fields="${escapeHtml(bindingInfo.fields.join(','))}">
+            <span class="design-layout-constraint-icon" aria-hidden="true">${figmaIconMarkup(`sizing${kind}${dimension}`)}</span>
+            <button class="design-layout-constraint-variable-value${variableExpanded ? ' is-open' : ''}" type="button" title="${escapeHtml(variableName)}" aria-label="${escapeHtml(`${label}: ${resolvedValue}. Bound to ${variableName}`)}" data-design-menu-trigger="${escapeHtml(variableMenuId)}" aria-haspopup="dialog" aria-expanded="${variableExpanded ? 'true' : 'false'}">${escapeHtml(resolvedValue || value || '0')}</button>
+            <input class="design-layout-constraint-input" type="text" role="combobox" value="" aria-label="${escapeHtml(label)}" aria-haspopup="listbox" aria-controls="${escapeHtml(`design-select-menu-${constraintMenuId}`)}" aria-expanded="${constraintMenuExpanded ? 'true' : 'false'}" aria-description="Press = to apply a variable" autocomplete="false" spellcheck="false" data-layout-constraint-input="${escapeHtml(property)}" data-layout-constraint-bound-alias="${escapeHtml(bindingInfo.aliasId)}">
+          </div>
+        </div>
+      `;
+    }
+    const constraintMenuId = `layout-constraint-${property}`;
+    const constraintMenuExpanded = designMenuIsOpen(constraintMenuId);
+    return `
+      <div class="design-layout-constraint-menu-owner${constraintMenuExpanded ? ' is-open' : ''}" role="listbox" tabindex="-1" aria-label="${escapeHtml(label)} options" aria-controls="${escapeHtml(`design-select-menu-${constraintMenuId}`)}" data-layout-constraint-menu-owner="${escapeHtml(property)}">
+        <div class="design-layout-constraint-field" aria-label="${escapeHtml(label)}">
+          <span class="design-layout-constraint-icon" aria-hidden="true">${figmaIconMarkup(`sizing${kind}${dimension}`)}</span>
+          <input class="design-layout-constraint-input" type="text" role="combobox" value="${escapeHtml(value)}" placeholder="${escapeHtml(placeholder)}" aria-label="${escapeHtml(label)}" aria-haspopup="listbox" aria-controls="${escapeHtml(`design-select-menu-${constraintMenuId}`)}" aria-expanded="${constraintMenuExpanded ? 'true' : 'false'}" aria-description="Press ⌘↓ to select an option." autocomplete="false" spellcheck="false" data-layout-constraint-input="${escapeHtml(property)}">
+          ${designLayoutDimensionVariableButtonMarkup(property, node)}
+        </div>
+      </div>
+    `;
+  }
+
+  function designLayoutConstraintRowsMarkup(node) {
+    const pending = state.designLayoutPendingConstraint?.nodeId === node?.id
+      ? state.designLayoutPendingConstraint.property
+      : '';
+    const has = (property) => pending === property || !!layoutVariableBindingForProperty(node, property) || (
+      typeof node?.[property] === 'number' && Number.isFinite(node[property])
+    );
+    return [
+      ['minWidth', 'minHeight'],
+      ['maxWidth', 'maxHeight'],
+    ].map(([widthProperty, heightProperty]) => {
+      const hasWidth = has(widthProperty);
+      const hasHeight = has(heightProperty);
+      if (!hasWidth && !hasHeight) return '';
+      const labelFor = (property) => `${property.startsWith('max') ? 'Max' : 'Min'} ${property.endsWith('Height') ? 'height' : 'width'}`;
+      const widthLabel = hasWidth ? labelFor(widthProperty) : '';
+      const heightLabel = hasHeight ? labelFor(heightProperty) : '';
+      const groupLabel = [widthLabel, heightLabel].filter(Boolean).join(' + ');
+      return `<div class="design-layout-constraint-group" role="group" aria-label="${escapeHtml(groupLabel)}">
+        <div class="design-layout-row-label design-layout-constraint-row-label">
+          <span>${escapeHtml(widthLabel)}</span>
+          <span>${escapeHtml(heightLabel)}</span>
+          <span></span>
+        </div>
+        <div class="design-layout-row design-layout-row--constraints">
+          ${hasWidth ? designLayoutConstraintFieldMarkup(node, widthProperty) : '<span></span>'}
+          ${hasHeight ? designLayoutConstraintFieldMarkup(node, heightProperty) : '<span></span>'}
+          <span></span>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function designLayoutOptionLabel(options, value, fallback = '') {
+    const normalizedValue = String(value || '').trim().toUpperCase();
+    return options.find((option) => String(option.value || '').trim().toUpperCase() === normalizedValue)?.label || fallback;
+  }
+
+  function designLayoutSettingsPopoverPosition(anchorRect, width = 240, height = 281) {
+    const inspectorRect = el.inspectorScroll?.getBoundingClientRect?.()
+      || el.inspectorBody?.getBoundingClientRect?.()
+      || el.inspector?.getBoundingClientRect?.()
+      || anchorRect;
+    const left = utils.clamp(
+      inspectorRect.left - width,
+      12,
+      Math.max(12, window.innerWidth - width - 12),
+    );
+    const top = utils.clamp(
+      anchorRect?.top || 12,
+      12,
+      Math.max(12, window.innerHeight - height - 12),
+    );
+    return { left, top };
+  }
+
+  function designLayoutSettingsSelectMarkup(label, menuId, valueLabel) {
+    const expanded = designMenuIsOpen(menuId);
+    const previewKind = menuId === 'layout-settings-strokes' ? 'strokes' : 'stacking';
+    return `
+      <div class="design-layout-settings-row" data-layout-settings-preview="${previewKind}">
+        <div class="design-layout-settings-row-label">${escapeHtml(label)}</div>
+        <button class="design-layout-settings-select${expanded ? ' is-open' : ''}" type="button" role="combobox" data-design-menu-trigger="${escapeHtml(menuId)}" aria-disabled="false" aria-haspopup="listbox" aria-expanded="${expanded ? 'true' : 'false'}" aria-label="${escapeHtml(label)}">
+          <span>${escapeHtml(valueLabel)}</span>
+          <span class="design-layout-settings-select-caret" aria-hidden="true">${figmaIconMarkup('caretDown')}</span>
+        </button>
+      </div>
+    `;
+  }
+
+  function designLayoutSettingsBaselineMarkup(node) {
+    const value = designLayoutTextBaselineValue(node);
+    const baselineDisabled = autoLayoutFlowValue(autoLayoutInfo(node)) !== 'Horizontal';
+    return `
+      <div class="design-layout-settings-baseline" data-layout-settings-preview="baseline">
+        <div class="design-layout-settings-baseline-title">Align text baseline</div>
+        <div class="design-layout-settings-baseline-toggle${baselineDisabled ? ' is-disabled' : ''}" role="radiogroup" aria-label="Align text baseline" aria-disabled="${baselineDisabled ? 'true' : 'false'}">
+          ${LAYOUT_TEXT_BASELINE_OPTIONS.map((option) => {
+            const active = option.value === value;
+            return `
+              <button class="${active ? 'is-active' : ''}" type="button" role="radio" aria-label="${escapeHtml(option.label)}" title="${escapeHtml(option.label)}" aria-checked="${active ? 'true' : 'false'}" aria-disabled="${baselineDisabled ? 'true' : 'false'}" tabindex="${!baselineDisabled && active ? '0' : '-1'}" ${baselineDisabled ? 'disabled' : ''} data-design-menu-option="true" data-design-action="set-layout-text-baseline" data-design-value="${escapeHtml(option.value)}" data-design-keep-settings-open="true">
+                ${option.value === 'ENABLED'
+                  ? '<svg width="24" height="24" fill="none" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M17.91 7.285a.5.5 0 0 0-.82-.57l-5.916 8.518-3.328-3.194a.5.5 0 1 0-.692.722l3.75 3.6a.5.5 0 0 0 .757-.076z" clip-rule="evenodd"></path></svg>'
+                  : '<svg width="24" height="24" fill="none" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M18 11.5a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1 0-1h11a.5.5 0 0 1 .5.5" clip-rule="evenodd"></path></svg>'}
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  function designLayoutSettingsPreviewVariantMarkup(node, activeMenuId) {
+    if (activeMenuId === 'layout-settings-strokes') {
+      const strokesIncluded = designLayoutStrokesValue(node) === 'INCLUDED';
+      return `
+        <div class="design-layout-settings-preview design-layout-settings-preview--strokes${strokesIncluded ? ' is-active' : ''}" data-non-interactive="true" aria-label="Strokes preview">
+          <svg width="240" height="120" fill="none" aria-hidden="true">
+            <g class="design-layout-settings-strokes-left"><rect x="43" y="37" width="48" height="48" rx="2" fill="#444444"></rect><rect x="49" y="43" width="36" height="36" rx="2" fill="#2c2c2c"></rect></g>
+            <g class="design-layout-settings-strokes-right"><rect x="98" y="37" width="99" height="48" rx="2" fill="#444444"></rect><rect x="104" y="43" width="87" height="36" rx="2" fill="#2c2c2c"></rect></g>
+            <rect class="design-layout-settings-strokes-outline" x="48.5" y="42.5" width="143" height="37" rx="1.5" stroke="rgba(255,255,255,0.4)" stroke-dasharray="4 2" vector-effect="non-scaling-stroke"></rect>
+          </svg>
+        </div>
+      `;
+    }
+    if (activeMenuId === 'layout-settings-stacking') {
+      const firstOnTop = designLayoutCanvasStackingValue(node) === 'FIRST_ON_TOP';
+      const stackingItems = [
+        {
+          id: 1,
+          x: 67,
+          numberPath: 'M88.4893 53.9091V67H87.294V55.1619H87.2173L84.1491 57.201V55.9609L87.2429 53.9091H88.4893Z',
+        },
+        {
+          id: 2,
+          x: 99,
+          numberPath: 'M114.964 67V66.1243L119.241 61.3175C119.799 60.6868 120.248 60.1477 120.589 59.7003C120.93 59.2528 121.177 58.8395 121.331 58.4602C121.488 58.081 121.567 57.6868 121.567 57.2777C121.567 56.7791 121.45 56.3445 121.216 55.9737C120.986 55.5987 120.668 55.3068 120.263 55.098C119.858 54.8892 119.402 54.7848 118.895 54.7848C118.358 54.7848 117.888 54.8999 117.483 55.13C117.082 55.3601 116.771 55.6754 116.549 56.076C116.328 56.4766 116.217 56.9368 116.217 57.4567H115.073C115.073 56.7322 115.239 56.0909 115.571 55.5327C115.908 54.9702 116.366 54.5291 116.946 54.2095C117.53 53.8899 118.19 53.7301 118.927 53.7301C119.656 53.7301 120.304 53.8878 120.87 54.2031C121.437 54.5142 121.883 54.9382 122.206 55.4751C122.53 56.0121 122.692 56.6129 122.692 57.2777C122.692 57.7592 122.607 58.2259 122.437 58.6776C122.27 59.1293 121.983 59.6321 121.574 60.1861C121.165 60.7401 120.598 61.4176 119.873 62.2188L116.626 65.843V65.9261H123.101V67H114.964Z',
+        },
+        {
+          id: 3,
+          x: 131,
+          numberPath: 'M151.048 67.179C150.243 67.179 149.522 67.0341 148.887 66.7443C148.252 66.4503 147.75 66.0433 147.379 65.5234C147.008 65.0036 146.812 64.4048 146.791 63.7273H147.999C148.02 64.2045 148.167 64.6222 148.44 64.9801C148.713 65.3338 149.075 65.6108 149.527 65.8111C149.978 66.0071 150.481 66.1051 151.035 66.1051C151.64 66.1051 152.173 65.9922 152.633 65.7663C153.098 65.5405 153.46 65.2315 153.72 64.8395C153.984 64.4432 154.116 63.9957 154.116 63.4972C154.116 62.9687 153.982 62.5021 153.713 62.0973C153.445 61.6925 153.059 61.3771 152.556 61.1513C152.058 60.9254 151.461 60.8125 150.767 60.8125H150V59.7386H150.767C151.333 59.7386 151.834 59.6364 152.269 59.4318C152.708 59.223 153.053 58.9311 153.304 58.5561C153.556 58.1811 153.681 57.7401 153.681 57.233C153.681 56.7514 153.573 56.3274 153.355 55.9609C153.138 55.5945 152.831 55.3068 152.435 55.098C152.043 54.8892 151.585 54.7848 151.061 54.7848C150.554 54.7848 150.089 54.8828 149.667 55.0788C149.245 55.2749 148.904 55.5518 148.645 55.9098C148.389 56.2678 148.252 56.6918 148.235 57.1818H147.078C147.096 56.5 147.283 55.9013 147.641 55.3857C148.003 54.8658 148.483 54.4609 149.079 54.1712C149.68 53.8771 150.345 53.7301C151.074 53.7301C151.845 53.7301 152.512 53.8878 153.074 54.2031C153.637 54.5185 154.071 54.9382 154.378 55.4624C154.689 55.9822 154.845 56.5554 154.845 57.1818C154.845 57.9276 154.642 58.5668 154.238 59.0994C153.833 59.6278 153.287 59.9943 152.601 60.1989V60.282C153.436 60.4482 154.093 60.8189 154.57 61.3942C155.051 61.9652 155.292 62.6662 155.292 63.4972C155.292 64.196 155.109 64.8246 154.743 65.3828C154.376 65.9368 153.873 66.3757 153.234 66.6996C152.599 67.0192 151.87 67.179 151.048 67.179Z',
+        },
+      ];
+      const orderedStackingItems = firstOnTop ? stackingItems.slice().reverse() : stackingItems;
+      return `
+        <div class="design-layout-settings-preview" data-non-interactive="true" aria-label="Canvas stacking preview">
+          <svg width="240" height="120" fill="none" aria-hidden="true">
+            ${orderedStackingItems.map((item) => `<g data-stacking-item="${item.id}" filter="url(#reverse-stacking-order-filter)"><rect x="${item.x}" y="40" width="40" height="40" rx="20" fill="#2c2c2c"></rect><path fill="#ffffff" d="${item.numberPath}"></path><rect x="${item.x - 0.5}" y="39.5" width="41" height="41" rx="20.5" stroke="#ffffff"></rect></g>`).join('')}
+            <rect x="58.5" y="28.5" width="123" height="63" rx="3.5" stroke="rgba(255,255,255,0.4)" stroke-dasharray="4 2"></rect>
+            <defs><filter id="reverse-stacking-order-filter" x="-1px" y="-1px" width="44" height="42" filterUnits="objectBoundingBox" color-interpolation-filters="sRGB"><feFlood flood-opacity="0" result="BackgroundImageFix"></feFlood><feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"></feColorMatrix><feOffset dx="2"></feOffset><feComposite in2="hardAlpha" operator="out"></feComposite><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.25 0"></feColorMatrix><feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_1112_23748"></feBlend><feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_1112_23748" result="shape"></feBlend></filter></defs>
+          </svg>
+        </div>
+      `;
+    }
+    if (activeMenuId === 'layout-settings-baseline') {
+      const baselineEnabled = designLayoutTextBaselineValue(node) === 'ENABLED';
+      return `
+        <div class="design-layout-settings-preview design-layout-settings-preview--baseline${baselineEnabled ? ' is-active' : ''}" data-non-interactive="true" aria-label="Align text baseline preview">
+          <svg width="240" height="120" fill="none" aria-hidden="true">
+            <path class="design-layout-settings-baseline-line" d="M38 60.5h164" stroke="#96207a"></path>
+            <g class="design-layout-settings-baseline-a"><path fill="#ffffff" d="M63.8516 67L65.2514 63.0561H70.7486L72.1484 67H73.4013L68.6392 53.9091H67.3608L62.5987 67H63.8516ZM65.6349 61.9822L67.9553 55.4624H68.0447L70.3651 61.9822H65.6349Z"></path><rect x="46.5" y="38.5" width="43" height="43" rx="1.5" stroke="#ffffff"></rect></g>
+            <rect class="design-layout-settings-baseline-empty" x="98.5" y="38.5" width="43" height="43" rx="1.5" stroke="#ffffff"></rect>
+            <g class="design-layout-settings-baseline-g"><path fill="#ffffff" d="M171.843 68.8864C174.169 68.8864 175.895 67.7486 175.895 65.2557V55.1818H174.783V57.0547H174.668C174.265 56.1726 173.453 55.0476 171.651 55.0476C169.222 55.0476 167.592 57.0803 167.592 60.0653C167.592 63.076 169.279 64.8977 171.632 64.8977C173.396 64.8977 174.259 63.875 174.649 62.9737H174.751V65.1854C174.751 67.0135 173.581 67.8636 171.843 67.8636C170.161 67.8636 169.356 67.0518 168.941 66.304L168.007 66.9176C168.583 68.0426 169.835 68.8864 171.843 68.8864ZM171.766 63.8558C169.816 63.8558 168.736 62.2962 168.736 60.0462C168.736 57.8345 169.797 56.0831 171.766 56.0831C173.69 56.0831 174.77 57.745 174.77 60.0462C174.77 62.4176 173.658 63.8558 171.766 63.8558Z"></path><rect x="150.5" y="38.5" width="43" height="43" rx="1.5" stroke="#ffffff"></rect></g>
+            <rect class="design-layout-settings-baseline-outline" x="38.5" y="30.5" width="163" height="59" rx="3.5" stroke="rgba(255,255,255,0.4)" stroke-dasharray="4 2" vector-effect="non-scaling-stroke"></rect>
+          </svg>
+        </div>
+      `;
+    }
+    return '<div class="design-layout-settings-preview design-layout-settings-preview--placeholder">Preview</div>';
+  }
+
+  function designLayoutSettingsPreviewMarkup(node) {
+    const activeMenuId = String(state.activeDesignMenu?.menuId || '');
+    const activePreview = activeMenuId === 'layout-settings-strokes'
+      ? 'strokes'
+      : activeMenuId === 'layout-settings-stacking'
+        ? 'stacking'
+        : '';
+    return `
+      <div class="design-layout-settings-preview-shell" data-active-preview="${activePreview}">
+        ${designLayoutSettingsPreviewVariantMarkup(node, '')}
+        ${designLayoutSettingsPreviewVariantMarkup(node, 'layout-settings-strokes')}
+        ${designLayoutSettingsPreviewVariantMarkup(node, 'layout-settings-stacking')}
+        ${designLayoutSettingsPreviewVariantMarkup(node, 'layout-settings-baseline')}
+      </div>
+    `;
+  }
+
+  function designLayoutSettingsDropdownMenuMarkup(node, menuId, anchorRect) {
+    const position = designLayoutSettingsPopoverPosition(anchorRect);
+    const rowTopByMenu = {
+      'layout-settings-strokes': position.top + 172,
+      'layout-settings-stacking': position.top + 204,
+    };
+    const menuConfig = {
+      'layout-settings-strokes': {
+        options: LAYOUT_STROKES_OPTIONS,
+        action: 'set-layout-strokes',
+        activeValue: designLayoutStrokesValue(node),
+        ariaLabel: 'Strokes',
+      },
+      'layout-settings-stacking': {
+        options: LAYOUT_CANVAS_STACKING_OPTIONS,
+        action: 'set-layout-canvas-stacking',
+        activeValue: designLayoutCanvasStackingValue(node),
+        ariaLabel: 'Canvas stacking',
+      },
+    }[menuId];
+    if (!menuConfig) {
+      return '';
+    }
+    const dropdownRect = {
+      left: position.left + 112,
+      right: position.left + 224,
+      top: rowTopByMenu[menuId],
+      bottom: rowTopByMenu[menuId] + 24,
+    };
+    return designSelectMenuPopoverMarkup(dropdownRect, menuConfig.options, {
+      action: menuConfig.action,
+      activeValue: menuConfig.activeValue,
+      ariaLabel: menuConfig.ariaLabel,
+      width: 128,
+      className: 'design-layout-settings-menu',
+      rowHeight: 24,
+      verticalPadding: 16,
+      placement: 'over-anchor-left',
+      offsetX: -8,
+      offsetY: -31,
+      keepSettingsOpen: true,
+      renderInactiveCheck: true,
+    });
+  }
+
+  function designLayoutSettingsPopoverMarkup(node, anchorRect) {
+    const autoLayout = autoLayoutInfo(node);
+    if (!autoLayout) {
+      return '';
+    }
+    const estimatedHeight = 281;
+    const position = designLayoutSettingsPopoverPosition(anchorRect, 240, estimatedHeight);
+    const availableHeight = Math.max(1, window.innerHeight - position.top - 12);
+    const strokesValue = designLayoutStrokesValue(node);
+    const stackingValue = designLayoutCanvasStackingValue(node);
+    return `
+      <div class="design-flyout-popover design-layout-settings-popover" style="left:${position.left}px;top:${position.top}px;max-height:${availableHeight}px;" role="dialog" aria-label="Auto layout settings" tabindex="-1">
+        <div class="design-layout-settings-head">
+          <h2 class="design-layout-settings-title">Auto layout settings</h2>
+          <button class="design-layout-settings-close" type="button" aria-label="Close" title="Close" data-design-layout-settings-close="true">${figmaIconMarkup('close')}</button>
+        </div>
+        ${designLayoutSettingsPreviewMarkup(node)}
+        <div class="design-layout-settings-controls">
+          ${designLayoutSettingsSelectMarkup('Strokes', 'layout-settings-strokes', designLayoutOptionLabel(LAYOUT_STROKES_OPTIONS, strokesValue, 'Excluded'))}
+          ${designLayoutSettingsSelectMarkup('Canvas stacking', 'layout-settings-stacking', designLayoutOptionLabel(LAYOUT_CANVAS_STACKING_OPTIONS, stackingValue, 'Last on top'))}
+          ${designLayoutSettingsBaselineMarkup(node)}
+        </div>
+      </div>
+    `;
+  }
+
+  function designAutoLayoutSectionMarkup(node) {
+    const autoLayout = autoLayoutInfo(node);
+    const layoutChild = layoutSizingCanFillContainer(node);
+    const nodeType = String(node?.type || '').trim().toUpperCase();
+    const canOwnAutoLayout = ['FRAME', 'SYMBOL', 'COMPONENT', 'COMPONENT_SET'].includes(nodeType);
+    const addCapability = autoLayoutCommandCapability(node, 'add', {
+      active: !!autoLayout,
+      locked: inspectorNodeEffectivelyLocked(node),
+    });
+    const removeCapability = autoLayoutCommandCapability(node, 'remove', {
+      active: !!autoLayout,
+      locked: inspectorNodeEffectivelyLocked(node),
+    });
+    const looseAddAllowed = !autoLayout && inspectorLooseAutoLayoutPlan([
+      { sourceId: node?.id, inspectorNode: node },
+    ]).valid;
+    const toggleAddAllowed = addCapability.allowed || looseAddAllowed;
+    const flowButtons = [
+      { value: 'NONE', html: figmaIconMarkup('layoutNone'), title: 'Freeform', active: !autoLayout, disabled: !!autoLayout && !removeCapability.allowed },
+      { value: 'VERTICAL', html: figmaIconMarkup('layoutVerticalSmall'), title: 'Vertical', active: !!autoLayout && autoLayoutFlowValue(autoLayout) === 'Vertical', disabled: !autoLayout && !addCapability.allowed },
+      { value: 'HORIZONTAL', html: figmaIconMarkup('layoutHorizontalSmall'), title: 'Horizontal', active: !!autoLayout && autoLayoutFlowValue(autoLayout) === 'Horizontal', disabled: !autoLayout && !addCapability.allowed },
+      { value: 'GRID', html: figmaIconMarkup('layoutGrid'), title: 'Grid', active: !!autoLayout && autoLayoutFlowValue(autoLayout) === 'Grid', disabled: !autoLayout && !addCapability.allowed },
+    ];
+    if (!autoLayout) {
+      if (layoutChild && !canOwnAutoLayout) {
+        return designLayoutSectionMarkup('Layout', 'child', '', `
+          <div class="design-layout-row-label">Resizing</div>
+          <div class="design-layout-row design-layout-row--dimensions">
+            ${designAutoLayoutDimensionFieldMarkup('W', effectiveLayoutSizingModeForAxis(node, 'width', null), utils.formatMetric(typeof node.width === 'number' ? node.width : 0), node)}
+            ${designAutoLayoutDimensionFieldMarkup('H', effectiveLayoutSizingModeForAxis(node, 'height', null), utils.formatMetric(typeof node.height === 'number' ? node.height : 0), node)}
+            ${designAutoLayoutIconButtonMarkup('lockAspectRatio', 'Lock aspect ratio', isAspectRatioLocked(node), { action: 'toggle-aspect-ratio-lock', role: 'checkbox', checked: isAspectRatioLocked(node) })}
+          </div>
+          ${designGridChildSpanMarkup(node)}
+          ${node?.type === 'INSTANCE' ? designLayoutClipContentMarkup(node?.clipsContent === true) : ''}
+        `);
+      }
+      const componentSpacings = componentSetListSpacings(node);
+      const componentSpacingMarkup = componentSpacings.length ? `
+        <div class="design-layout-row-label">Spacing</div>
+        <div class="design-layout-row design-layout-row--spacing design-layout-row--component-set-spacing">
+          ${componentSpacings.map((componentSpacing) => designLayoutEditableFieldMarkup({
+              icon: componentSpacing.axis === 'x' ? 'gapHorizontal' : 'gapVertical',
+              value: componentSpacing.mixed ? 'Mixed' : utils.formatMetric(componentSpacing.value),
+              action: componentSpacing.mixed ? undefined : 'component-set-list-spacing',
+              property: componentSpacing.axis,
+              currentValue: componentSpacing.mixed ? undefined : componentSpacing.value,
+              editorValue: componentSpacing.mixed ? '' : componentSpacing.value,
+              min: 0,
+              ariaLabel: `List spacing ${componentSpacing.axis.toUpperCase()}`,
+              className: 'design-layout-field--gap design-layout-field--component-set-spacing',
+              persistent: true,
+              editable: !componentSpacing.mixed,
+              scrubbable: !componentSpacing.mixed,
+              editHint: componentSpacing.mixed ? 'Mixed spacing' : 'Click to edit',
+            })).join('')}
+        </div>
+      ` : '';
+      const widthField = layoutChild
+        ? designAutoLayoutDimensionFieldMarkup('W', effectiveLayoutSizingModeForAxis(node, 'width', null), utils.formatMetric(typeof node.width === 'number' ? node.width : 0), node)
+        : designLayoutScalarFieldMarkup('W', utils.formatMetric(typeof node.width === 'number' ? node.width : 0), node);
+      const heightField = layoutChild
+        ? designAutoLayoutDimensionFieldMarkup('H', effectiveLayoutSizingModeForAxis(node, 'height', null), utils.formatMetric(typeof node.height === 'number' ? node.height : 0), node)
+        : designLayoutScalarFieldMarkup('H', utils.formatMetric(typeof node.height === 'number' ? node.height : 0), node);
+      return designLayoutSectionMarkup('Layout', 'inactive', [
+        designAutoLayoutIconButtonMarkup('resizeToFit', 'Resize to fit', false, { action: 'resize-to-fit', value: 'fit' }),
+        designAutoLayoutIconButtonMarkup('toggleAutoLayoutOff', 'Toggle auto layout', false, { action: 'toggle-auto-layout', role: 'checkbox', checked: false, disabled: !toggleAddAllowed }),
+      ].join(''), `
+        <div class="design-layout-row-label">Flow</div>
+        <div class="design-layout-row design-layout-row--flow" role="group" aria-label="Flow">
+          ${designAutoLayoutSegmentedMarkup(flowButtons, { action: 'set-layout-mode', property: 'layoutMode', columns: 4, role: 'radiogroup', ariaLabel: 'Layout' })}
+        </div>
+        <div class="design-layout-row-label">Resizing</div>
+        <div class="design-layout-row design-layout-row--dimensions" role="group" aria-label="Resizing">
+          ${widthField}
+          ${heightField}
+          ${designAutoLayoutIconButtonMarkup('lockAspectRatio', 'Lock aspect ratio', isAspectRatioLocked(node), { action: 'toggle-aspect-ratio-lock', role: 'checkbox', checked: isAspectRatioLocked(node) })}
+        </div>
+        ${designGridChildSpanMarkup(node)}
+        ${componentSpacingMarkup}
+        ${designLayoutClipContentMarkup(node?.clipsContent === true)}
+      `);
+    }
+    const padding = autoLayout?.padding || {};
+    const pairedPadding = padding.left === padding.right && padding.top === padding.bottom;
+    const independentPaddingVisible = !pairedPadding || state.autoLayoutPaddingIndependent;
+    const flowValue = autoLayoutFlowValue(autoLayout);
+    const activeFlowButtons = flowValue === 'Grid' || nodeType === 'FRAME'
+      ? flowButtons
+      : [
+          { placeholder: true },
+          flowButtons[1],
+          flowButtons[2],
+          { placeholder: true },
+        ];
+    const showCounterGap = flowValue === 'Grid' || String(autoLayout?.layoutWrap || '').toUpperCase() === 'WRAP';
+    const distributionValue = designLayoutDistributionValue(node);
+    const gapIcon = String(autoLayout?.layoutMode || '').toUpperCase() === 'VERTICAL' ? 'gapVertical' : 'gapHorizontal';
+    const gapAriaLabel = String(autoLayout?.layoutMode || '').toUpperCase() === 'VERTICAL'
+      ? 'Vertical gap between objects'
+      : 'Horizontal gap between objects';
+    const counterGapIcon = String(autoLayout?.layoutMode || '').toUpperCase() === 'VERTICAL' ? 'gapHorizontal' : 'gapVertical';
+    const horizontalPadding = figmaAveragePadding(autoLayout).horizontal;
+    const verticalPadding = figmaAveragePadding(autoLayout).vertical;
+    const paddingFields = !independentPaddingVisible
+      ? `
+        <div class="design-auto-layout-fields design-auto-layout-fields--double">
+          ${designAutoLayoutFieldMarkup({
+            icon: 'paddingHorizontal',
+            value: utils.formatMetric(horizontalPadding),
+            action: 'layout-padding-pair',
+            property: 'horizontal',
+            currentValue: horizontalPadding,
+            editorValue: horizontalPadding,
+            min: 0,
+            ariaLabel: 'Horizontal padding',
+            persistent: true,
+            node,
+          })}
+          ${designAutoLayoutFieldMarkup({
+            icon: 'paddingVertical',
+            value: utils.formatMetric(verticalPadding),
+            action: 'layout-padding-pair',
+            property: 'vertical',
+            currentValue: verticalPadding,
+            editorValue: verticalPadding,
+            min: 0,
+            ariaLabel: 'Vertical padding',
+            persistent: true,
+            node,
+          })}
+        </div>
+      `
+      : `
+        <div class="design-auto-layout-fields design-auto-layout-fields--quad">
+          ${designAutoLayoutFieldMarkup({ icon: 'paddingLeft', value: utils.formatMetric(padding.left || 0), property: 'paddingLeft', currentValue: padding.left || 0, editorValue: padding.left || 0, min: 0, ariaLabel: 'Left padding', className: 'design-layout-field--padding-side', persistent: true, node })}
+          ${designAutoLayoutFieldMarkup({ icon: 'paddingRight', value: utils.formatMetric(padding.right || 0), property: 'paddingRight', currentValue: padding.right || 0, editorValue: padding.right || 0, min: 0, ariaLabel: 'Right padding', className: 'design-layout-field--padding-side', persistent: true, node })}
+          ${designAutoLayoutFieldMarkup({ icon: 'paddingTop', value: utils.formatMetric(padding.top || 0), property: 'paddingTop', currentValue: padding.top || 0, editorValue: padding.top || 0, min: 0, ariaLabel: 'Top padding', className: 'design-layout-field--padding-side', persistent: true, node })}
+          ${designAutoLayoutFieldMarkup({ icon: 'paddingBottom', value: utils.formatMetric(padding.bottom || 0), property: 'paddingBottom', currentValue: padding.bottom || 0, editorValue: padding.bottom || 0, min: 0, ariaLabel: 'Bottom padding', className: 'design-layout-field--padding-side', persistent: true, node })}
+        </div>
+      `;
+    const counterGapAutomatic = String(autoLayout?.alignContent || '').trim().toUpperCase() === 'SPACE_BETWEEN';
+    const counterGapExplicit = typeof autoLayout?.counterSpacing === 'number'
+      && Number.isFinite(autoLayout.counterSpacing);
+    const counterGapValue = counterGapExplicit ? Number(autoLayout.counterSpacing) : '';
+    const counterGapAriaLabel = String(autoLayout?.layoutMode || '').toUpperCase() === 'VERTICAL'
+      ? 'Horizontal gap between columns'
+      : 'Vertical gap between rows';
+    const gridMode = flowValue === 'Grid';
+    const wrapActive = String(autoLayout?.layoutWrap || '').toUpperCase() === 'WRAP';
+    const showWrapToggle = flowValue === 'Horizontal';
+    const effectiveWidthSizing = effectiveLayoutSizingModeForAxis(node, 'width', autoLayout);
+    const effectiveHeightSizing = effectiveLayoutSizingModeForAxis(node, 'height', autoLayout);
+    const gridColumns = Math.max(Number(autoLayout?.gridColumnCount) || 1, 1);
+    const gridRowsLabel = Number(autoLayout?.gridRowCount) > 0 ? String(Number(autoLayout.gridRowCount)) : 'Auto';
+    const gridColumnGapProperty = layoutVariableBindingForProperty(node, 'itemSpacing')
+      ? 'itemSpacing'
+      : 'gridColumnGap';
+    const gridRowGapProperty = layoutVariableBindingForProperty(node, 'counterAxisSpacing')
+      ? 'counterAxisSpacing'
+      : 'gridRowGap';
+    const gridTriggerCells = Array.from({ length: Math.min(gridColumns, 4) }, () => '<span></span>').join('');
+    const gridExpanded = designMenuIsOpen('layout-grid-dimensions');
+    const gridControls = `
+      <div class="design-layout-row-label" aria-hidden="true"></div>
+      <div class="design-layout-row design-layout-row--grid">
+        <button class="design-grid-dimensions${gridExpanded ? ' is-open' : ''}" type="button" data-design-menu-trigger="layout-grid-dimensions" aria-haspopup="dialog" aria-expanded="${gridExpanded ? 'true' : 'false'}" aria-label="Open grid dimensions picker. Current grid dimensions: ${gridColumns} columns and ${escapeHtml(gridRowsLabel)} rows">
+          <span class="design-grid-dimensions-preview" style="--grid-preview-columns:${Math.min(gridColumns, 4)}">${gridTriggerCells}</span>
+          <span class="design-grid-dimensions-label"><span>${gridColumns}</span><span aria-hidden="true">×</span><span>${escapeHtml(gridRowsLabel)}</span></span>
+        </button>
+        <div class="design-auto-layout-gap-stack">
+          ${designAutoLayoutFieldMarkup({
+            icon: 'gapHorizontal',
+            value: utils.formatMetric(autoLayout?.itemSpacing ?? 0),
+            property: gridColumnGapProperty,
+            currentValue: autoLayout?.itemSpacing ?? 0,
+            editorValue: autoLayout?.itemSpacing ?? 0,
+            min: 0,
+            ariaLabel: 'Gap between columns',
+            persistent: true,
+            combobox: true,
+            menuId: 'layout-spacing',
+            menuTitle: 'Gap between columns',
+            className: 'design-layout-field--gap',
+            node,
+          })}
+          ${designAutoLayoutFieldMarkup({
+            icon: 'gapVertical',
+            value: utils.formatMetric(autoLayout?.counterSpacing ?? autoLayout?.itemSpacing ?? 0),
+            property: gridRowGapProperty,
+            currentValue: autoLayout?.counterSpacing ?? autoLayout?.itemSpacing ?? 0,
+            editorValue: autoLayout?.counterSpacing ?? autoLayout?.itemSpacing ?? 0,
+            min: 0,
+            ariaLabel: 'Gap between rows',
+            persistent: true,
+            combobox: true,
+            menuId: 'layout-counter-spacing',
+            menuTitle: 'Gap between rows',
+            className: 'design-layout-field--gap',
+            node,
+          })}
+        </div>
+        ${designAutoLayoutIconButtonMarkup('sliders', 'Auto layout settings', false, { menuId: 'layout-settings', popupRole: 'dialog' })}
+      </div>
+    `;
+    return designLayoutSectionMarkup('Auto layout', 'active', designAutoLayoutIconButtonMarkup('toggleAutoLayoutOn', 'Toggle auto layout', true, { action: 'toggle-auto-layout', role: 'checkbox', checked: true, disabled: !removeCapability.allowed }), `
+        <div class="design-layout-row-label">Flow</div>
+        <div class="design-layout-row design-layout-row--flow" role="group" aria-label="Flow">
+          ${designAutoLayoutSegmentedMarkup(activeFlowButtons, { action: 'set-layout-mode', property: 'layoutMode', columns: 4, role: 'radiogroup', ariaLabel: 'Layout' })}
+          ${gridMode
+            ? designGridAutoPositionToggleMarkup(autoLayout?.gridAutoPosition !== false)
+            : showWrapToggle
+            ? designAutoLayoutIconButtonMarkup('layoutWrap', 'Wrap', wrapActive, {
+                action: 'toggle-layout-wrap',
+                role: 'checkbox',
+                checked: wrapActive,
+              })
+            : '<span class="design-layout-empty-slot" aria-hidden="true"></span>'}
+        </div>
+        <div class="design-layout-row-label">Resizing</div>
+        <div class="design-layout-row design-layout-row--dimensions" role="group" aria-label="Resizing">
+          ${designAutoLayoutDimensionFieldMarkup('W', effectiveWidthSizing, utils.formatMetric(typeof node.width === 'number' ? node.width : 0), node)}
+          ${designAutoLayoutDimensionFieldMarkup('H', effectiveHeightSizing, utils.formatMetric(typeof node.height === 'number' ? node.height : 0), node)}
+          ${designAutoLayoutIconButtonMarkup('lockAspectRatio', 'Lock aspect ratio', isAspectRatioLocked(node), { action: 'toggle-aspect-ratio-lock', role: 'checkbox', checked: isAspectRatioLocked(node) })}
+        </div>
+        ${designLayoutConstraintRowsMarkup(node)}
+        ${designGridChildSpanMarkup(node)}
+        ${gridMode ? gridControls : `<div class="design-layout-row-label design-layout-row-label--pair"><span>Alignment</span><span>Gap</span><span aria-hidden="true"></span></div>
+        <div class="design-layout-row design-layout-row--alignment">
+          ${designAutoLayoutAlignmentMarkup(autoLayout)}
+          <div class="design-auto-layout-gap-stack">
+            ${designAutoLayoutGapFieldMarkup(gapIcon, autoLayout?.itemSpacing ?? 0, distributionValue, gapAriaLabel, node)}
+            ${showCounterGap ? designAutoLayoutFieldMarkup({
+              icon: counterGapIcon,
+              value: counterGapAutomatic ? 'Auto' : utils.formatMetric(counterGapValue),
+              property: 'counterAxisSpacing',
+              currentValue: counterGapExplicit ? counterGapValue : undefined,
+              editorValue: counterGapAutomatic ? 'Auto' : counterGapValue,
+              min: 0,
+              persistent: true,
+              combobox: true,
+              menuId: 'layout-counter-spacing',
+              menuTitle: counterGapAriaLabel,
+              ariaLabel: counterGapAriaLabel,
+              className: 'design-layout-field--gap',
+              editable: true,
+              scrubbable: !counterGapAutomatic,
+              editHint: 'Click to edit',
+              node,
+            }) : ''}
+          </div>
+          ${designAutoLayoutIconButtonMarkup('sliders', 'Auto layout settings', false, { menuId: 'layout-settings', popupRole: 'dialog' })}
+        </div>`}
+        <div class="design-layout-row-label design-layout-row-label--padding">Padding</div>
+        <div class="design-layout-row design-layout-row--padding${independentPaddingVisible ? ' is-independent' : ''}">
+          ${paddingFields}
+          ${designAutoLayoutIconButtonMarkup('paddingIndependent', 'Individual padding', independentPaddingVisible, {
+            action: 'toggle-auto-layout-padding',
+            popupRole: 'dialog',
+            expanded: independentPaddingVisible,
+          })}
+        </div>
+        ${designLayoutClipContentMarkup(autoLayout?.clipsContent === true)}
+    `);
+  }
+
+  function designMultiSelectionLayoutSectionMarkup(selection) {
+    const entries = Array.isArray(selection?.entries) ? selection.entries.filter((entry) => entry?.inspectorNode) : [];
+    if (entries.length < 2) {
+      return '';
+    }
+    const width = sharedSelectionScalar(entries, 'width', 0);
+    const height = sharedSelectionScalar(entries, 'height', 0);
+    const dimensionsEditable = entries.every((entry) => entry.locked !== true && entry.layerVirtual !== true);
+    const frameSelection = entries.every((entry) => ['FRAME', 'INSTANCE', 'SYMBOL', 'COMPONENT', 'COMPONENT_SET'].includes(String(entry.inspectorNode.type || '').toUpperCase()));
+    const aspectLocked = entries.every((entry) => isAspectRatioLocked(entry.inspectorNode));
+    const clipsContent = sharedSelectionScalar(entries, 'clipsContent', false);
+    const spacings = selectionSpacingValues(entries);
+    const spacingEditable = entries.every((entry) => entry.movable !== false && entry.locked !== true && entry.layerVirtual !== true);
+    const activeStates = entries.map((entry) => !!autoLayoutInfo(entry.inspectorNode));
+    const allActive = activeStates.every(Boolean);
+    const noneActive = activeStates.every((active) => !active);
+    const capabilityForEntries = (intent) => entries.every((entry, index) => (
+      autoLayoutCommandCapability(entry.inspectorNode, intent, {
+        active: activeStates[index],
+        locked: entry.locked === true,
+      }).allowed
+    ));
+    const inPlaceAddAllowed = noneActive && capabilityForEntries('add');
+    const looseAddAllowed = noneActive && inspectorLooseAutoLayoutPlan(entries).valid;
+    const addAllowed = inPlaceAddAllowed || looseAddAllowed;
+    const removeAllowed = allActive && capabilityForEntries('remove');
+    const setAllowed = inPlaceAddAllowed && entries.every((entry, index) => (
+      autoLayoutCommandCapability(entry.inspectorNode, activeStates[index] ? 'set' : 'add', {
+        active: activeStates[index],
+        locked: entry.locked === true,
+      }).allowed
+    ));
+    const toggleAllowed = addAllowed || removeAllowed;
+    const dimensionField = (axis, property, stateValue) => designLayoutEditableFieldMarkup({
+      label: axis,
+      value: stateValue.mixed ? 'Mixed' : utils.formatMetric(stateValue.value),
+      currentValue: stateValue.mixed ? undefined : stateValue.value,
+      editorValue: stateValue.mixed ? 'Mixed' : stateValue.value,
+      property,
+      ariaLabel: property === 'width' ? 'Width' : 'Height',
+      className: 'design-layout-field--scalar design-layout-field--multi-dimension',
+      persistent: true,
+      min: 0.01,
+      editable: dimensionsEditable,
+      scrubbable: !stateValue.mixed,
+      editHint: stateValue.mixed ? 'Click to edit' : undefined,
+    });
+    const flowButtons = [
+      { value: 'NONE', html: figmaIconMarkup('layoutNone'), title: 'Freeform', active: false, disabled: !removeAllowed },
+      { value: 'VERTICAL', html: figmaIconMarkup('layoutVerticalSmall'), title: 'Vertical', active: false, disabled: !setAllowed },
+      { value: 'HORIZONTAL', html: figmaIconMarkup('layoutHorizontalSmall'), title: 'Horizontal', active: false, disabled: !setAllowed },
+      { value: 'GRID', html: figmaIconMarkup('layoutGrid'), title: 'Grid', active: false, disabled: !setAllowed },
+    ];
+    const spacingMarkup = spacings.length ? `
+      <div class="design-layout-row-label design-layout-row-label--multi-spacing">Spacing</div>
+      <div class="design-layout-row design-layout-row--spacing design-layout-row--multi-spacing">
+        ${spacings.map(spacing => designLayoutEditableFieldMarkup({
+          icon: spacing.axis === 'x' ? 'listSpacingHorizontal' : 'listSpacingVertical',
+          value: spacing.mixed ? 'Mixed' : utils.formatMetric(spacing.value),
+          action: 'multi-list-spacing',
+          property: spacing.axis,
+          currentValue: spacing.mixed ? undefined : spacing.value,
+          editorValue: spacing.mixed ? 'Mixed' : utils.formatMetric(spacing.value),
+          ariaLabel: spacing.axis === 'x' ? 'Horizontal spacing' : 'Vertical spacing',
+          className: 'design-layout-field--gap design-layout-field--multi-spacing',
+          editable: spacingEditable,
+          scrubbable: !spacing.mixed && spacingEditable,
+          persistent: true,
+          editHint: 'Click to edit',
+        })).join('')}
+      </div>
+    ` : '';
+    return designLayoutSectionMarkup('Layout', 'multi', [
+      designAutoLayoutIconButtonMarkup('toggleAutoLayoutOff', 'Toggle auto layout', allActive, { action: 'toggle-auto-layout', role: 'checkbox', checked: allActive, disabled: !toggleAllowed }),
+    ].join(''), `
+      ${frameSelection ? `<div class="design-layout-row-label">Flow</div>
+      <div class="design-layout-row design-layout-row--flow" role="group" aria-label="Flow">
+        ${designAutoLayoutSegmentedMarkup(flowButtons, { action: 'set-layout-mode', property: 'layoutMode', columns: 4, role: 'radiogroup', ariaLabel: 'Layout' })}
+      </div>` : ''}
+      <div class="design-layout-row-label">Dimensions</div>
+      <div class="design-layout-row design-layout-row--dimensions" role="group" aria-label="Dimensions">
+        ${dimensionField('W', 'width', width)}
+        ${dimensionField('H', 'height', height)}
+        ${designAutoLayoutIconButtonMarkup('lockAspectRatio', 'Lock aspect ratio', aspectLocked, { action: 'toggle-aspect-ratio-lock', role: 'checkbox', checked: aspectLocked, disabled: !dimensionsEditable })}
+      </div>
+      ${spacingMarkup}
+      ${frameSelection ? designLayoutClipContentMarkup(!clipsContent.mixed && clipsContent.value === true) : ''}
+    `);
+  }
+
+  function designMultiTextSelectionLayoutSectionMarkup(selection) {
+    const entries = Array.isArray(selection?.entries) ? selection.entries.filter((entry) => entry?.inspectorNode) : [];
+    if (entries.length < 2) {
+      return '';
+    }
+    const nodes = entries.map((entry) => entry.inspectorNode);
+    const primary = nodes[0];
+    const looseAddAllowed = inspectorLooseAutoLayoutPlan(entries).valid;
+    const autoResize = sharedSelectionScalar(entries, 'textAutoResize', 'WIDTH_AND_HEIGHT');
+    const activeResize = autoResize.mixed ? '' : designTextAutoResizeSegmentValue({ textAutoResize: autoResize.value });
+    const dimensionField = (axis) => {
+      const property = axis === 'H' ? 'height' : 'width';
+      const metric = sharedSelectionScalar(entries, property, 0);
+      const displayValue = metric.mixed ? 'Mixed' : utils.formatMetric(Math.round(metric.value));
+      const rawValue = utils.formatMetric(Number(primary?.[property]) || 0);
+      if (nodes.every((node) => layoutSizingCanFillContainer(node))) {
+        const sizing = sharedSelectionScalar(entries, property === 'width' ? 'layoutSizingHorizontal' : 'layoutSizingVertical', 'HUG');
+        const sizingMode = sizing.mixed
+          ? 'HUG'
+          : effectiveLayoutSizingModeForAxis(primary, property, autoLayoutInfo(primary));
+        return designAutoLayoutDimensionFieldMarkup(axis, sizingMode, rawValue, primary, displayValue);
+      }
+      const hug = property === 'width'
+        ? activeResize === 'Auto width'
+        : activeResize === 'Auto width' || activeResize === 'Auto height';
+      return designLayoutEditableFieldMarkup({
+        label: axis,
+        value: displayValue,
+        compactMode: hug ? 'Hug' : '',
+        currentValue: metric.mixed ? Number(primary?.[property]) || 0 : metric.value,
+        editorValue: metric.mixed ? 'Mixed' : Math.round(metric.value),
+        property,
+        min: 1,
+        ariaLabel: property === 'width' ? 'Horizontal resizing' : 'Vertical resizing',
+        className: 'design-layout-field--text-dimension design-layout-field--mixed-text-dimension',
+      });
+    };
+    return designLayoutSectionMarkup('Layout', 'text-multi', designAutoLayoutIconButtonMarkup(
+      'toggleAutoLayoutOff',
+      'Toggle auto layout',
+      false,
+      { action: 'toggle-auto-layout', role: 'checkbox', checked: false, disabled: !looseAddAllowed },
+    ), `
+      <div class="design-layout-row design-layout-row--text-resize" role="group" aria-label="Resizing">
+        <span class="design-layout-row-label design-text-layout-label">Resizing</span>
+        ${designAutoLayoutSegmentedMarkup([
+          { value: 'Auto width', html: figmaIconMarkup('textResizeAutoWidth'), title: 'Auto width', active: activeResize === 'Auto width' },
+          { value: 'Auto height', html: figmaIconMarkup('textResizeAutoHeight'), title: 'Auto height', active: activeResize === 'Auto height' },
+          { value: 'Fixed size', html: figmaIconMarkup('textResizeFixed'), title: 'Fixed size', active: activeResize === 'Fixed size' },
+        ], { action: 'set-text-resize', property: 'textAutoResize', columns: 3, className: 'design-text-resize-segment', role: 'radiogroup', ariaLabel: 'Resizing' })}
+      </div>
+      <div class="design-layout-row-label design-text-layout-dimensions-label">Resizing</div>
+      <div class="design-layout-row design-layout-row--dimensions" role="group" aria-label="Resizing">
+        ${dimensionField('W')}
+        ${dimensionField('H')}
+        ${designAutoLayoutIconButtonMarkup('lockAspectRatio', 'Lock aspect ratio', false, { action: 'toggle-aspect-ratio-lock', role: 'checkbox', checked: false })}
+      </div>
+    `);
+  }
+
+  function designGridDimensionsPopoverMarkup(node, anchorRect) {
+    if (!node || !anchorRect) return '';
+    const layout = autoLayoutInfo(node);
+    const modelColumns = Math.max(Number(layout?.gridColumnCount) || 1, 1);
+    const modelRows = Number(layout?.gridRowCount) > 0 ? Number(layout.gridRowCount) : null;
+    const draftColumns = Math.max(Number(state.gridPickerDraftColumns) || modelColumns, 1);
+    const draftRows = Number(state.gridPickerDraftRows) > 0 ? Number(state.gridPickerDraftRows) : null;
+    const previewColumns = Math.max(Number(state.gridPickerPreviewColumns) || draftColumns, 1);
+    const previewRows = Math.max(Number(state.gridPickerPreviewRows) || draftRows || 1, 1);
+    const fallbackPosition = designFlyoutPosition(anchorRect, 210, 204, 'right');
+    const position = {
+      left: utils.clamp(anchorRect.left - 12, 12, Math.max(12, window.innerWidth - 222)),
+      top: utils.clamp(anchorRect.top - 40, 12, Math.max(12, window.innerHeight - 216)),
+      ...(!Number.isFinite(anchorRect.left) ? fallbackPosition : {}),
+    };
+    const cells = [];
+    for (let row = 1; row <= 8; row += 1) {
+      for (let column = 1; column <= 12; column += 1) {
+        const initial = column <= draftColumns && row <= (draftRows || 1);
+        const preview = column <= previewColumns && row <= previewRows;
+        cells.push(`<button class="design-grid-picker-cell${initial ? ' is-initial' : ''}${preview ? ' is-preview' : ''}" type="button" role="radio" aria-checked="${column === draftColumns && row === (draftRows || 1) ? 'true' : 'false'}" aria-label="${column} × ${row}" data-grid-picker-cell="true" data-grid-columns="${column}" data-grid-rows="${row}" tabindex="${column === draftColumns && row === (draftRows || 1) ? '0' : '-1'}"><span></span></button>`);
+      }
+    }
+    const rowsMenu = state.gridPickerRowsMenuOpen ? `
+      <div class="design-grid-picker-rows-menu" id="design-grid-picker-rows-listbox" role="listbox">
+        <button type="button" role="option" aria-selected="${draftRows === 1 ? 'true' : 'false'}" data-grid-picker-rows-option="1">1</button>
+        <button type="button" role="option" aria-selected="${draftRows == null ? 'true' : 'false'}" data-grid-picker-rows-option="auto">Auto</button>
+      </div>
+    ` : '';
+    return `
+      <div class="design-flyout-popover design-grid-picker" style="left:${position.left}px;top:${position.top}px" role="dialog" aria-label="Grid dimensions picker" data-grid-picker-dialog="true">
+        <label class="design-grid-picker-field">${GRID_COLUMN_ICON}<input type="text" role="spinbutton" min="1" max="100" value="${draftColumns}" data-grid-picker-input="columns" aria-label="Number of columns" aria-valuetext="${draftColumns}" aria-valuemin="1" aria-valuemax="100" aria-valuenow="${draftColumns}" autocomplete="off" spellcheck="false"></label>
+        <span class="design-grid-picker-times" aria-hidden="true">×</span>
+        <label class="design-grid-picker-field design-grid-picker-field--rows">${GRID_ROW_ICON}<input type="text" role="combobox" value="${draftRows || 'Auto'}" data-grid-picker-input="rows" aria-label="Number of rows" aria-valuetext="${draftRows || 'Auto'}" aria-valuemin="1" aria-valuemax="100" aria-expanded="${state.gridPickerRowsMenuOpen ? 'true' : 'false'}" aria-controls="design-grid-picker-rows-listbox" aria-autocomplete="list" aria-haspopup="listbox" autocomplete="off" spellcheck="false"><button type="button" tabindex="-1" data-grid-picker-rows-toggle="true" aria-label="Number of rows" aria-controls="design-grid-picker-rows-listbox" aria-haspopup="listbox" aria-expanded="${state.gridPickerRowsMenuOpen ? 'true' : 'false'}">${GRID_CHEVRON_ICON}</button></label>
+        <fieldset class="design-grid-picker-cells" role="radiogroup" aria-label="Grid dimensions"><legend class="sr-only">Grid dimensions</legend>${cells.join('')}</fieldset>
+        <button class="design-grid-picker-settings" type="button" data-grid-picker-settings="true">Open grid settings</button>
+        ${rowsMenu}
+      </div>
+    `;
+  }
+
+  function designGridTracksForAxis(node, axis) {
+    const layout = autoLayoutInfo(node) || node || {};
+    const source = { ...node, ...layout };
+    const resolvedSize = axis === 'column'
+      ? Number(layout.gridColumnTrackSize ?? node?.gridColumnTrackSize) || 0
+      : Number(layout.gridRowTrackSize ?? node?.gridRowTrackSize) || 0;
+    if (typeof normalizeGridTracksForNode === 'function') {
+      return normalizeGridTracksForNode(source, axis, { resolvedSize });
+    }
+    const count = axis === 'column'
+      ? Math.max(Number(layout.gridColumnCount) || 1, 1)
+      : Math.max(Number(layout.gridRowCount) || 1, 1);
+    return Array.from({ length: count }, (_, index) => ({
+      id: `grid-${axis}-${index + 1}`,
+      axis,
+      mode: axis === 'column' ? 'FILL' : 'HUG',
+      value: axis === 'column' ? 1 : resolvedSize,
+      resolvedSize,
+    }));
+  }
+
+  function designGridTrackModeLabel(track) {
+    if (typeof gridTrackLabel === 'function') {
+      const value = String(track?.mode || '').toUpperCase();
+      if (value === 'HUG') return 'Hug';
+      if (value === 'FILL') return 'Fill';
+      if (value === 'FIXED') return 'Fixed';
+    }
+    const mode = String(track?.mode || 'FIXED').toUpperCase();
+    return mode === 'HUG' ? 'Hug' : mode === 'FILL' ? 'Fill' : 'Fixed';
+  }
+
+  function designGridTrackMetric(track) {
+    if (typeof gridTrackValue === 'function') {
+      return gridTrackValue(track);
+    }
+    const mode = String(track?.mode || 'FIXED').toUpperCase();
+    const value = Number(track?.value) || 0;
+    if (mode === 'FILL') return `${utils.formatMetric(value)}fr`;
+    if (mode === 'HUG') return utils.formatMetric(Number(track?.resolvedSize ?? value) || 0);
+    return utils.formatMetric(value);
+  }
+
+  function designGridTrackRowMarkup(track, axis, index, total) {
+    const mode = String(track?.mode || 'FIXED').toUpperCase();
+    const selectedAxis = String(state.gridTrackSelectedAxis || 'column');
+    const selectedIndex = Number.isInteger(state.gridTrackSelectedIndex) ? state.gridTrackSelectedIndex : 0;
+    const selected = selectedAxis === axis && selectedIndex === index;
+    const axisLabel = axis === 'column' ? 'Column' : 'Row';
+    const sizingMenuId = `grid-track-sizing-${axis}-${index}`;
+    const fillMenuId = `grid-track-fill-${axis}-${index}`;
+    const fillListboxId = `${fillMenuId}-listbox`;
+    const sizingControlId = `grid-track-sizing-${axis}-${index}-control`;
+    const metricControlId = `grid-track-size-${axis}-${index}-control`;
+    const resolvedValue = utils.formatMetric(Number(track?.resolvedSize ?? track?.value) || 0);
+    const metricLabel = axis === 'column' ? 'Column width' : 'Row height';
+    const valueControl = mode === 'FILL'
+      ? `
+        <div class="design-grid-track-value design-grid-track-value--fill">
+          <input id="${metricControlId}" type="text" role="combobox" value="${escapeHtml(designGridTrackMetric(track))}" aria-valuetext="${escapeHtml(designGridTrackMetric(track))}" data-grid-track-value-input="true" data-grid-track-axis="${axis}" data-grid-track-index="${index}" inputmode="decimal" autocomplete="off" spellcheck="false" aria-haspopup="listbox" aria-autocomplete="list" aria-controls="${fillListboxId}" aria-expanded="${designMenuIsOpen(fillMenuId) ? 'true' : 'false'}">
+          <button type="button" tabindex="-1" data-design-menu-trigger="${fillMenuId}" aria-haspopup="listbox" aria-controls="${fillListboxId}" aria-expanded="${designMenuIsOpen(fillMenuId) ? 'true' : 'false'}">${gridTrackExactIcon('caret')}</button>
+        </div>`
+      : mode === 'HUG'
+        ? `<input id="${metricControlId}" class="design-grid-track-value design-grid-track-value--resolved" type="text" value="${escapeHtml(resolvedValue)}" readonly tabindex="-1">`
+        : `<input id="${metricControlId}" class="design-grid-track-value" type="number" min="0" step="any" value="${escapeHtml(utils.formatMetric(Number(track?.value) || 0))}" data-grid-track-value-input="true" data-grid-track-axis="${axis}" data-grid-track-index="${index}">`;
+    return `
+      <div class="design-grid-track-row${selected ? ' is-selected' : ''}" role="row" aria-selected="${selected ? 'true' : 'false'}" data-grid-track-row="true" data-grid-track-axis="${axis}" data-grid-track-index="${index}" data-grid-track-id="${escapeHtml(track?.id || '')}">
+        <div class="design-grid-track-cell design-grid-track-cell--index" role="gridcell" tabindex="0">
+          <button class="design-grid-track-drag" type="button" aria-label="Grid ${axisLabel.toLowerCase()} ${index + 1} of ${total}, ${selected ? 'selected' : 'not selected'}" data-grid-track-drag="true" data-grid-track-axis="${axis}" data-grid-track-index="${index}"><span class="design-grid-track-index-label" aria-hidden="true"><span class="design-grid-track-index-text">${index + 1}</span><span class="design-grid-track-drag-handle">${gridTrackExactIcon('drag', 16)}</span></span></button>
+        </div>
+        <label class="design-grid-track-a11y-label" for="${sizingControlId}">Track sizing</label>
+        <div class="design-grid-track-cell-shell" role="presentation">
+          <div class="design-grid-track-cell" role="gridcell" tabindex="0">
+            <button id="${sizingControlId}" class="design-grid-track-sizing" type="button" role="combobox" data-design-menu-trigger="${sizingMenuId}" aria-haspopup="listbox" aria-expanded="${designMenuIsOpen(sizingMenuId) ? 'true' : 'false'}">
+              <span>${designGridTrackModeLabel(track)}</span>${gridTrackExactIcon('caret')}
+            </button>
+          </div>
+        </div>
+        <label class="design-grid-track-a11y-label" for="${metricControlId}">${metricLabel}</label>
+        <div class="design-grid-track-cell-shell" role="presentation">
+          <div class="design-grid-track-cell" role="gridcell" tabindex="0">${valueControl}</div>
+        </div>
+        <div class="design-grid-track-cell-shell" role="presentation">
+          <div class="design-grid-track-cell" role="gridcell" tabindex="0">
+            <button class="design-grid-track-remove" type="button" aria-label="Remove ${axisLabel.toLowerCase()} ${index + 1} of ${total}" data-grid-track-tooltip="Remove ${axisLabel.toLowerCase()}" data-grid-track-remove="true" data-grid-track-axis="${axis}" data-grid-track-index="${index}">${gridTrackExactIcon('remove')}</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function designGridTracksPanelMarkup(node) {
+    if (!node || String(node.layoutMode || autoLayoutInfo(node)?.layoutMode || '').toUpperCase() !== 'GRID') {
+      return '';
+    }
+    const columns = designGridTracksForAxis(node, 'column');
+    const rows = designGridTracksForAxis(node, 'row');
+    return `
+      <div class="design-grid-tracks-panel" data-grid-settings-panel="true">
+        <header class="design-grid-tracks-header">
+          <h1>Grid</h1>
+          <button type="button" aria-label="Close" title="Close" data-grid-settings-close="true">${gridTrackExactIcon('close')}</button>
+        </header>
+        <section class="design-grid-track-section design-grid-track-section--columns">
+          <header class="design-grid-track-section-header">
+            <h2 id="design-grid-columns-heading">Columns</h2>
+            <button type="button" aria-label="Add column" data-grid-track-tooltip="Add column" data-grid-track-add="column">${gridTrackExactIcon('add')}</button>
+          </header>
+          <div class="design-grid-track-list" role="grid">
+            ${columns.map((track, index) => designGridTrackRowMarkup(track, 'column', index, columns.length)).join('')}
+          </div>
+        </section>
+        <section class="design-grid-track-section design-grid-track-section--rows">
+          <header class="design-grid-track-section-header">
+            <h2 id="design-grid-rows-heading">Rows</h2>
+            <button type="button" aria-label="Add row" data-grid-track-tooltip="Add row" data-grid-track-add="row">${gridTrackExactIcon('add')}</button>
+          </header>
+          <div class="design-grid-track-list" role="grid">
+            ${rows.map((track, index) => designGridTrackRowMarkup(track, 'row', index, rows.length)).join('')}
+          </div>
+        </section>
+      </div>
+    `;
+  }
+
+  function designGridTrackSizingMenuMarkup(node, axis, index, anchorRect) {
+    if (!node || !anchorRect || !['column', 'row'].includes(axis)) return '';
+    const tracks = designGridTracksForAxis(node, axis);
+    const track = tracks[index];
+    if (!track) return '';
+    const left = utils.clamp(anchorRect.left - 8, 12, Math.max(12, window.innerWidth - 12));
+    const top = utils.clamp(anchorRect.bottom, 12, Math.max(12, window.innerHeight - 100));
+    const resolved = utils.formatMetric(Number(track.resolvedSize ?? track.value) || 0);
+    const suffix = axis === 'column' ? 'width' : 'height';
+    const iconPrefix = axis === 'column' ? 'column' : 'row';
+    const options = [
+      { mode: 'FIXED', label: `Fixed ${suffix} (${resolved})`, icon: `${iconPrefix}Fixed` },
+      { mode: 'HUG', label: 'Hug contents', icon: `${iconPrefix}Hug` },
+      { mode: 'FILL', label: 'Fill container (1fr)', icon: `${iconPrefix}Fill` },
+    ];
+    return `
+      <div class="design-flyout-popover design-grid-track-menu design-grid-track-sizing-menu" style="left:${left}px;top:${top}px;" role="listbox" aria-label="${axis === 'column' ? 'Column' : 'Row'} sizing" data-grid-track-sizing-menu="${axis}:${index}">
+        ${options.map((option) => {
+          const selected = String(track.mode || '').toUpperCase() === option.mode;
+          return `<button type="button" role="option" tabindex="${selected ? '0' : '-1'}" aria-selected="${selected ? 'true' : 'false'}" data-design-menu-option="true" data-design-action="set-grid-track-mode" data-design-property="${axis}:${index}" data-design-value="${option.mode}"><span class="design-grid-track-sizing-option-inner">${gridTrackExactIcon('check', 16)}${gridTrackExactIcon(option.icon)}<span>${escapeHtml(option.label)}</span></span></button>`;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  function designGridTrackFillMenuMarkup(node, axis, index, anchorRect) {
+    if (!node || !anchorRect || !['column', 'row'].includes(axis)) return '';
+    const track = designGridTracksForAxis(node, axis)[index];
+    if (!track) return '';
+    const values = [0.25, 0.5, 0.75, 1, 2, 3, 4, 5];
+    const width = 92;
+    const height = 208;
+    const listboxId = `grid-track-fill-${axis}-${index}-listbox`;
+    const selectedOptionIndex = Math.max(
+      values.findIndex((value) => Math.abs((Number(track.value) || 0) - value) < 0.0001),
+      0,
+    );
+    const activeOptionIndex = Number.isInteger(state.gridTrackFillActiveOptionIndex)
+      ? state.gridTrackFillActiveOptionIndex
+      : -1;
+    const left = utils.clamp(anchorRect.left + 8, 12, Math.max(12, window.innerWidth - width - 24));
+    const top = utils.clamp(
+      anchorRect.top - (8 + (selectedOptionIndex * 24)),
+      12,
+      Math.max(12, window.innerHeight - height - 12),
+    );
+    return `
+      <div class="design-flyout-popover design-grid-track-menu design-grid-track-fill-menu" style="left:${left}px;top:${top}px;width:${width}px;" role="none">
+        <div id="${listboxId}" class="design-grid-track-fill-list" role="listbox">
+          ${values.map((value, optionIndex) => {
+            const selected = Math.abs((Number(track.value) || 0) - value) < 0.0001;
+            const active = optionIndex === activeOptionIndex;
+            return `<button id="${listboxId}-option-${optionIndex}" type="button" role="option" aria-selected="${selected ? 'true' : 'false'}" data-activedescendant="${active ? 'true' : 'false'}" data-design-menu-option="true" data-design-action="set-grid-track-fill" data-design-property="${axis}:${index}" data-design-value="${value}"><span class="design-grid-track-fill-option-inner${active ? ' is-active' : ''}">${gridTrackExactIcon('check', 16)}<span>${value}fr</span></span></button>`;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  function designLineLikeLayoutSectionMarkup(node) {
+    const childSizing = layoutSizingCanFillContainer(node);
+    const editableHeight = nativeLineHeightIsEditable(node);
+    const connectorSelection = String(node?.type || '').trim().toUpperCase() === 'CONNECTOR';
+    return designLayoutSectionMarkup('Layout', 'line', '', `
+      <div class="design-layout-row-label">Dimensions</div>
+      <div class="design-layout-row design-layout-row--dimensions design-layout-row--line-dimensions">
+        ${childSizing ? designAutoLayoutDimensionFieldMarkup('W', effectiveLayoutSizingModeForAxis(node, 'width', null), utils.formatMetric(typeof node.width === 'number' ? node.width : 0), node) : designLayoutScalarFieldMarkup('W', utils.formatMetric(typeof node.width === 'number' ? node.width : 0), node)}
+        ${designLayoutScalarFieldMarkup('H', utils.formatMetric(typeof node.height === 'number' ? node.height : 0), node, editableHeight ? {} : {
+          editable: false,
+          scrubbable: false,
+          editHint: 'Line height is fixed at zero.',
+        })}
+        ${connectorSelection ? designAutoLayoutIconButtonMarkup('lockAspectRatio', 'Lock aspect ratio', isAspectRatioLocked(node), { action: 'toggle-aspect-ratio-lock', role: 'checkbox', checked: isAspectRatioLocked(node) }) : ''}
+      </div>
+      ${designGridChildSpanMarkup(node)}
+    `);
+  }
+
+  function designLocalPrimitiveLayoutSectionMarkup(node) {
+    const childSizing = layoutSizingCanFillContainer(node);
+    return designLayoutSectionMarkup('Layout', 'primitive-local', '', `
+      <div class="design-layout-row-label">Dimensions</div>
+      <div class="design-layout-row design-layout-row--dimensions">
+        ${childSizing ? designAutoLayoutDimensionFieldMarkup('W', effectiveLayoutSizingModeForAxis(node, 'width', null), utils.formatMetric(typeof node.width === 'number' ? node.width : 0), node) : designLayoutScalarFieldMarkup('W', utils.formatMetric(typeof node.width === 'number' ? node.width : 0), node)}
+        ${childSizing ? designAutoLayoutDimensionFieldMarkup('H', effectiveLayoutSizingModeForAxis(node, 'height', null), utils.formatMetric(typeof node.height === 'number' ? node.height : 0), node) : designLayoutScalarFieldMarkup('H', utils.formatMetric(typeof node.height === 'number' ? node.height : 0), node)}
+        ${designAutoLayoutIconButtonMarkup('lockAspectRatio', 'Lock aspect ratio', isAspectRatioLocked(node), { action: 'toggle-aspect-ratio-lock', role: 'checkbox', checked: isAspectRatioLocked(node) })}
+      </div>
+      ${designGridChildSpanMarkup(node)}
+    `);
+  }
+
+  function designSectionLayoutSectionMarkup(node) {
+    return designLayoutSectionMarkup('Layout', 'section',
+      designAutoLayoutIconButtonMarkup('resizeToFit', 'Resize to fit', false, { action: 'resize-to-fit', value: 'fit' }), `
+        <div class="design-layout-row-label">Dimensions</div>
+        <div class="design-layout-row design-layout-row--dimensions" role="group" aria-label="Dimensions">
+          ${designLayoutScalarFieldMarkup('W', utils.formatMetric(typeof node.width === 'number' ? node.width : 0), node)}
+          ${designLayoutScalarFieldMarkup('H', utils.formatMetric(typeof node.height === 'number' ? node.height : 0), node)}
+          ${designAutoLayoutIconButtonMarkup('lockAspectRatio', 'Lock aspect ratio', isAspectRatioLocked(node), { action: 'toggle-aspect-ratio-lock', role: 'checkbox', checked: isAspectRatioLocked(node) })}
+        </div>
+      `);
+  }
+
+  function designVectorLayoutSectionMarkup(node) {
+    const childSizing = layoutSizingCanFillContainer(node);
+    return designLayoutSectionMarkup('Layout', 'vector', '', `
+      <div class="design-layout-row-label">Dimensions</div>
+      <div class="design-layout-row design-layout-row--dimensions" role="group" aria-label="Dimensions">
+        ${childSizing ? designAutoLayoutDimensionFieldMarkup('W', effectiveLayoutSizingModeForAxis(node, 'width', null), utils.formatMetric(typeof node.width === 'number' ? node.width : 0), node) : designLayoutScalarFieldMarkup('W', utils.formatMetric(typeof node.width === 'number' ? node.width : 0), node)}
+        ${childSizing ? designAutoLayoutDimensionFieldMarkup('H', effectiveLayoutSizingModeForAxis(node, 'height', null), utils.formatMetric(typeof node.height === 'number' ? node.height : 0), node) : designLayoutScalarFieldMarkup('H', utils.formatMetric(typeof node.height === 'number' ? node.height : 0), node)}
+        ${designAutoLayoutIconButtonMarkup('lockAspectRatio', 'Lock aspect ratio', isAspectRatioLocked(node), { action: 'toggle-aspect-ratio-lock', role: 'checkbox', checked: isAspectRatioLocked(node) })}
+      </div>
+      ${designGridChildSpanMarkup(node)}
+    `);
+  }
+
+  function designTextAutoResizeSegmentValue(node) {
+    const label = textAutoResizeLabel(node?.textAutoResize);
+    return label === 'Fixed' ? 'Fixed size' : label;
+  }
+
+  function designTextLayoutSectionMarkup(node) {
+    const textOnPath = node?.textOnPath === true || String(node?.shapeType || '').trim().toUpperCase() === 'TEXT_ON_PATH';
+    return designLayoutSectionMarkup('Layout', 'text', '', `
+      ${textOnPath ? '' : `<div class="design-layout-row design-layout-row--text-resize" role="group" aria-label="Resizing">
+        <span class="design-layout-row-label design-text-layout-label">Resizing</span>
+        ${designAutoLayoutSegmentedMarkup([
+          { value: 'Auto width', html: figmaIconMarkup('textResizeAutoWidth'), title: 'Auto width', active: designTextAutoResizeSegmentValue(node) === 'Auto width' },
+          { value: 'Auto height', html: figmaIconMarkup('textResizeAutoHeight'), title: 'Auto height', active: designTextAutoResizeSegmentValue(node) === 'Auto height' },
+          { value: 'Fixed size', html: figmaIconMarkup('textResizeFixed'), title: 'Fixed size', active: designTextAutoResizeSegmentValue(node) === 'Fixed size' },
+        ], { action: 'set-text-resize', property: 'textAutoResize', columns: 3, className: 'design-text-resize-segment', role: 'radiogroup', ariaLabel: 'Resizing' })}
+      </div>`}
+      ${textOnPath ? '' : '<div class="design-layout-row-label design-text-layout-dimensions-label">Resizing</div>'}
+      <div class="design-layout-row design-layout-row--dimensions" role="group" aria-label="${textOnPath ? 'Dimensions' : 'Resizing'}">
+        ${designLayoutTextDimensionFieldMarkup('W', node)}
+        ${designLayoutTextDimensionFieldMarkup('H', node)}
+        ${designAutoLayoutIconButtonMarkup('lockAspectRatio', 'Lock aspect ratio', isAspectRatioLocked(node), { action: 'toggle-aspect-ratio-lock', role: 'checkbox', checked: isAspectRatioLocked(node) })}
+      </div>
+      ${designLayoutConstraintRowsMarkup(node)}
+      ${designGridChildSpanMarkup(node)}
+    `);
+  }
+
+  return {
+    designLayoutSectionMarkup,
+    designLayoutScalarFieldMarkup,
+    designAutoLayoutSegmentedMarkup,
+    designAutoLayoutIconButtonMarkup,
+    designLayoutTextDimensionFieldMarkup,
+    designAutoLayoutSectionMarkup,
+    designSectionLayoutSectionMarkup,
+    designMultiSelectionLayoutSectionMarkup,
+    designMultiTextSelectionLayoutSectionMarkup,
+    designLayoutDistributionValue,
+    designLayoutSizingMenuOptions,
+    designLayoutSettingsPopoverMarkup,
+    designLayoutSettingsDropdownMenuMarkup,
+    designGridDimensionsPopoverMarkup,
+    designGridTracksPanelMarkup,
+    designGridTrackSizingMenuMarkup,
+    designGridTrackFillMenuMarkup,
+    designLayoutDimensionVariableMenuMarkup,
+    designLineLikeLayoutSectionMarkup,
+    designLocalPrimitiveLayoutSectionMarkup,
+    designVectorLayoutSectionMarkup,
+    designTextLayoutSectionMarkup,
+  };
+}

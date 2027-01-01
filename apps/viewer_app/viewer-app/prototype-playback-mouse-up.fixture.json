@@ -1,0 +1,152 @@
+{
+  "sourceFile": "AntDesignsystem.fig",
+  "sourceJobId": "10bc16d23023",
+  "sourceSha256": "805eeab587a90fcd1c778b1e169aaf4b12cbeda85a373151c2b0fb2773a098d0",
+  "sourceByteLength": 7152555,
+  "sourceMouseUpCount": 20,
+  "nodes": [
+    {
+      "id": "4006:71522",
+      "parentId": "0:0",
+      "type": "CANVAS",
+      "kind": "PAGE",
+      "name": "switch button🔒"
+    },
+    {
+      "id": "6466:4511",
+      "parentId": "4006:71522",
+      "pageId": "4006:71522",
+      "type": "FRAME",
+      "kind": "FRAME",
+      "name": "switch button",
+      "x": 650,
+      "y": -480,
+      "width": 1169,
+      "height": 643
+    },
+    {
+      "id": "6466:4527",
+      "parentId": "6466:4511",
+      "pageId": "4006:71522",
+      "type": "FRAME",
+      "kind": "COMPONENT_SET",
+      "name": "Switch",
+      "x": 870,
+      "y": -130,
+      "width": 849,
+      "height": 156
+    },
+    {
+      "id": "6466:4532",
+      "parentId": "6466:4527",
+      "pageId": "4006:71522",
+      "type": "SYMBOL",
+      "kind": "VARIANT",
+      "name": "Checked=false, Loading=false, Disabled=false, Animation=false",
+      "prototypeInteractions": [
+        {
+          "id": "120125:171256",
+          "event": {
+            "interactionType": "ON_PRESS"
+          },
+          "actions": [
+            {
+              "destinationId": "6466:4534",
+              "navigationType": "SWAP_STATE",
+              "connectionType": "INTERNAL_NODE",
+              "transitionType": "SMART_ANIMATE",
+              "transitionDuration": 0.18,
+              "easingType": "OUT_CUBIC",
+              "preserveScroll": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "6466:4534",
+      "parentId": "6466:4527",
+      "pageId": "4006:71522",
+      "type": "SYMBOL",
+      "kind": "VARIANT",
+      "name": "Checked=false, Loading=false, Disabled=false, Animation=true",
+      "prototypeInteractions": [
+        {
+          "id": "120125:171258",
+          "event": {
+            "interactionType": "MOUSE_UP",
+            "interactionMaintained": false,
+            "interactionDuration": 0
+          },
+          "actions": [
+            {
+              "destinationId": "6466:4540",
+              "navigationType": "SWAP_STATE",
+              "connectionType": "INTERNAL_NODE",
+              "transitionType": "SMART_ANIMATE",
+              "transitionDuration": 0.15,
+              "easingType": "OUT_CUBIC",
+              "preserveScroll": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "6466:4540",
+      "parentId": "6466:4527",
+      "pageId": "4006:71522",
+      "type": "SYMBOL",
+      "kind": "VARIANT",
+      "name": "Checked=true, Loading=false, Disabled=false, Animation=false",
+      "prototypeInteractions": [
+        {
+          "id": "120125:171255",
+          "event": {
+            "interactionType": "ON_PRESS"
+          },
+          "actions": [
+            {
+              "destinationId": "6466:4542",
+              "navigationType": "SWAP_STATE",
+              "connectionType": "INTERNAL_NODE",
+              "transitionType": "SMART_ANIMATE",
+              "transitionDuration": 0.18,
+              "easingType": "OUT_CUBIC",
+              "preserveScroll": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "6466:4542",
+      "parentId": "6466:4527",
+      "pageId": "4006:71522",
+      "type": "SYMBOL",
+      "kind": "VARIANT",
+      "name": "Checked=true, Loading=false, Disabled=false, Animation=true",
+      "prototypeInteractions": [
+        {
+          "id": "120125:171257",
+          "event": {
+            "interactionType": "MOUSE_UP",
+            "interactionMaintained": false,
+            "interactionDuration": 0
+          },
+          "actions": [
+            {
+              "destinationId": "6466:4532",
+              "navigationType": "SWAP_STATE",
+              "connectionType": "INTERNAL_NODE",
+              "transitionType": "SMART_ANIMATE",
+              "transitionDuration": 0.15,
+              "easingType": "OUT_CUBIC",
+              "preserveScroll": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

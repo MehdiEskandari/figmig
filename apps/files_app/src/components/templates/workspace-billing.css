@@ -1,0 +1,31 @@
+.workspace-billing-page { min-width: 0; }
+.workspace-billing-page .admin-billing-section { border-bottom-color: var(--files-border-default, #444); }
+.billing-header-actions { display: flex; align-items: center; gap: 8px; }
+.admin-billing-plan-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.billing-resource-note { padding: 16px; margin: 0; color: var(--files-ink-secondary, #aaa); font-size: 12px; line-height: 18px; }
+.admin-billing-plan-strip .billing-resource-note { padding: 8px 0 0; font-size: 11px; }
+.billing-portal-error { color: var(--files-ink-danger, #f76b6b); margin: 12px 24px; font-size: 12px; line-height: 18px; }
+.billing-table-scroll { overflow-x: auto; }
+.billing-table-scroll .admin-billing-invoice-table { min-width: 640px; }
+.billing-invoice-dialog-layer .project-settings-modal { max-height: calc(100dvh - 48px); grid-template-rows: 40px minmax(0, 1fr); }
+.billing-invoice-dialog-layer .project-settings-body { overflow: auto; padding-bottom: 8px; }
+.billing-invoice-details { margin: 0; padding: 8px; display: grid; gap: 16px; font-size: 12px; line-height: 18px; }
+.billing-invoice-details div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px; }
+.billing-invoice-details dt { color: var(--files-ink-secondary, #aaa); }
+.billing-invoice-details dd { margin: 0; overflow-wrap: anywhere; }
+.billing-invoice-dialog-layer .project-settings-error { padding: 8px; }
+.workspace-billing-page .admin-console-button[aria-disabled="true"], .workspace-billing-page .admin-icon-button[aria-disabled="true"] { opacity: .5; cursor: default; }
+@media (max-width: 960px) {
+  .workspace-billing-page .admin-billing-overview, .workspace-billing-page .admin-billing-invoices { width: 100%; margin-left: 0; }
+  .workspace-billing-page .admin-billing-overview { padding: 0 0 24px; }
+  .workspace-billing-page .admin-console-header-inner, .workspace-billing-page .admin-billing-usage-title-row { flex-wrap: wrap; gap: 12px; }
+  .workspace-billing-page .admin-billing-usage-header { padding: 24px 16px 0; }
+  .workspace-billing-page .admin-billing-ai-credits { padding: 24px 16px; }
+}
+@media (max-width: 540px) {
+  .workspace-billing-page .admin-ai-credit-card-grid { grid-template-columns: 1fr; }
+  .workspace-billing-page .admin-billing-section-summary { grid-template-columns: 24px minmax(0,1fr); }
+  .workspace-billing-page .admin-billing-section-summary > .admin-console-button { grid-column: 2; justify-self: start; margin-bottom: 16px; }
+  .workspace-billing-page .admin-billing-seat-grid-head, .workspace-billing-page .admin-billing-seat-grid-row { grid-template-columns: 1fr 1fr 1fr; }
+  .billing-invoice-details div { grid-template-columns: 1fr; gap: 2px; }
+}

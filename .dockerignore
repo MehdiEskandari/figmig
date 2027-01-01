@@ -1,0 +1,75 @@
+# Keep build contexts lean.
+#
+# Both `backend/Dockerfile` and `apps/viewer_app/Dockerfile` use the
+# project root as their build context, so a single .dockerignore at
+# the root covers both.
+
+# VCS + editor
+.git
+.gitignore
+.gitattributes
+.idea
+.vscode
+.DS_Store
+
+# Rust build outputs — regenerated inside the image.
+backend/target
+engine/target
+target
+
+# Node modules — installed inside the image if needed.
+node_modules
+**/node_modules
+
+# JS tests — never executed at runtime; keeps the viewer image small.
+apps/viewer_app/*.test.js
+
+# Python caches.
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+
+# Dev-only screenshots / captures (root-level + apps/viewer_app/).
+*.log
+captures/
+fixtures/
+clinician-overview-*.png
+phase*-audit-*.png
+irankhodro.png
+xxxxxxx.png
+
+# Top-level dev docs — not part of any service.
+remain-tasks.md
+review*.md
+ARCHITECTURE.md
+ikco-api.postman_collection.json
+
+# Secrets must NEVER land in an image.
+**/.env
+**/.env.*
+!**/.env.example
+secrets/
+**/secrets/
+.figmig-production/
+.figmig-codex/
+.figmig-staging/
+artifacts/
+
+# Local agent output and scratch work
+work/
+outputs/
+.mimocode/
+
+**/.figmig-*
+**/.chrome-*
+**/jobs
+**/*.fig
+**/*.figmig
+**/*.key
+**/*.pem
+**/*.p12
+**/*.pfx
+**/*.sqlite*
+**/target
+**/.build
+**/xcuserdata

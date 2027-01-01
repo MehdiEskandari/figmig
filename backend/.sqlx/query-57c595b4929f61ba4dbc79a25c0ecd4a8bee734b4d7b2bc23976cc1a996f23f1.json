@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT emoji,\n                   COUNT(*)::int8                 AS \"count!\",\n                   BOOL_OR(user_id = $2)::bool    AS \"me_reacted!\"\n            FROM comment_reactions\n            WHERE comment_id = $1\n            GROUP BY emoji\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "emoji",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "count!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "me_reacted!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "57c595b4929f61ba4dbc79a25c0ecd4a8bee734b4d7b2bc23976cc1a996f23f1"
+}

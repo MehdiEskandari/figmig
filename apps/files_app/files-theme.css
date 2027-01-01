@@ -1,0 +1,317 @@
+/* Files and account surfaces, measured against Figma's light palette.
+   Previews, avatars, brand colors and dark floating menus keep their own colors. */
+:root[data-resolved-theme="light"] {
+  --files-skeleton-base: rgba(0, 0, 0, .055);
+  --files-skeleton-shimmer: rgba(0, 0, 0, .06);
+  --files-skeleton-thumb: #f5f5f5;
+  --files-skeleton-admin: linear-gradient(90deg, #eee, #ddd 42%, #eee);
+  --files-surface-base: #fff;
+  --files-surface-secondary: #f5f5f5;
+  --files-surface-hover: rgba(0, 0, 0, .05);
+  --files-ink-primary: rgba(0, 0, 0, .9);
+  --files-ink-secondary: rgba(0, 0, 0, .5);
+  --files-ink-tertiary: rgba(0, 0, 0, .3);
+  --files-ink-link: #007be5;
+  --files-ink-danger: #c4381c;
+  --files-ink-warning: #8a5900;
+  --files-border-default: #e6e6e6;
+  --files-bg: #fff;
+  --files-bg-elevated: #f5f5f5;
+  --files-bg-strong: #f5f5f5;
+  --files-bg-hover: #f5f5f5;
+  --files-bg-selected: #e5f4ff;
+  --files-bg-selected-soft: #e5f4ff;
+  --files-line: #e6e6e6;
+  --files-line-strong: #e6e6e6;
+  --files-card: #fff;
+  --files-card-edge: #e6e6e6;
+  --files-card-hover: #f5f5f5;
+  --files-text: rgba(0, 0, 0, .9);
+  --files-text-soft: rgba(0, 0, 0, .7);
+  --files-text-muted: rgba(0, 0, 0, .5);
+  --files-text-faint: rgba(0, 0, 0, .3);
+  --files-brand-pill: #f5f5f5;
+  --files-shadow: 0 2px 8px rgba(0, 0, 0, .15);
+}
+
+html[data-resolved-theme="light"] :is(.files-sidebar, .files-toolbar, .plan-summary-link,
+  .file-card, .file-card:hover, .file-card:focus-within, .file-card.is-menu-open,
+  .files-settings-modal-surface, .files-settings-subdialog, .files-app-prompt-shell,
+  .files-app-alert-shell, .files-avatar-editor-shell) {
+  background: var(--files-bg);
+  color: var(--files-text);
+  border-color: var(--files-line);
+}
+html[data-resolved-theme="light"] :is(.file-meta, .files-settings-modal-topbar,
+  .files-settings-divider) { border-color: var(--files-line); }
+html[data-resolved-theme="light"] :is(.sidebar-link, .sidebar-plus, .chevron-icon,
+  .search-icon, .icon-button, .toolbar-icon-button, .page-title, .page-title--toolbar,
+  .plan-summary-title, .plan-summary-link, .starred-toggle, .file-title,
+  .tab-chip, .filter-chip, .filter-chip-label, .filter-chip-chevron, .view-button,
+  .files-settings-field-label, .files-settings-section-title, .files-settings-field-value,
+  .files-settings-inline-value, .files-settings-empty-title, .files-settings-modal-close,
+  .files-settings-checkbox-row, .files-settings-choice, .files-settings-pref-legend,
+  .files-settings-token-name, .files-settings-session-title, .files-settings-subdialog-title,
+  .files-settings-subdialog-label, .files-settings-subdialog-input, .files-settings-token-scope,
+  .files-community-claim-title, .files-community-handle-field, .files-community-handle-field input,
+  .files-settings-select, .files-settings-subdialog-copy, .files-app-prompt-input,
+  .files-app-prompt-title, .files-app-prompt-message, .files-app-alert-title,
+  .files-app-alert-message, .files-settings-token-expiration, .files-settings-password-note) {
+  color: var(--files-text);
+}
+html[data-resolved-theme="light"] :is(.file-edited, .plan-summary-sub, .starred-chevron,
+  .files-settings-field-secondary, .files-settings-section-copy, .files-settings-section-meta,
+  .files-settings-token-meta, .files-settings-empty-copy, .files-settings-pref-note,
+  .files-settings-subdialog-note, .files-settings-session-meta) { color: var(--files-text-muted); }
+html[data-resolved-theme="light"] .sidebar-link.is-active {
+  background: #e5f4ff;
+  color: var(--files-text);
+}
+html[data-resolved-theme="light"] :is(.search-field input, .product-pill,
+  .product-pill.is-active, .files-settings-tab.is-active, .files-settings-select,
+  .files-settings-subdialog-input, .files-app-prompt-input) {
+  background: #f5f5f5;
+  color: var(--files-text);
+}
+html[data-resolved-theme="light"] .search-field input:focus { background: #fff; }
+html[data-resolved-theme="light"] .product-pill { box-shadow: inset 0 0 0 1px #e6e6e6; }
+html[data-resolved-theme="light"] .product-pill[data-new-design-file]:hover {
+  background: #e5f4ff;
+  box-shadow: inset 0 0 0 1px #80caff;
+}
+html[data-resolved-theme="light"] :is(.product-pill--more:hover, .product-pill--more.is-open) { background: #e6e6e6; }
+html[data-resolved-theme="light"] .product-icon--make { background: #2c2c2c; color: #fff; }
+html[data-resolved-theme="light"] .workspace-plan-badge { background: #e5f4ff; color: #007be5; }
+html[data-resolved-theme="light"] .filter-chip-shell { border-color: #e6e6e6; }
+html[data-resolved-theme="light"] :is(.view-toggle, .view-button.is-active) { background: #f5f5f5; }
+html[data-resolved-theme="light"] .file-thumb { background: #f5f5f5; }
+html[data-resolved-theme="light"] .files-settings-tab { background: transparent; color: var(--files-text-muted); }
+html[data-resolved-theme="light"] .files-settings-tab.is-active { color: var(--files-text); }
+html[data-resolved-theme="light"] :is(.files-settings-modal-close:hover, .files-settings-tab:hover,
+  .sidebar-plus:hover, .plan-summary-link:hover) { background: #f5f5f5; }
+html[data-resolved-theme="light"] :is(.files-settings-link, .files-settings-subdialog-link) { color: #007be5; }
+html[data-resolved-theme="light"] :is(.files-settings-modal-surface, .files-settings-subdialog,
+  .files-app-prompt-shell, .files-app-alert-shell, .files-avatar-editor-shell) {
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .16), 0 2px 5px rgba(0, 0, 0, .12), inset 0 0 0 .5px rgba(0, 0, 0, .15);
+}
+html[data-resolved-theme="light"] .files-settings-modal-scroll { scrollbar-color: #ccc transparent; }
+html[data-resolved-theme="light"] .files-settings-modal-scroll::-webkit-scrollbar-thumb { background-color: #ccc; }
+html[data-resolved-theme="light"] :is(.files-settings-checkbox-control, .files-settings-choice-control) { border-color: #aaa; }
+html[data-resolved-theme="light"] .files-settings-subdialog-button:not(.is-primary) {
+  background: #f5f5f5;
+  color: var(--files-text);
+  border-color: #e6e6e6;
+}
+html[data-resolved-theme="light"] .files-settings-subdialog-button:disabled {
+  background: #e6e6e6;
+  color: rgba(0, 0, 0, .3);
+}
+html[data-resolved-theme="light"] .help-button {
+  background: #fff;
+  color: rgba(0, 0, 0, .9);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, .15), inset 0 0 .5px rgba(0, 0, 0, .3);
+}
+/* Reference floating menus are dark in both application themes. */
+html[data-resolved-theme="light"] :is(.files-floating-menu, .files-context-menu,
+  .account-theme-submenu, .files-settings-select-menu, .files-settings-token-expiration-menu) {
+  --files-text: #fff;
+  --files-text-soft: rgba(255, 255, 255, .7);
+  --files-text-muted: rgba(255, 255, 255, .7);
+  --files-text-faint: rgba(255, 255, 255, .4);
+  --files-bg: #2c2c2c;
+  --files-bg-elevated: #313131;
+  --files-bg-strong: #383838;
+  --files-bg-hover: #383838;
+  --files-line: rgba(255, 255, 255, .08);
+  --files-line-strong: rgba(255, 255, 255, .12);
+}
+
+html[data-resolved-theme="light"] .page-header-row { background: #fff; }
+html[data-resolved-theme="light"] .filter-chip-shell {
+  background: #fff; color: var(--files-text); box-shadow: inset 0 0 0 1px #e6e6e6;
+}
+html[data-resolved-theme="light"] :is(.filter-chip-title, .filter-chip-chevron, .view-option-visual) { color: var(--files-text); }
+html[data-resolved-theme="light"] .view-radio:checked + .view-option-visual {
+  background: #fff; color: var(--files-text); box-shadow: inset 0 0 0 1px #e6e6e6;
+}
+html[data-resolved-theme="light"] :is(.files-settings-subdialog-head h2, .files-settings-subdialog-close) { color: var(--files-text); }
+html[data-resolved-theme="light"] .files-settings-subdialog-hint { color: var(--files-text-muted); }
+html[data-resolved-theme="light"] .files-community-handle-field { background: #fff; border-color: #e6e6e6; }
+html[data-resolved-theme="light"] .files-settings-community-icon { --color-bg: #fff; }
+html[data-resolved-theme="light"] .files-settings-subdialog-head { box-shadow: inset 0 -1px 0 #e6e6e6; }
+html[data-resolved-theme="light"] .files-settings-subdialog-actions { box-shadow: inset 0 1px 0 #e6e6e6; }
+html[data-resolved-theme="light"] .files-app-dialog-modal { background: #fff; color: rgba(0,0,0,.9); }
+html[data-resolved-theme="light"] :is(.files-app-dialog-head h2, .files-app-dialog-close,
+  .files-app-dialog-label, .files-app-dialog-body, .files-app-dialog-input) { color: rgba(0,0,0,.9); }
+html[data-resolved-theme="light"] .files-app-dialog-input { background: #fff; border-color: #aaa; }
+html[data-resolved-theme="light"] .files-app-dialog-button--secondary { background: #f5f5f5; color: rgba(0,0,0,.9); }
+html[data-resolved-theme="light"] :is(.files-token-scope-group legend, .files-token-scope-row,
+  .files-settings-session-device, .files-settings-pref-title) { color: rgba(0,0,0,.9); }
+html[data-resolved-theme="light"] :is(.files-token-scope-row small, .files-settings-pref-description) { color: rgba(0,0,0,.6); }
+html[data-resolved-theme="light"] .files-settings-checkbox-indicator { border-color: #888; }
+html[data-enhance-contrast="true"] { --files-text-muted: #dedede; --files-text-soft: #eee; --files-text-faint: #ccc; --files-line-strong: #999; }
+html[data-resolved-theme="light"][data-enhance-contrast="true"] { --files-text-muted: #444; --files-text-soft: #222; --files-text-faint: #555; --files-line-strong: #666; }
+html[data-enhance-contrast="true"] :is(.file-edited, .files-settings-field-secondary,
+  .files-settings-section-copy, .files-settings-empty-copy, .files-settings-subdialog-hint,
+  .files-settings-field-description) { color: var(--files-text-muted); }
+html[data-resolved-theme="light"] :is(.files-settings-security-title,
+  .files-settings-security-copy, .files-settings-security-detail-title,
+  .files-settings-security-detail-copy, .files-settings-security-empty,
+  .files-settings-security-session-location-copy, .files-settings-security-session-device,
+  .files-settings-security-session-last, .files-settings-security-session-location-label,
+  .files-settings-security-token-icon, .files-settings-security-token-name,
+  .files-settings-security-token-last-used, .files-settings-security-app-label-line,
+  .files-settings-notification-title, .files-settings-checkbox-label,
+  .files-settings-choice-label) { color: var(--files-text); }
+html[data-resolved-theme="light"] :is(.files-settings-security-table-header,
+  .files-settings-security-session-icon, .files-settings-security-session-subtle,
+  .files-settings-security-current, .files-settings-security-token-secondary,
+  .files-settings-notification-copy) { color: var(--files-text-muted); }
+html[data-resolved-theme="light"] :is(.files-settings-security-manage-link,
+  .files-settings-security-token-revoke, .files-settings-danger-link) { color: #c4381c; }
+html[data-resolved-theme="light"] .files-settings-choice-indicator { border-color: #888; }
+html[data-resolved-theme="light"] .files-settings-choice.is-selected .files-settings-choice-indicator { border-color: #007be5; }
+html[data-resolved-theme="light"] .files-settings-choice.is-selected .files-settings-choice-indicator::after { background: #007be5; }
+
+/* The notification panel is a themed surface, unlike the dark action menus. */
+html[data-resolved-theme="light"] .files-floating-menu[data-floating-kind="notifications"] {
+  --files-text: rgba(0, 0, 0, .9);
+  --files-text-muted: rgba(0, 0, 0, .5);
+  --files-bg: #fff;
+  --files-bg-hover: #f5f5f5;
+  --files-line: #e6e6e6;
+  --color-icon: currentColor;
+  background: var(--files-bg);
+  color: var(--files-text);
+  box-shadow: 0 2px 5px #00000026, 0 10px 16px #00000026, inset 0 0 .5px #00000040;
+}
+html[data-resolved-theme="light"] :is(.workspace-name, .workspace-chevron,
+  .plan-summary-chevron, .notifications-filter-button, .notifications-filter-label--plain,
+  .notifications-filter-chevron, .notifications-settings-button, .notifications-item,
+  .notifications-item-title, .notifications-item-subtitle, .notifications-request-heading,
+  .notifications-tab.is-active, .notifications-action-btn.is-secondary) { color: var(--files-text); }
+html[data-resolved-theme="light"] :is(.notifications-tab, .notifications-item-time,
+  .notifications-item-verb-icon, .notifications-empty-title) { color: var(--files-text-muted); }
+html[data-resolved-theme="light"] :is(.notifications-popover-header) { box-shadow: inset 0 -1px 0 #e6e6e6; }
+html[data-resolved-theme="light"] :is(.notifications-tab-strip, .notifications-load-more) { border-color: #e6e6e6; }
+html[data-resolved-theme="light"] :is(.notifications-tab.is-active, .notifications-tab:hover,
+  .notifications-filter-button:hover, .notifications-settings-button:hover,
+  .notifications-item-row:hover, .notifications-mark-all:hover,
+  .notifications-load-more-button:hover, .notifications-action-btn.is-secondary:hover,
+  .workspace-team-button:hover, .workspace-team-button.is-open) { background: #f5f5f5; }
+html[data-resolved-theme="light"] :is(.notifications-mark-all, .notifications-load-more-button) { color: #007be5; }
+html[data-resolved-theme="light"] .notifications-item-avatar-badge {
+  background: #fff; color: rgba(0,0,0,.5); box-shadow: inset 0 0 0 1px #fff;
+}
+
+/* Shared account dialogs, including avatar, validation and confirmation states. */
+html[data-resolved-theme="light"] .files-app-alert-modal {
+  background: #fff; color: var(--files-text);
+  box-shadow: 0 10px 24px #00000029, 0 2px 5px #0000001f, inset 0 0 .5px #00000040;
+}
+html[data-resolved-theme="light"] :is(.files-avatar-editor-close,
+  .files-app-alert-head h2,
+  .files-app-alert-close, .files-app-alert-body) { color: var(--files-text); }
+html[data-resolved-theme="light"] :is(.files-app-alert-head, .files-app-alert-body, .files-app-dialog-head,
+  .files-app-dialog-body) { border-color: #e6e6e6; }
+html[data-resolved-theme="light"] :is(.files-settings-subdialog-input, .files-settings-select, .files-app-dialog-input) {
+  background: #fff; border-color: #e6e6e6;
+}
+html[data-resolved-theme="light"] :is(.files-settings-subdialog-input, .files-app-dialog-input)::placeholder { color: rgba(0,0,0,.5); }
+html[data-resolved-theme="light"] :is(.files-app-dialog-button--secondary) { background: #f5f5f5; color: var(--files-text); border-color: #e6e6e6; }
+html[data-resolved-theme="light"] :is(.files-avatar-editor-close:hover,
+  .files-app-alert-close:hover, .files-app-dialog-close:hover,
+  .files-settings-subdialog-close:hover) { background: #f5f5f5; }
+html[data-resolved-theme="light"] :is(.files-settings-subdialog-input, .files-settings-select, .files-app-dialog-input):focus {
+  border-color: #0d99ff; outline: 1px solid #0d99ff; outline-offset: -1px;
+}
+html[data-resolved-theme="light"] :is(.files-settings-subdialog-error,
+  .files-app-dialog-error) { color: #c4381c; }
+html[data-resolved-theme="light"] .files-app-dialog-input[aria-invalid="true"] { border-color: #c4381c; }
+html[data-resolved-theme="light"] :is(.files-settings-select-menu, .files-settings-token-expiration-menu,
+  .account-theme-submenu, .files-floating-menu:not([data-floating-kind="notifications"]),
+  .files-context-menu, .notifications-filter-menu) { color-scheme: dark; }
+
+/* Action menus retain the reference dark palette. Reset only our semantic
+   light tokens so the original component colors are used as fallbacks. */
+html[data-resolved-theme="light"] :is([role="menu"],
+  .files-floating-menu:not([data-floating-kind="notifications"]), .files-context-menu,
+  .account-theme-submenu, .files-settings-select-menu, .notifications-filter-menu,
+  .admin-invite-select-popover, .admin-invite-settings-menu) {
+  --files-text: #fff;
+  --files-text-soft: rgba(255,255,255,.7);
+  --files-text-muted: rgba(255,255,255,.7);
+  --files-surface-base: initial;
+  --files-surface-secondary: initial;
+  --files-surface-hover: initial;
+  --files-ink-primary: initial;
+  --files-ink-secondary: initial;
+  --files-ink-tertiary: initial;
+  --files-ink-link: initial;
+  --files-ink-danger: initial;
+  --files-border-default: initial;
+}
+html[data-resolved-theme="light"] :is(.files-settings-subdialog-button.is-primary,
+  .files-plan-gate-action.is-primary, .all-projects-project-gate-button--primary,
+  .notifications-action-btn.is-primary, .admin-console-button--primary,
+  .files-settings-primary-button) { color: #fff; }
+html[data-resolved-theme="light"] :is(.files-settings-checkbox-indicator::after,
+  .files-token-scope-row.is-checked .files-settings-checkbox-indicator::after) {
+  border-color: #fff;
+}
+html[data-resolved-theme="light"] .notifications-item.is-unread .notifications-item-title { color: rgba(0,0,0,.9); }
+html[data-resolved-theme="light"] .notifications-item.is-unread .notifications-item-row:hover { background: #f5f5f5; }
+html[data-resolved-theme="light"] .workspace-plan-badge[data-plan-kind="professional"] {
+  background: #f1e5ff; color: #8638e5;
+}
+html[data-resolved-theme="light"] .upgrade-plan-cta { background: #2c2c2c; color: #fff; }
+html[data-resolved-theme="light"] .upgrade-plan-cta:hover:not(:disabled) { background: #444; }
+html[data-resolved-theme="light"] .upgrade-plan-cta:disabled { background: #e6e6e6; color: rgba(0,0,0,.3); }
+html[data-resolved-theme="light"] .upgrade-plan-badge { background: #e5f4ff; color: #007be5; }
+html[data-resolved-theme="light"] .all-projects-project-plan--professional { background: #e5f4ff; }
+
+/* Contextual banners and on-brand controls need their own light colors. */
+html[data-resolved-theme="light"] :is(.all-projects-action--project,
+  .all-projects-share-copy, .files-app-alert-button, .files-app-dialog-button--danger,
+  .admin-connected-empty-cta, .admin-npm-cta) { color: #fff; }
+html[data-resolved-theme="light"] :is(.all-projects-share-warning,
+  .admin-invite-banner--warning) { background: #fff1c2; color: rgba(0,0,0,.9); }
+html[data-resolved-theme="light"] :is(.all-projects-share-info,
+  .admin-invite-banner--info, .admin-info-banner) { background: #e5f4ff; color: rgba(0,0,0,.9); }
+html[data-resolved-theme="light"] :is(.all-projects-share-warning, .admin-invite-banner--warning) svg { color: #a66b00; }
+html[data-resolved-theme="light"] :is(.all-projects-share-info, .admin-invite-banner--info) svg { color: #007be5; }
+html[data-resolved-theme="light"] :is(.all-projects-share-invite, .project-share-invite,
+  .admin-invite-modal-footer .admin-console-button--primary):disabled {
+  background: #e6e6e6; color: rgba(0,0,0,.3);
+}
+html[data-resolved-theme="light"] :is(.all-projects-share-settings-button,
+  .admin-invite-settings-button)[aria-expanded="true"] { background: #e5f4ff; }
+html[data-resolved-theme="light"] .all-projects-share-link-shell { box-shadow: inset 0 0 0 1px #e6e6e6; }
+html[data-resolved-theme="light"] :is(.files-settings-link:hover,
+  .upgrade-plan-secondary-link:hover, .project-share-copy-link:hover,
+  .admin-connected-empty-learn:hover) { color: #005a9e; }
+html[data-resolved-theme="light"] :is(.files-settings-link--danger:hover,
+  .files-settings-security-manage-link:hover, .files-settings-security-token-revoke:hover) { color: #a22a16; }
+html[data-resolved-theme="light"] .files-search-active-filter { background: #e5f4ff; }
+html[data-resolved-theme="light"] .tab-chip.is-active { background: #f5f5f5; }
+html[data-resolved-theme="light"] .admin-billing-invoice-status--paid { color: #168449; }
+html[data-resolved-theme="light"] .project-trash-copy .project-trash-permission { color: #8a5900; }
+html[data-resolved-theme="light"][data-enhance-contrast="true"] {
+  --files-ink-secondary: #444;
+  --files-ink-tertiary: #555;
+  --files-border-default: #777;
+}
+@media (prefers-reduced-motion: reduce) {
+  .account-popover-item, .account-theme-item, .files-settings-tab,
+  .files-settings-switch, .files-settings-switch::after, .file-card-tag {
+    transition: none;
+  }
+}
+
+/* Avatar crop surface measured independently from the generic alert. */
+html[data-resolved-theme="light"] .files-avatar-editor-modal {
+  background: #fff; color: rgba(0,0,0,.9);
+  box-shadow: 0 2px 5px #00000026, 0 10px 24px #0000002e, 0 0 .5px #00000014;
+}
+html[data-resolved-theme="light"] .files-avatar-editor-save { background: #0d99ff; }
+html[data-resolved-theme="light"] .files-avatar-editor-save:hover { background: #007be5; }

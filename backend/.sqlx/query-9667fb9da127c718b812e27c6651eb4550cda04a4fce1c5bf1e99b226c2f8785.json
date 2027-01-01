@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT m.user_id     AS \"user_id!: Uuid\",\n               u.display_name AS \"display_name!: String\",\n               u.email::text  AS \"email!: String\",\n               m.role         AS \"role!: String\",\n               to_char(m.added_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                              AS \"added_at!: String\"\n        FROM workspace_members m\n        JOIN users u ON u.id = m.user_id\n        WHERE m.workspace_id = $1\n        ORDER BY m.added_at ASC\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id!: Uuid",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "display_name!: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "email!: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "role!: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "added_at!: String",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      false,
+      null
+    ]
+  },
+  "hash": "9667fb9da127c718b812e27c6651eb4550cda04a4fce1c5bf1e99b226c2f8785"
+}

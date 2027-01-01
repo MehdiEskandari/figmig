@@ -1,0 +1,83 @@
+function handleGridTrackGridKeydown(event) {
+      if (state.inspectorSubpanel !== 'grid-settings' || state.activeDesignMenu) {
+        return false;
+      }
+      const addButton = event.target.closest('[data-grid-track-add]');
+      if (addButton && event.key === 'Tab') {
+        const axis = addButton.dataset.gridTrackAdd === 'row' ? 'row' : 'column';
+        if (axis === 'column' && event.shiftKey) {
+          return false;
+        }
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (axis === 'row' && event.shiftKey) {
+          focusFirstGridTrackCell('column');
+        } else {
+          focusFirstGridTrackCell(axis);
+        }
+        return true;
+      }
+      const cell = event.target.closest('[data-grid-settings-panel] [role="gridcell"]');
+      if (!cell) return false;
+      const grid = cell.closest('[role="grid"]');
+      const row = cell.closest('[data-grid-track-row]');
+      const axis = row?.dataset.gridTrackAxis === 'row' ? 'row' : 'column';
+      const rows = Array.from(grid?.querySelectorAll('[data-grid-track-row]') || []);
+      const cells = Array.from(row?.querySelectorAll('[role="gridcell"]') || []);
+      const rowIndex = rows.indexOf(row);
+      const cellIndex = cells.indexOf(cell);
+      if (rowIndex < 0 || cellIndex < 0) return false;
+
+      const valueInput = event.target.closest('[data-grid-track-value-input]');
+      if (valueInput && event.key === 'Escape') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        cell.focus?.({ preventScroll: true });
+        return true;
+      }
+      if (valueInput && event.key !== 'Tab') {
+        return false;
+      }
+      if (event.key === 'Tab') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (event.shiftKey) {
+          el.inspectorBody
+            ?.querySelector(`[data-grid-track-add="${axis}"]`)
+            ?.focus?.({ preventScroll: true });
+        } else if (axis === 'column') {
+          el.inspectorBody
+            ?.querySelector('[data-grid-track-add="row"]')
+            ?.focus?.({ preventScroll: true });
+        } else {
+          document.getElementById('inspector-width-resizer')?.focus?.({ preventScroll: true });
+        }
+        return true;
+      }
+      if ((event.key === 'Enter' || event.key === ' ') && cellIndex === 2 && event.target === cell) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const editor = cell.querySelector('[data-grid-track-value-input]');
+        editor?.focus?.({ preventScroll: true });
+        editor?.select?.();
+        return true;
+      }
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
+        return false;
+      }
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const nextRowIndex = utils.clamp(
+        rowIndex + (event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0),
+        0,
+        rows.length - 1,
+      );
+      const nextCellIndex = utils.clamp(
+        cellIndex + (event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0),
+        0,
+        cells.length - 1,
+      );
+      const nextCells = Array.from(rows[nextRowIndex]?.querySelectorAll('[role="gridcell"]') || []);
+      focusGridTrackGridCell(nextCells[nextCellIndex], nextCellIndex);
+      return true;
+    }

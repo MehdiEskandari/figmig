@@ -1,0 +1,298 @@
+# Full stack for the Figmig backend.
+#
+# Two tiers:
+#   - infra: postgres, redis, nats, minio (+ minio-bootstrap)
+#   - apps:  figma-api, figma-realtime, figma-worker, figma-converter,
+#            figma-viewer
+#
+# All app services share the same Rust image (`figma-backend:latest`)
+# built from `../backend/Dockerfile`; the binary that runs is selected
+# per service via `command:`. The viewer ships separately as a small
+# nginx image (`figma-viewer:latest`) from `../apps/viewer_app/Dockerfile`.
+#
+# The application services live behind the `apps` Compose profile,
+# so they're opt-in:
+#
+#   docker compose up -d                       # infra only (existing dev flow)
+#   docker compose --profile apps up -d --build  # infra + all app services
+#   docker compose --profile apps up -d figma-realtime  # one service + its deps
+#
+# This keeps `scripts/dev.sh up` (which runs `docker compose up -d`)
+# fast and identical to the M0 dev setup, while still letting CI /
+# the user spin up the full stack with one extra flag.
+
+x-rust-build: &rust-build
+  build:
+    context: ..
+    dockerfile: backend/Dockerfile
+  image: figma-backend:latest
+
+x-app-env: &app-env
+  RUST_LOG: ${RUST_LOG:-info}
+  RUST_BACKTRACE: "1"
+  DATABASE_URL: postgres://figma:figma@postgres:5432/figma
+  REDIS_URL: redis://redis:6379
+  NATS_URL: nats://nats:4222
+  S3_ENDPOINT: http://minio:9000
+  S3_REGION: us-east-1
+  S3_FORCE_PATH_STYLE: "true"
+  AWS_ACCESS_KEY_ID: figma
+  AWS_SECRET_ACCESS_KEY: figmadev123
+  S3_BUCKET_DOCS: figma-docs
+  S3_BUCKET_EXPORTS: figma-exports
+  S3_BUCKET_IMPORTS: figma-imports
+  JWT_PRIVATE_KEY_PATH: /app/secrets/jwt_private.pem
+  JWT_PUBLIC_KEY_PATH: /app/secrets/jwt_public.pem
+  JWT_ISSUER: figma-api.local
+  JWT_AUDIENCE_API: figma-api
+  JWT_AUDIENCE_REALTIME: realtime
+
+x-app-depends: &app-depends
+  postgres:
+    condition: service_healthy
+  redis:
+    condition: service_healthy
+  nats:
+    condition: service_healthy
+  minio:
+    condition: service_healthy
+
+services:
+  # ── Infrastructure ──────────────────────────────────────────────────
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: figma-postgres
+    environment:
+      POSTGRES_USER: figma
+      POSTGRES_PASSWORD: figma
+      POSTGRES_DB: figma
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U figma -d figma"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: figma-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  nats:
+    image: nats:2.10-alpine
+    container_name: figma-nats
+    # Keep JetStream on the mounted volume. Without `-sd /data`, NATS uses
+    # /tmp/nats/jetstream and retained collaboration/job events disappear when
+    # the container is recreated even though `natsdata` is mounted.
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    ports:
+      - "127.0.0.1:4222:4222"
+      - "127.0.0.1:8222:8222"
+    volumes:
+      - natsdata:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8222/healthz"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  minio:
+    image: minio/minio:latest
+    container_name: figma-minio
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: figma
+      MINIO_ROOT_PASSWORD: figmadev123
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/minio/health/live"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  minio-bootstrap:
+    image: minio/mc:latest
+    container_name: figma-minio-bootstrap
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -ec "
+      mc alias set local http://minio:9000 figma figmadev123;
+      if ! mc stat local/figma-docs >/dev/null 2>&1; then mc mb -p local/figma-docs; fi;
+      if ! mc stat local/figma-exports >/dev/null 2>&1; then mc mb -p local/figma-exports; fi;
+      if ! mc stat local/figma-imports >/dev/null 2>&1; then mc mb -p local/figma-imports; fi;
+      mc anonymous set none local/figma-docs;
+      mc anonymous set none local/figma-exports;
+      mc anonymous set none local/figma-imports
+      "
+    restart: "no"
+
+  # ── Application services ────────────────────────────────────────────
+  # All four share the same image (`figma-backend:latest`) built once
+  # from backend/Dockerfile and select their binary via `command:`.
+
+  figma-api:
+    <<: *rust-build
+    profiles: ["apps"]
+    container_name: figma-api
+    command: ["figma-api"]
+    environment:
+      <<: *app-env
+      FIGMA_API_BIND: 0.0.0.0:8080
+      # Where the API tells clients to dial the realtime pool. Inside
+      # the compose network this is the realtime container hostname;
+      # if you expose a different public URL (e.g., via an ingress)
+      # set FIGMA_REALTIME_WS_URL accordingly.
+      FIGMA_REALTIME_WS_URL: ws://figma-realtime:8081/ws
+      FIGMA_REALTIME_DEFAULT_NODE_ID: realtime-local
+      FIGMA_REALTIME_POOL: standard
+      CORS_ALLOWED_ORIGINS: http://localhost:8090,http://127.0.0.1:8090
+    volumes:
+      # JWT keypair lives under backend/secrets/ on the host. The
+      # binary reads them at startup; if they aren't present, the
+      # container exits and the user is expected to generate them
+      # (see backend/.env.example).
+      - ./secrets:/app/secrets:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on: *app-depends
+    # /readyz reports 200 only after PG + Redis + NATS round-trip
+    # successfully via the M11 readiness tracker. Using it as the
+    # compose healthcheck makes `depends_on: service_healthy`
+    # actually wait for the service to be useful, not just for
+    # the port to bind. /healthz is still routed and is what a
+    # k8s livenessProbe would target.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+  figma-realtime:
+    <<: *rust-build
+    profiles: ["apps"]
+    container_name: figma-realtime
+    command: ["figma-realtime"]
+    environment:
+      <<: *app-env
+      FIGMA_REALTIME_BIND: 0.0.0.0:8081
+      FIGMA_REALTIME_NODE_ID: realtime-local
+      FIGMA_REALTIME_POOL: standard
+      # Public-facing URL clients dial after the API hands out the
+      # session token. Same hostname as the API uses for sticky
+      # routing — keep them aligned.
+      FIGMA_REALTIME_PUBLIC_WS_URL: ws://localhost:8081/ws
+      REALTIME_MAX_CONNECTIONS: "50000"
+    volumes:
+      - ./secrets:/app/secrets:ro
+    ports:
+      - "127.0.0.1:8081:8081"
+    depends_on: *app-depends
+    # /readyz checks the realtime pod can reach Redis + NATS, which
+    # are what the doc-owner lease + drain-announcement paths need.
+    # /healthz remains routed for k8s livenessProbe (process alive).
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+  figma-worker:
+    <<: *rust-build
+    profiles: ["apps"]
+    container_name: figma-worker
+    command: ["figma-worker"]
+    environment:
+      <<: *app-env
+      FIGMA_WORKER_BIND: 0.0.0.0:8082
+    ports:
+      - "127.0.0.1:8082:8082"
+    depends_on: *app-depends
+    # /readyz round-trips PG + Redis + NATS; the worker needs all
+    # three to dispatch jobs end-to-end.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8082/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+  figma-converter:
+    <<: *rust-build
+    profiles: ["apps"]
+    container_name: figma-converter
+    command: ["figma-converter"]
+    environment:
+      <<: *app-env
+      FIGMA_CONVERTER_BIND: 0.0.0.0:8083
+    ports:
+      - "127.0.0.1:8083:8083"
+    depends_on:
+      redis:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    # The converter stub has no live deps to probe yet, so /readyz
+    # mirrors /healthz. Pointing at /readyz here keeps the URL
+    # consistent across the four backend services so an operator
+    # doesn't have to remember which service uses which path.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8083/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+  figma-viewer:
+    build:
+      context: ..
+      dockerfile: apps/viewer_app/Dockerfile
+    image: figma-viewer:latest
+    profiles: ["apps"]
+    container_name: figma-viewer
+    ports:
+      - "127.0.0.1:8090:8080"
+    depends_on:
+      figma-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
+  natsdata:
+  miniodata:

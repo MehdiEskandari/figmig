@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            d.owner_user_id                       AS \"owner_user_id!: Uuid\",\n            u.display_name                        AS \"display_name!: String\",\n            u.email::text                         AS \"email!: String\",\n            COUNT(*)                              AS \"files_count!: i64\",\n            MAX(d.updated_at)                     AS \"latest_updated_at!: chrono::DateTime<chrono::Utc>\"\n        FROM documents d\n        JOIN users u ON u.id = d.owner_user_id\n        WHERE d.workspace_id = $1\n          AND d.deleted_at IS NULL\n          AND d.project_id IS NULL\n          AND NOT EXISTS (\n              SELECT 1 FROM workspace_members m\n              WHERE m.workspace_id = d.workspace_id\n                AND m.user_id = d.owner_user_id\n          )\n        GROUP BY d.owner_user_id, u.display_name, u.email\n        ORDER BY MAX(d.updated_at) DESC\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "owner_user_id!: Uuid",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "display_name!: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "email!: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "files_count!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "latest_updated_at!: chrono::DateTime<chrono::Utc>",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "74df71ebbc9b9a46a34d496872a03e5c87fa6c751773faa2c94e8e25bdc8f883"
+}

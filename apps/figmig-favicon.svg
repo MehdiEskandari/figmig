@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
+  <title>Figmig</title>
+  <rect width="24" height="24" rx="5" fill="#000"/>
+  <g stroke="#fff">
+    <circle cx="12" cy="12" r="7.17" stroke-width="1.66"/>
+    <circle cx="12" cy="12" r="3.74" stroke-width="2.29"/>
+  </g>
+</svg>

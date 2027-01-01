@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE documents\n            SET deleted_at = NULL, updated_at = now()\n            WHERE id = $1 AND deleted_at IS NOT NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "345034e71ac699898bcbea7f046638a78d065964bc908c898af97ddccb31e663"
+}

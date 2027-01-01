@@ -1,0 +1,131 @@
+{
+  "provenance": {
+    "title": "Figma's Variables Design System_Preview (Community)",
+    "sourceFile": "apps/converter_app/jobs/02629d0a4942/input/canvas.fig",
+    "manifest": "apps/converter_app/jobs/02629d0a4942/manifest.json",
+    "pageId": "3154:3507",
+    "pageName": " ➡️ String ",
+    "modeOwnerNodeId": "4965:60680",
+    "consumerNodeId": "4969:7514",
+    "englishOracleNodeId": "4969:7364"
+  },
+  "pages": [
+    {
+      "id": "3154:3507",
+      "name": " ➡️ String "
+    }
+  ],
+  "nodes": [
+    {
+      "id": "4965:60680",
+      "parentId": "3154:3507",
+      "pageId": "3154:3507",
+      "type": "FRAME",
+      "name": "Dark Mode",
+      "variableModeBySet": [
+        {
+          "setId": "3171:5544",
+          "modeId": "3171:4"
+        }
+      ]
+    },
+    {
+      "id": "4969:7514",
+      "parentId": "4965:60680",
+      "pageId": "3154:3507",
+      "type": "TEXT",
+      "name": "Header",
+      "text": "Escolha sua Tigela",
+      "characters": "Escolha sua Tigela",
+      "width": 255,
+      "height": 36,
+      "textLineWidth": 254.82,
+      "textAutoResize": "WIDTH_AND_HEIGHT",
+      "fontFamily": "Inter",
+      "fontStyle": "Bold",
+      "fontWeight": 700,
+      "fontSize": 28,
+      "lineHeight": 130,
+      "letterSpacing": 0,
+      "letterSpacingUnit": "PERCENT",
+      "textStyleRef": {
+        "nodeId": "49:1334"
+      },
+      "variableBindings": [
+        {
+          "field": "TEXT_DATA",
+          "value": {
+            "type": "ALIAS",
+            "resolvedType": "STRING",
+            "aliasId": "4939:24504"
+          }
+        }
+      ]
+    },
+    {
+      "id": "4969:7364",
+      "parentId": "4965:60528",
+      "pageId": "3154:3507",
+      "type": "TEXT",
+      "name": "Header",
+      "text": "Choose Your Bowl",
+      "characters": "Choose Your Bowl",
+      "width": 249,
+      "height": 36,
+      "textLineWidth": 248.17,
+      "textAutoResize": "WIDTH_AND_HEIGHT",
+      "fontFamily": "Inter",
+      "fontStyle": "Bold",
+      "fontWeight": 700,
+      "fontSize": 28,
+      "lineHeight": 130,
+      "letterSpacing": 0,
+      "letterSpacingUnit": "PERCENT",
+      "textStyleRef": {
+        "nodeId": "49:1334"
+      }
+    }
+  ],
+  "variableCollections": [
+    {
+      "id": "3171:5544",
+      "name": "Theme [ Language ]",
+      "modes": [
+        {
+          "id": "3171:3",
+          "name": "English"
+        },
+        {
+          "id": "3171:4",
+          "name": "Portuguese"
+        }
+      ]
+    }
+  ],
+  "variables": [
+    {
+      "id": "4939:24504",
+      "name": "Home Page/Top Section/Page Header",
+      "collectionId": "3171:5544",
+      "resolvedType": "STRING",
+      "values": [
+        {
+          "modeId": "3171:3",
+          "value": {
+            "type": "STRING",
+            "resolvedType": "STRING",
+            "stringValue": "Choose Your Bowl"
+          }
+        },
+        {
+          "modeId": "3171:4",
+          "value": {
+            "type": "STRING",
+            "resolvedType": "STRING",
+            "stringValue": "Escolha sua Tigela"
+          }
+        }
+      ]
+    }
+  ]
+}

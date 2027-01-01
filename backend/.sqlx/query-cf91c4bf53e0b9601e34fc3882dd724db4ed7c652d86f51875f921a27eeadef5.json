@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE share_tokens\n        SET revoked_at = now()\n        WHERE id = $1 AND document_id = $2 AND revoked_at IS NULL\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cf91c4bf53e0b9601e34fc3882dd724db4ed7c652d86f51875f921a27eeadef5"
+}

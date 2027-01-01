@@ -1,0 +1,8 @@
+/* Shared semantic primitives. Product-specific paint remains with each app. */
+:root {
+  --figmig-color-selection: #0d99ff;
+  --figmig-color-on-selection: #fff;
+  --figmig-color-control-selected: #1c6cf2;
+  --figmig-radius-control: 6px;
+  --figmig-space-2: 8px;
+}

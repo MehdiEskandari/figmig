@@ -1,0 +1,46 @@
+{
+  "sourceFile": "Day 7_ On Drag (Community) (1).fig",
+  "archiveByteLength": 85734976,
+  "archiveSha256": "848042774bf25002fe2e371eedbf56cc01620b3d55ff5ba708317b55c6461f57",
+  "sourceId": "20:528",
+  "sourceName": "Video default",
+  "destinationId": "20:576",
+  "interactionId": "20:1040",
+  "event": {
+    "interactionType": "DRAG"
+  },
+  "decodedAction": {
+    "navigationType": "NAVIGATE",
+    "connectionType": "INTERNAL_NODE",
+    "transitionType": "MOVE_OUT_TO_BOTTOM",
+    "transitionDuration": 1.2,
+    "easingType": "INOUT_CUBIC",
+    "easingFunction": [
+      0.42,
+      0,
+      0.58,
+      1
+    ],
+    "transitionShouldSmartAnimate": true,
+    "preserveScroll": false,
+    "resetVideoPosition": false
+  },
+  "liveAuthoring": {
+    "animation": "Move out",
+    "selectedDirection": "Up",
+    "availableDirections": [
+      "Left",
+      "Right",
+      "Down",
+      "Up"
+    ],
+    "easing": "Ease in and out",
+    "durationMs": 1200,
+    "animateMatchingLayers": true
+  },
+  "referenceRestored": {
+    "animation": "Slide in",
+    "direction": "Up",
+    "durationMs": 1200
+  }
+}

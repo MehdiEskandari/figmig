@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT COUNT(*)                                       AS \"n!: i64\",\n               COUNT(*) FILTER (WHERE resolved_at IS NULL)    AS \"unresolved!: i64\"\n        FROM comments\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "unresolved!: i64",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "79771fb752b2c425dbf9654a79f89121960e0f2b4a4435b3bbe928ff4d2cc5ac"
+}

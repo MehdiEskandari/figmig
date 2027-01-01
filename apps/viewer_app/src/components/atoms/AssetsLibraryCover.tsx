@@ -1,0 +1,6 @@
+import type { AssetLibrary } from '../../features/assets/types';
+export function AssetsLibraryCover({art}:{art:AssetLibrary['art']}) {
+  if(art==='material')return <div className="assets-library-cover assets-library-cover--material"><div className="assets-library-cover-copy assets-library-cover-copy--material"><div className="assets-library-cover-title assets-library-cover-title--material">Material 3<br/>Design Kit</div></div></div>;
+  if(art==='simple')return <div className="assets-library-cover assets-library-cover--simple"><div className="assets-library-cover-copy assets-library-cover-copy--simple"><div className="assets-library-simple-mark" aria-hidden="true"><span/><span/><span/><span/></div><div className="assets-library-simple-chip assets-library-simple-chip--outline">Simple</div><div className="assets-library-simple-row" aria-hidden="true"><span className="assets-library-simple-chip assets-library-simple-chip--purple">Design</span><span className="assets-library-simple-chip assets-library-simple-chip--white">System</span></div></div></div>;
+  return <div className="assets-library-cover assets-library-cover--ios"><div className="assets-library-cover-copy"><div className="assets-library-cover-title">iOS and iPadOS 26<br/>UI Kit</div><div className="assets-library-cover-subtitle">Apple Design Resources</div></div></div>;
+}

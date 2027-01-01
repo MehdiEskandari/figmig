@@ -1,0 +1,126 @@
+{
+  "source": {
+    "archiveJobId": "30e2eb6936be4fc99413837db6a934d2",
+    "archiveManifest": "manifest.json",
+    "sourceFile": "canvas.fig",
+    "registeredManifestCount": 55,
+    "mouseInRecordCount": 294,
+    "mouseOutRecordCount": 515
+  },
+  "nodes": [
+    {
+      "id": "1:470",
+      "name": "Checked=False, Indeterminate=False, Size=sm, Type=Checkbox, State=Default",
+      "type": "SYMBOL",
+      "prototypeInteractions": [
+        {
+          "id": "2718:402683",
+          "event": {
+            "interactionType": "MOUSE_IN"
+          },
+          "actions": [
+            {
+              "destinationId": "1:476",
+              "navigationType": "SWAP_STATE",
+              "connectionType": "INTERNAL_NODE",
+              "transitionType": "DISSOLVE",
+              "transitionDuration": 0.1,
+              "easingType": "LINEAR",
+              "easingFunction": [
+                0,
+                0,
+                1,
+                1
+              ],
+              "preserveScroll": false
+            }
+          ],
+          "stateManagementVersion": 1
+        }
+      ]
+    },
+    {
+      "id": "1:476",
+      "name": "Checked=False, Indeterminate=False, Size=sm, Type=Checkbox, State=Hover",
+      "type": "SYMBOL",
+      "prototypeInteractions": [
+        {
+          "id": "2718:402697",
+          "event": {
+            "interactionType": "MOUSE_OUT"
+          },
+          "actions": [
+            {
+              "destinationId": "1:470",
+              "navigationType": "SWAP_STATE",
+              "connectionType": "INTERNAL_NODE",
+              "transitionType": "DISSOLVE",
+              "transitionDuration": 0.1,
+              "easingType": "LINEAR",
+              "easingFunction": [
+                0,
+                0,
+                1,
+                1
+              ],
+              "preserveScroll": false
+            }
+          ],
+          "stateManagementVersion": 1
+        },
+        {
+          "id": "2718:402732",
+          "event": {
+            "interactionType": "ON_CLICK"
+          },
+          "actions": [
+            {
+              "destinationId": "1:496",
+              "navigationType": "SWAP_STATE",
+              "connectionType": "INTERNAL_NODE"
+            }
+          ],
+          "stateManagementVersion": 1
+        }
+      ]
+    },
+    {
+      "id": "1:705",
+      "name": "_Checkbox base",
+      "type": "INSTANCE",
+      "symbolId": "1:470",
+      "parentId": "1:704",
+      "pageId": "0:2",
+      "x": 2896,
+      "y": 830,
+      "width": 16,
+      "height": 16,
+      "prototypeInteractions": [
+        {
+          "id": "2718:402683",
+          "event": {
+            "interactionType": "MOUSE_IN"
+          },
+          "actions": [
+            {
+              "destinationId": "1:476",
+              "navigationType": "SWAP_STATE",
+              "connectionType": "INTERNAL_NODE",
+              "transitionType": "DISSOLVE",
+              "transitionDuration": 0.1,
+              "easingType": "LINEAR",
+              "easingFunction": [
+                0,
+                0,
+                1,
+                1
+              ],
+              "preserveScroll": false
+            }
+          ],
+          "stateManagementVersion": 1
+        }
+      ]
+    }
+  ]
+}

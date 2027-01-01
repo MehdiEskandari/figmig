@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            g.id                                  AS \"id!: Uuid\",\n            g.name                                AS \"name!: String\",\n            g.description                         AS \"description: String\",\n            g.created_at                          AS \"created_at!: DateTime<Utc>\",\n            COUNT(m.user_id)                      AS \"member_count!: i64\"\n        FROM workspace_groups g\n        LEFT JOIN workspace_group_members m ON m.group_id = g.id\n        WHERE g.workspace_id = $1\n        GROUP BY g.id\n        ORDER BY g.created_at DESC\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!: Uuid",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name!: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "description: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at!: DateTime<Utc>",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "member_count!: i64",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "ec35cfc8d9f0d2dae42851c1ee243bd004554024e7def32c98d88bd9c8135a9d"
+}

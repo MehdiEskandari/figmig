@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n          COUNT(*)                                                        AS \"total!: i64\",\n          COUNT(*) FILTER (WHERE role IN ('editor','admin','owner'))      AS \"assigned!: i64\",\n          COUNT(*) FILTER (WHERE role = 'viewer')                         AS \"view_only!: i64\"\n        FROM workspace_members\n        WHERE workspace_id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "total!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "assigned!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "view_only!: i64",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "778d2c27f38ad11596f1c91f81e079d96ee6fba9da3cb4f4611e045ac46ed8ce"
+}

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO document_acl (workspace_id, document_id, principal_type, principal_id, role)\n            VALUES ($1, $2, $3, $4, $5)\n            ON CONFLICT (document_id, principal_type, principal_id)\n            DO UPDATE SET role = EXCLUDED.role\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e7fd509b5181e8d37126ccddf134bbe8c9b70e3626f09d236c3d72a630126323"
+}

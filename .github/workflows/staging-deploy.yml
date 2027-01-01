@@ -1,0 +1,89 @@
+name: Deploy staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit, tag, or branch to deploy
+        required: true
+        default: main
+        type: string
+      open_gate:
+        description: Open staging.figmig.com after every gate passes
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: figmig-staging-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Verified staging deployment
+    runs-on: [self-hosted, macOS, figmig-staging]
+    timeout-minutes: 180
+    environment: staging
+    env:
+      FIGMIG_STAGING_ROOT: ${{ vars.FIGMIG_STAGING_ROOT }}
+      FIGMIG_STAGING_PROJECT: ${{ vars.FIGMIG_STAGING_PROJECT }}
+    steps:
+      - name: Require dedicated runner state
+        shell: bash
+        run: |
+          if [[ -z "$FIGMIG_STAGING_ROOT" || "$FIGMIG_STAGING_ROOT" != /* ]]; then
+            echo 'Set the staging environment variable FIGMIG_STAGING_ROOT to an absolute .figmig-staging directory on the runner.' >&2
+            exit 1
+          fi
+          if [[ "$(basename "$FIGMIG_STAGING_ROOT")" != '.figmig-staging' ]]; then
+            echo 'FIGMIG_STAGING_ROOT must end in .figmig-staging.' >&2
+            exit 1
+          fi
+          test -f "$FIGMIG_STAGING_ROOT/runtime.env"
+          test -f "$FIGMIG_STAGING_ROOT/cloudflared/config.yml"
+      - name: Check out requested release
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          clean: true
+      - name: Install Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.4.1
+          cache: npm
+      - name: Install JavaScript dependencies
+        run: npm ci --ignore-scripts
+      - name: Confirm staging toolchain
+        run: |
+          docker info >/dev/null
+          docker compose version
+          curl --version
+          jq --version
+          python3 --version
+          openssl version
+          rustup run 1.91.1 rustc --version
+          wasm-pack --version
+          wasm-opt --version
+      - name: Build, gate, and deploy
+        shell: bash
+        run: |
+          deploy_options=(--ci)
+          if [[ '${{ inputs.open_gate }}' != 'true' ]]; then
+            deploy_options+=(--closed)
+          fi
+          npm run staging:push -- "${deploy_options[@]}"
+      - name: Record staging status
+        if: always()
+        run: npm run staging:status
+      - name: Upload deployment evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: staging-deployment-evidence-${{ github.run_id }}
+          path: artifacts/staging/
+          if-no-files-found: warn
+          retention-days: 30

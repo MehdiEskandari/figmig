@@ -1,0 +1,642 @@
+{
+  "schemaVersion": 1,
+  "name": "Tidy spacing QA",
+  "pages": [
+    {
+      "id": "qa-tidy-spacing-20260920",
+      "name": "Irregular four",
+      "nodeCount": 4,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "w": 320,
+        "h": 280
+      },
+      "topLevelIds": [
+        "qa-tidy-spacing-20260920-a",
+        "qa-tidy-spacing-20260920-b",
+        "qa-tidy-spacing-20260920-c",
+        "qa-tidy-spacing-20260920-d"
+      ]
+    },
+    {
+      "id": "qa-tidy-modal-20260920",
+      "name": "Modal list",
+      "nodeCount": 4,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "w": 320,
+        "h": 280
+      },
+      "topLevelIds": [
+        "qa-tidy-modal-20260920-a",
+        "qa-tidy-modal-20260920-b",
+        "qa-tidy-modal-20260920-c",
+        "qa-tidy-modal-20260920-d"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "absoluteTransform": {
+        "m00": 1,
+        "m01": 0,
+        "m02": 0,
+        "m10": 0,
+        "m11": 1,
+        "m12": 0
+      },
+      "blendMode": "NORMAL",
+      "childCount": 0,
+      "constraints": {
+        "horizontal": "MIN",
+        "vertical": "MIN"
+      },
+      "cornerRadii": {
+        "topLeft": 0,
+        "topRight": 0,
+        "bottomRight": 0,
+        "bottomLeft": 0
+      },
+      "cornerRadius": 0,
+      "effects": [],
+      "exportSettings": [],
+      "fills": [
+        {
+          "blendMode": "NORMAL",
+          "color": "#FFB4B4",
+          "opacity": 1,
+          "type": "SOLID",
+          "visible": true
+        }
+      ],
+      "height": 50,
+      "id": "qa-tidy-spacing-20260920-a",
+      "index": 0,
+      "isMask": false,
+      "kind": "SHAPE",
+      "layoutGrids": [],
+      "localHeight": 50,
+      "localTransform": null,
+      "localWidth": 80,
+      "locked": false,
+      "mask": false,
+      "name": "Tidy-A",
+      "opacity": 1,
+      "pageId": "qa-tidy-spacing-20260920",
+      "parentId": "qa-tidy-spacing-20260920",
+      "parentPosition": "idx:00000000",
+      "reactions": [],
+      "rotation": 0,
+      "strokeAlign": "INSIDE",
+      "strokeJoin": "MITER",
+      "strokeWeight": 0,
+      "strokes": [],
+      "type": "VECTOR",
+      "vectorPaths": [
+        {
+          "svgPath": "M 0 0 L 80 0 L 80 50 L 0 50 Z",
+          "windingRule": "NONZERO",
+          "styleID": 0,
+          "segmentCount": 6
+        }
+      ],
+      "vectorViewHeight": 50,
+      "vectorViewWidth": 80,
+      "visible": true,
+      "width": 80,
+      "x": 0,
+      "y": 0,
+      "affineTransformOwned": true,
+      "proportionsConstrained": false,
+      "preserveRatio": false,
+      "constrainProportions": false
+    },
+    {
+      "absoluteTransform": {
+        "m00": 1,
+        "m01": 0,
+        "m02": 180,
+        "m10": 0,
+        "m11": 1,
+        "m12": 20
+      },
+      "blendMode": "NORMAL",
+      "childCount": 0,
+      "constraints": {
+        "horizontal": "MIN",
+        "vertical": "MIN"
+      },
+      "cornerRadii": {
+        "topLeft": 0,
+        "topRight": 0,
+        "bottomRight": 0,
+        "bottomLeft": 0
+      },
+      "cornerRadius": 0,
+      "effects": [],
+      "exportSettings": [],
+      "fills": [
+        {
+          "blendMode": "NORMAL",
+          "color": "#B4CAFF",
+          "opacity": 1,
+          "type": "SOLID",
+          "visible": true
+        }
+      ],
+      "height": 70,
+      "id": "qa-tidy-spacing-20260920-b",
+      "index": 1,
+      "isMask": false,
+      "kind": "SHAPE",
+      "layoutGrids": [],
+      "localHeight": 70,
+      "localTransform": null,
+      "localWidth": 100,
+      "locked": false,
+      "mask": false,
+      "name": "Tidy-B",
+      "opacity": 1,
+      "pageId": "qa-tidy-spacing-20260920",
+      "parentId": "qa-tidy-spacing-20260920",
+      "parentPosition": "idx:00000001",
+      "reactions": [],
+      "rotation": 0,
+      "strokeAlign": "INSIDE",
+      "strokeJoin": "MITER",
+      "strokeWeight": 0,
+      "strokes": [],
+      "type": "VECTOR",
+      "vectorPaths": [
+        {
+          "svgPath": "M 0 0 L 100 0 L 100 70 L 0 70 Z",
+          "windingRule": "NONZERO",
+          "styleID": 0,
+          "segmentCount": 6
+        }
+      ],
+      "vectorViewHeight": 70,
+      "vectorViewWidth": 100,
+      "visible": true,
+      "width": 100,
+      "x": 180,
+      "y": 20,
+      "affineTransformOwned": true,
+      "proportionsConstrained": false,
+      "preserveRatio": false,
+      "constrainProportions": false
+    },
+    {
+      "absoluteTransform": {
+        "m00": 1,
+        "m01": 0,
+        "m02": 30,
+        "m10": 0,
+        "m11": 1,
+        "m12": 160
+      },
+      "blendMode": "NORMAL",
+      "childCount": 0,
+      "constraints": {
+        "horizontal": "MIN",
+        "vertical": "MIN"
+      },
+      "cornerRadii": {
+        "topLeft": 0,
+        "topRight": 0,
+        "bottomRight": 0,
+        "bottomLeft": 0
+      },
+      "cornerRadius": 0,
+      "effects": [],
+      "exportSettings": [],
+      "fills": [
+        {
+          "blendMode": "NORMAL",
+          "color": "#AFF0D0",
+          "opacity": 1,
+          "type": "SOLID",
+          "visible": true
+        }
+      ],
+      "height": 90,
+      "id": "qa-tidy-spacing-20260920-c",
+      "index": 2,
+      "isMask": false,
+      "kind": "SHAPE",
+      "layoutGrids": [],
+      "localHeight": 90,
+      "localTransform": null,
+      "localWidth": 120,
+      "locked": false,
+      "mask": false,
+      "name": "Tidy-C",
+      "opacity": 1,
+      "pageId": "qa-tidy-spacing-20260920",
+      "parentId": "qa-tidy-spacing-20260920",
+      "parentPosition": "idx:00000002",
+      "reactions": [],
+      "rotation": 0,
+      "strokeAlign": "INSIDE",
+      "strokeJoin": "MITER",
+      "strokeWeight": 0,
+      "strokes": [],
+      "type": "VECTOR",
+      "vectorPaths": [
+        {
+          "svgPath": "M 0 0 L 120 0 L 120 90 L 0 90 Z",
+          "windingRule": "NONZERO",
+          "styleID": 0,
+          "segmentCount": 6
+        }
+      ],
+      "vectorViewHeight": 90,
+      "vectorViewWidth": 120,
+      "visible": true,
+      "width": 120,
+      "x": 30,
+      "y": 160,
+      "affineTransformOwned": true,
+      "proportionsConstrained": false,
+      "preserveRatio": false,
+      "constrainProportions": false
+    },
+    {
+      "absoluteTransform": {
+        "m00": 1,
+        "m01": 0,
+        "m02": 210,
+        "m10": 0,
+        "m11": 1,
+        "m12": 190
+      },
+      "blendMode": "NORMAL",
+      "childCount": 0,
+      "constraints": {
+        "horizontal": "MIN",
+        "vertical": "MIN"
+      },
+      "cornerRadii": {
+        "topLeft": 0,
+        "topRight": 0,
+        "bottomRight": 0,
+        "bottomLeft": 0
+      },
+      "cornerRadius": 0,
+      "effects": [],
+      "exportSettings": [],
+      "fills": [
+        {
+          "blendMode": "NORMAL",
+          "color": "#FFE29D",
+          "opacity": 1,
+          "type": "SOLID",
+          "visible": true
+        }
+      ],
+      "height": 40,
+      "id": "qa-tidy-spacing-20260920-d",
+      "index": 3,
+      "isMask": false,
+      "kind": "SHAPE",
+      "layoutGrids": [],
+      "localHeight": 40,
+      "localTransform": null,
+      "localWidth": 60,
+      "locked": false,
+      "mask": false,
+      "name": "Tidy-D",
+      "opacity": 1,
+      "pageId": "qa-tidy-spacing-20260920",
+      "parentId": "qa-tidy-spacing-20260920",
+      "parentPosition": "idx:00000003",
+      "reactions": [],
+      "rotation": 0,
+      "strokeAlign": "INSIDE",
+      "strokeJoin": "MITER",
+      "strokeWeight": 0,
+      "strokes": [],
+      "type": "VECTOR",
+      "vectorPaths": [
+        {
+          "svgPath": "M 0 0 L 60 0 L 60 40 L 0 40 Z",
+          "windingRule": "NONZERO",
+          "styleID": 0,
+          "segmentCount": 6
+        }
+      ],
+      "vectorViewHeight": 40,
+      "vectorViewWidth": 60,
+      "visible": true,
+      "width": 60,
+      "x": 210,
+      "y": 190,
+      "affineTransformOwned": true,
+      "proportionsConstrained": false,
+      "preserveRatio": false,
+      "constrainProportions": false
+    },
+    {
+      "absoluteTransform": {
+        "m00": 1,
+        "m01": 0,
+        "m02": 0,
+        "m10": 0,
+        "m11": 1,
+        "m12": 0
+      },
+      "blendMode": "NORMAL",
+      "childCount": 0,
+      "constraints": {
+        "horizontal": "MIN",
+        "vertical": "MIN"
+      },
+      "cornerRadii": {
+        "topLeft": 0,
+        "topRight": 0,
+        "bottomRight": 0,
+        "bottomLeft": 0
+      },
+      "cornerRadius": 0,
+      "effects": [],
+      "exportSettings": [],
+      "fills": [
+        {
+          "blendMode": "NORMAL",
+          "color": "#FFB4B4",
+          "opacity": 1,
+          "type": "SOLID",
+          "visible": true
+        }
+      ],
+      "height": 50,
+      "id": "qa-tidy-modal-20260920-a",
+      "index": 0,
+      "isMask": false,
+      "kind": "SHAPE",
+      "layoutGrids": [],
+      "localHeight": 50,
+      "localTransform": null,
+      "localWidth": 50,
+      "locked": false,
+      "mask": false,
+      "name": "Tidy-A",
+      "opacity": 1,
+      "pageId": "qa-tidy-modal-20260920",
+      "parentId": "qa-tidy-modal-20260920",
+      "parentPosition": "idx:00000000",
+      "reactions": [],
+      "rotation": 0,
+      "strokeAlign": "INSIDE",
+      "strokeJoin": "MITER",
+      "strokeWeight": 0,
+      "strokes": [],
+      "type": "VECTOR",
+      "vectorPaths": [
+        {
+          "svgPath": "M 0 0 L 50 0 L 50 50 L 0 50 Z",
+          "windingRule": "NONZERO",
+          "styleID": 0,
+          "segmentCount": 6
+        }
+      ],
+      "vectorViewHeight": 50,
+      "vectorViewWidth": 50,
+      "visible": true,
+      "width": 50,
+      "x": 0,
+      "y": 0,
+      "affineTransformOwned": true,
+      "proportionsConstrained": false,
+      "preserveRatio": false,
+      "constrainProportions": false
+    },
+    {
+      "absoluteTransform": {
+        "m00": 1,
+        "m01": 0,
+        "m02": 0,
+        "m10": 0,
+        "m11": 1,
+        "m12": 60
+      },
+      "blendMode": "NORMAL",
+      "childCount": 0,
+      "constraints": {
+        "horizontal": "MIN",
+        "vertical": "MIN"
+      },
+      "cornerRadii": {
+        "topLeft": 0,
+        "topRight": 0,
+        "bottomRight": 0,
+        "bottomLeft": 0
+      },
+      "cornerRadius": 0,
+      "effects": [],
+      "exportSettings": [],
+      "fills": [
+        {
+          "blendMode": "NORMAL",
+          "color": "#B4CAFF",
+          "opacity": 1,
+          "type": "SOLID",
+          "visible": true
+        }
+      ],
+      "height": 50,
+      "id": "qa-tidy-modal-20260920-b",
+      "index": 1,
+      "isMask": false,
+      "kind": "SHAPE",
+      "layoutGrids": [],
+      "localHeight": 50,
+      "localTransform": null,
+      "localWidth": 50,
+      "locked": false,
+      "mask": false,
+      "name": "Tidy-B",
+      "opacity": 1,
+      "pageId": "qa-tidy-modal-20260920",
+      "parentId": "qa-tidy-modal-20260920",
+      "parentPosition": "idx:00000001",
+      "reactions": [],
+      "rotation": 0,
+      "strokeAlign": "INSIDE",
+      "strokeJoin": "MITER",
+      "strokeWeight": 0,
+      "strokes": [],
+      "type": "VECTOR",
+      "vectorPaths": [
+        {
+          "svgPath": "M 0 0 L 50 0 L 50 50 L 0 50 Z",
+          "windingRule": "NONZERO",
+          "styleID": 0,
+          "segmentCount": 6
+        }
+      ],
+      "vectorViewHeight": 50,
+      "vectorViewWidth": 50,
+      "visible": true,
+      "width": 50,
+      "x": 0,
+      "y": 60,
+      "affineTransformOwned": true,
+      "proportionsConstrained": false,
+      "preserveRatio": false,
+      "constrainProportions": false
+    },
+    {
+      "absoluteTransform": {
+        "m00": 1,
+        "m01": 0,
+        "m02": 0,
+        "m10": 0,
+        "m11": 1,
+        "m12": 120
+      },
+      "blendMode": "NORMAL",
+      "childCount": 0,
+      "constraints": {
+        "horizontal": "MIN",
+        "vertical": "MIN"
+      },
+      "cornerRadii": {
+        "topLeft": 0,
+        "topRight": 0,
+        "bottomRight": 0,
+        "bottomLeft": 0
+      },
+      "cornerRadius": 0,
+      "effects": [],
+      "exportSettings": [],
+      "fills": [
+        {
+          "blendMode": "NORMAL",
+          "color": "#AFF0D0",
+          "opacity": 1,
+          "type": "SOLID",
+          "visible": true
+        }
+      ],
+      "height": 50,
+      "id": "qa-tidy-modal-20260920-c",
+      "index": 2,
+      "isMask": false,
+      "kind": "SHAPE",
+      "layoutGrids": [],
+      "localHeight": 50,
+      "localTransform": null,
+      "localWidth": 50,
+      "locked": false,
+      "mask": false,
+      "name": "Tidy-C",
+      "opacity": 1,
+      "pageId": "qa-tidy-modal-20260920",
+      "parentId": "qa-tidy-modal-20260920",
+      "parentPosition": "idx:00000002",
+      "reactions": [],
+      "rotation": 0,
+      "strokeAlign": "INSIDE",
+      "strokeJoin": "MITER",
+      "strokeWeight": 0,
+      "strokes": [],
+      "type": "VECTOR",
+      "vectorPaths": [
+        {
+          "svgPath": "M 0 0 L 50 0 L 50 50 L 0 50 Z",
+          "windingRule": "NONZERO",
+          "styleID": 0,
+          "segmentCount": 6
+        }
+      ],
+      "vectorViewHeight": 50,
+      "vectorViewWidth": 50,
+      "visible": true,
+      "width": 50,
+      "x": 0,
+      "y": 120,
+      "affineTransformOwned": true,
+      "proportionsConstrained": false,
+      "preserveRatio": false,
+      "constrainProportions": false
+    },
+    {
+      "absoluteTransform": {
+        "m00": 1,
+        "m01": 0,
+        "m02": 0,
+        "m10": 0,
+        "m11": 1,
+        "m12": 200
+      },
+      "blendMode": "NORMAL",
+      "childCount": 0,
+      "constraints": {
+        "horizontal": "MIN",
+        "vertical": "MIN"
+      },
+      "cornerRadii": {
+        "topLeft": 0,
+        "topRight": 0,
+        "bottomRight": 0,
+        "bottomLeft": 0
+      },
+      "cornerRadius": 0,
+      "effects": [],
+      "exportSettings": [],
+      "fills": [
+        {
+          "blendMode": "NORMAL",
+          "color": "#FFE29D",
+          "opacity": 1,
+          "type": "SOLID",
+          "visible": true
+        }
+      ],
+      "height": 50,
+      "id": "qa-tidy-modal-20260920-d",
+      "index": 3,
+      "isMask": false,
+      "kind": "SHAPE",
+      "layoutGrids": [],
+      "localHeight": 50,
+      "localTransform": null,
+      "localWidth": 50,
+      "locked": false,
+      "mask": false,
+      "name": "Tidy-D",
+      "opacity": 1,
+      "pageId": "qa-tidy-modal-20260920",
+      "parentId": "qa-tidy-modal-20260920",
+      "parentPosition": "idx:00000003",
+      "reactions": [],
+      "rotation": 0,
+      "strokeAlign": "INSIDE",
+      "strokeJoin": "MITER",
+      "strokeWeight": 0,
+      "strokes": [],
+      "type": "VECTOR",
+      "vectorPaths": [
+        {
+          "svgPath": "M 0 0 L 50 0 L 50 50 L 0 50 Z",
+          "windingRule": "NONZERO",
+          "styleID": 0,
+          "segmentCount": 6
+        }
+      ],
+      "vectorViewHeight": 50,
+      "vectorViewWidth": 50,
+      "visible": true,
+      "width": 50,
+      "x": 0,
+      "y": 200,
+      "affineTransformOwned": true,
+      "proportionsConstrained": false,
+      "preserveRatio": false,
+      "constrainProportions": false
+    }
+  ]
+}

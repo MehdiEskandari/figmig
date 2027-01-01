@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO workspace_group_members (group_id, user_id)\n        SELECT $1, * FROM UNNEST($2::uuid[])\n        ON CONFLICT (group_id, user_id) DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ad7bb0e6e5953dc197a77bf33ce6f3b9bd47d7acdf0ba2db2e6db141ac023ee5"
+}

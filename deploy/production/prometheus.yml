@@ -1,0 +1,29 @@
+global:
+  scrape_interval: 5s
+  scrape_timeout: 3s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: figma-api
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - figma-api:8080
+        labels:
+          service: figma-api
+
+  - job_name: figma-realtime
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - figma-realtime:8081
+        labels:
+          service: figma-realtime
+
+  - job_name: figma-worker
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - figma-worker:8082
+        labels:
+          service: figma-worker

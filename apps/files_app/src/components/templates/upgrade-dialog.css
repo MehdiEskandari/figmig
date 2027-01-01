@@ -1,0 +1,24 @@
+#files-upgrade-modal-layer:not(:empty) { position: fixed; inset: 0; z-index: 56; }
+.upgrade-react-layer { align-items: center; background: rgba(0,0,0,.5); padding: 24px; }
+.upgrade-react-layer .files-upgrade-modal-surface { width: min(908px, 100%); height: auto; max-height: calc(100dvh - 48px); color: var(--files-ink-primary, #fff); }
+.upgrade-react-layer .files-upgrade-modal-body { padding: 32px; gap: 24px; }
+.upgrade-react-layer .files-upgrade-modal-header { padding-right: 16px; }
+.upgrade-react-layer .upgrade-workspace-name { margin: 0 0 8px; color: var(--files-ink-secondary); overflow-wrap: anywhere; }
+.upgrade-react-layer .upgrade-plan-card { gap: 16px; min-width: 0; min-height: 190px; padding: 20px; }
+.upgrade-react-layer .upgrade-plan-description { min-height: 0; }
+.upgrade-react-layer .upgrade-plan-cta { width: 100%; margin-top: auto; white-space: normal; }
+.upgrade-react-layer .upgrade-checkout-form { padding: 0; align-items: stretch; gap: 20px; }
+.upgrade-react-layer .upgrade-detail-back { width: fit-content; }
+.upgrade-react-layer .upgrade-detail-copy { margin: 0; max-width: 560px; }
+.upgrade-react-layer .upgrade-detail-title { margin: 0; }
+.upgrade-react-layer .project-settings-form-actions .upgrade-plan-cta { width: auto; }
+.upgrade-react-layer [aria-disabled="true"] { opacity: .55; cursor: default; }
+.upgrade-react-layer .upgrade-modal-footnote { margin: 0; text-align: left; }
+.upgrade-limit-notice { margin: 0; padding: 12px; border: 1px solid var(--files-border-default); border-radius: 8px; }
+@media (max-width: 640px) {
+  .upgrade-react-layer { padding: 16px; }
+  .upgrade-react-layer .files-upgrade-modal-surface { max-height: calc(100dvh - 32px); }
+  .upgrade-react-layer .files-upgrade-modal-body { padding: 28px 20px 20px; gap: 16px; }
+  .upgrade-react-layer .files-upgrade-modal-comparison { grid-template-columns: 1fr; }
+  .upgrade-react-layer .files-upgrade-modal-title { font-size: 22px; line-height: 28px; }
+}

@@ -1,0 +1,33 @@
+[package]
+name = "figma-observability"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+once_cell = { workspace = true }
+
+# Shutdown signal helper (SIGTERM/SIGINT on Unix).
+tokio = { workspace = true }
+
+# Prometheus metrics exposition.
+metrics = { workspace = true }
+metrics-exporter-prometheus = { workspace = true }
+
+# HTTP middleware + /metrics handler use axum types so each service
+# router can plug them in without converting request models.
+axum = { workspace = true }
+
+# Wallclock for readiness staleness checks.
+chrono = { workspace = true }
+
+# `audit::SecurityEvent` carries a `Uuid` so the structured log
+# entry stays parseable downstream.
+uuid = { workspace = true }

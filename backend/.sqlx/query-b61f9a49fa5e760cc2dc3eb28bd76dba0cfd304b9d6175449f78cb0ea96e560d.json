@@ -1,0 +1,82 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            d.id              AS \"id!: Uuid\",\n            d.name            AS \"name!: String\",\n            d.owner_user_id   AS \"owner_user_id!: Uuid\",\n            d.project_id      AS \"project_id?: Uuid\",\n            d.kind            AS \"kind!: String\",\n            to_char(d.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                              AS \"created_at!: String\",\n            to_char(d.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                              AS \"updated_at!: String\",\n            to_char(d.deleted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                              AS \"deleted_at?: String\",\n            COALESCE(\n                ARRAY(SELECT tag FROM document_tags\n                      WHERE document_id = d.id\n                      ORDER BY tag),\n                ARRAY[]::text[]\n            )                 AS \"tags!: Vec<String>\",\n            (SELECT COUNT(*)::BIGINT FROM document_snapshots\n             WHERE document_id = d.id)\n                              AS \"snapshot_count!: i64\",\n            (SELECT COALESCE(SUM(byte_len), 0)::BIGINT FROM document_snapshots\n             WHERE document_id = d.id)\n                              AS \"storage_bytes!: i64\"\n        FROM documents d\n        WHERE d.workspace_id = $1\n        ORDER BY d.created_at ASC\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!: Uuid",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name!: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "owner_user_id!: Uuid",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "project_id?: Uuid",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "kind!: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at!: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "updated_at!: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "deleted_at?: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "tags!: Vec<String>",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 9,
+        "name": "snapshot_count!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 10,
+        "name": "storage_bytes!: i64",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "b61f9a49fa5e760cc2dc3eb28bd76dba0cfd304b9d6175449f78cb0ea96e560d"
+}

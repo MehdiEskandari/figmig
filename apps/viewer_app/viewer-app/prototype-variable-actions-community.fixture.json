@@ -1,0 +1,381 @@
+{
+  "sourceFile": "Prototyping in figma (Community).fig",
+  "sourceSha256": "e019c848ea1409b5ece9cc5fc5b1f44477feacc385213d858d06124fbd4ae75e",
+  "sourceCommunity": {
+    "title": "Prototyping in figma",
+    "creator": "Kirtanya",
+    "resourceId": "1366386815452042795",
+    "license": "CC BY 4.0"
+  },
+  "sourceActionInventory": {
+    "setVariable": 20,
+    "conditional": 4,
+    "setVariableMode": 0,
+    "notExpression": 0
+  },
+  "sourceRuntimeRoute": {
+    "frameId": "94:1918",
+    "frameName": "Full view with cta",
+    "instanceId": "94:1945",
+    "instanceName": "cart button",
+    "baselineVariantId": "94:2034",
+    "destinationVariantId": "94:2037",
+    "conditionalNodeId": "102:2801",
+    "decrementNodeId": "102:2803"
+  },
+  "variables": [
+    {
+      "id": "85:1483",
+      "name": "added-to-Cart",
+      "collectionId": "61:1481",
+      "resolvedType": "BOOLEAN",
+      "values": [
+        {
+          "modeId": "61:0",
+          "value": {
+            "type": "BOOLEAN",
+            "resolvedType": "BOOLEAN",
+            "boolValue": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "85:1509",
+      "name": "cart-item",
+      "collectionId": "61:1481",
+      "resolvedType": "FLOAT",
+      "values": [
+        {
+          "modeId": "61:0",
+          "value": {
+            "type": "FLOAT",
+            "resolvedType": "FLOAT",
+            "numberValue": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "85:1517",
+      "name": "cartIteamAvailable",
+      "collectionId": "61:1481",
+      "resolvedType": "FLOAT",
+      "values": [
+        {
+          "modeId": "61:0",
+          "value": {
+            "type": "FLOAT",
+            "resolvedType": "FLOAT",
+            "numberValue": 10
+          }
+        }
+      ]
+    }
+  ],
+  "variableCollections": [
+    {
+      "id": "61:1481",
+      "name": "Collection",
+      "modes": [
+        {
+          "id": "61:0",
+          "name": "Mode 1",
+          "sortPosition": "!"
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "94:2034",
+      "name": "added=false",
+      "type": "SYMBOL",
+      "pageId": "94:1407",
+      "prototypeInteractions": [
+        {
+          "id": "85:1508",
+          "event": {
+            "interactionType": "ON_CLICK"
+          },
+          "actions": [
+            {
+              "destinationId": "94:2037",
+              "navigationType": "SWAP_STATE",
+              "connectionType": "INTERNAL_NODE",
+              "transitionType": "SMART_ANIMATE",
+              "transitionDuration": 0.3,
+              "easingType": "INOUT_CUBIC",
+              "easingFunction": [0.42, 0, 0.58, 1],
+              "conditionalBlocks": [
+                {
+                  "condition": {
+                    "type": "EXPRESSION",
+                    "resolvedType": "BOOLEAN",
+                    "expression": {
+                      "function": "EQUALS",
+                      "arguments": [
+                        {
+                          "type": "ALIAS",
+                          "resolvedType": "BOOLEAN",
+                          "aliasId": "85:1483"
+                        },
+                        {
+                          "type": "BOOLEAN",
+                          "resolvedType": "BOOLEAN",
+                          "boolValue": false
+                        }
+                      ]
+                    }
+                  },
+                  "actions": [
+                    {
+                      "destinationId": "94:2037",
+                      "navigationType": "SWAP_STATE",
+                      "connectionType": "SET_VARIABLE",
+                      "variableId": "85:1483",
+                      "variableValue": {
+                        "type": "BOOLEAN",
+                        "resolvedType": "BOOLEAN",
+                        "boolValue": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "connectionType": "SET_VARIABLE",
+              "variableId": "85:1517",
+              "variableValue": {
+                "type": "EXPRESSION",
+                "resolvedType": "FLOAT",
+                "expression": {
+                  "function": "SUBTRACTION",
+                  "arguments": [
+                    {
+                      "type": "ALIAS",
+                      "resolvedType": "FLOAT",
+                      "aliasId": "85:1517"
+                    },
+                    {
+                      "type": "FLOAT",
+                      "resolvedType": "FLOAT",
+                      "numberValue": 1
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "94:2037",
+      "name": "added=true",
+      "type": "SYMBOL",
+      "pageId": "94:1407",
+      "variantProps": [
+        {
+          "defId": "3492566574:4027917334",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "id": "102:2801",
+      "name": "add",
+      "type": "FRAME",
+      "pageId": "94:1407",
+      "prototypeInteractions": [
+        {
+          "id": "85:1510",
+          "event": {
+            "interactionType": "ON_CLICK"
+          },
+          "actions": [
+            {
+              "connectionType": "SET_VARIABLE",
+              "variableId": "85:1509",
+              "variableValue": {
+                "type": "EXPRESSION",
+                "resolvedType": "FLOAT",
+                "expression": {
+                  "function": "ADDITION",
+                  "arguments": [
+                    {
+                      "type": "ALIAS",
+                      "resolvedType": "FLOAT",
+                      "aliasId": "85:1509"
+                    },
+                    {
+                      "type": "FLOAT",
+                      "resolvedType": "FLOAT",
+                      "numberValue": 1
+                    }
+                  ]
+                }
+              },
+              "conditionalBlocks": [
+                {
+                  "condition": {
+                    "type": "EXPRESSION",
+                    "resolvedType": "BOOLEAN",
+                    "expression": {
+                      "function": "GREATER_THAN",
+                      "arguments": [
+                        {
+                          "type": "ALIAS",
+                          "resolvedType": "FLOAT",
+                          "aliasId": "85:1517"
+                        },
+                        {
+                          "type": "FLOAT",
+                          "resolvedType": "FLOAT",
+                          "numberValue": 0
+                        }
+                      ]
+                    }
+                  },
+                  "actions": [
+                    {
+                      "connectionType": "SET_VARIABLE",
+                      "variableId": "85:1509",
+                      "variableValue": {
+                        "type": "EXPRESSION",
+                        "resolvedType": "FLOAT",
+                        "expression": {
+                          "function": "ADDITION",
+                          "arguments": [
+                            {
+                              "type": "ALIAS",
+                              "resolvedType": "FLOAT",
+                              "aliasId": "85:1509"
+                            },
+                            {
+                              "type": "FLOAT",
+                              "resolvedType": "FLOAT",
+                              "numberValue": 1
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "102:2803",
+      "name": "minus",
+      "type": "FRAME",
+      "pageId": "94:1407",
+      "prototypeInteractions": [
+        {
+          "id": "85:1511",
+          "event": {
+            "interactionType": "ON_CLICK"
+          },
+          "actions": [
+            {
+              "connectionType": "CONDITIONAL",
+              "variableId": "85:1509",
+              "variableValue": {
+                "type": "EXPRESSION",
+                "resolvedType": "FLOAT",
+                "expression": {
+                  "function": "SUBTRACTION",
+                  "arguments": [
+                    {
+                      "type": "ALIAS",
+                      "resolvedType": "FLOAT",
+                      "aliasId": "85:1509"
+                    },
+                    {
+                      "type": "FLOAT",
+                      "resolvedType": "FLOAT",
+                      "numberValue": 1
+                    }
+                  ]
+                }
+              },
+              "conditionalBlocks": [
+                {
+                  "condition": {
+                    "type": "EXPRESSION",
+                    "resolvedType": "BOOLEAN",
+                    "expression": {
+                      "function": "GREATER_THAN",
+                      "arguments": [
+                        {
+                          "type": "ALIAS",
+                          "resolvedType": "FLOAT",
+                          "aliasId": "85:1509"
+                        },
+                        {
+                          "type": "FLOAT",
+                          "resolvedType": "FLOAT",
+                          "numberValue": 1
+                        }
+                      ]
+                    }
+                  },
+                  "actions": [
+                    {
+                      "connectionType": "SET_VARIABLE",
+                      "variableId": "85:1509",
+                      "variableValue": {
+                        "type": "EXPRESSION",
+                        "resolvedType": "FLOAT",
+                        "expression": {
+                          "function": "SUBTRACTION",
+                          "arguments": [
+                            {
+                              "type": "ALIAS",
+                              "resolvedType": "FLOAT",
+                              "aliasId": "85:1509"
+                            },
+                            {
+                              "type": "FLOAT",
+                              "resolvedType": "FLOAT",
+                              "numberValue": 1
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "actions": [
+                    {
+                      "connectionType": "SET_VARIABLE",
+                      "variableId": "85:1483",
+                      "variableValue": {
+                        "type": "BOOLEAN",
+                        "resolvedType": "BOOLEAN",
+                        "boolValue": false
+                      }
+                    }
+                  ]
+                },
+                {
+                  "actions": [
+                    {
+                      "connectionType": "SET_VARIABLE"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

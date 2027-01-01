@@ -1,0 +1,1 @@
+export const TYPOGRAPHY_CORE_ICONS: Readonly<Record<string,{readonly viewBox:string;readonly paths:ReadonlyArray<Readonly<{d:string;fill?:string;fillRule?:"evenodd"|"nonzero";clipRule?:"evenodd"|"nonzero"}>>}>>;

@@ -1,0 +1,23 @@
+export const developmentAccounts = [
+      { email: 'qa01-130951@example.local', role: 'editor', unread: '2' },
+      { email: 'qa02-130951@example.local', role: 'viewer', unread: '0' },
+      { email: 'qa03-130951@example.local', role: 'admin', unread: '2' },
+      { email: 'qa04-130951@example.local', role: 'editor', unread: '4' },
+      { email: 'qa05-130951@example.local', role: 'viewer', unread: '2' },
+      { email: 'qa06-130951@example.local', role: 'admin', unread: 'varies' },
+      { email: 'qa07-130951@example.local', role: 'editor', unread: 'varies' },
+      { email: 'qa08-130951@example.local', role: 'viewer', unread: 'varies' },
+      { email: 'qa09-130951@example.local', role: 'admin', unread: 'varies' },
+      { email: 'qa10-130951@example.local', role: 'editor', unread: 'varies' },
+      { email: 'qa11-130951@example.local', role: 'viewer', unread: 'varies' },
+      { email: 'qa12-130951@example.local', role: 'admin', unread: 'varies' },
+      { email: 'qa13-130951@example.local', role: 'editor', unread: 'varies' },
+      { email: 'qa14-130951@example.local', role: 'viewer', unread: 'varies' },
+      { email: 'qa15-130951@example.local', role: 'admin', unread: 'varies' },
+      { email: 'qa16-130951@example.local', role: 'editor', unread: 'varies' },
+      { email: 'qa17-130951@example.local', role: 'viewer', unread: 'varies' },
+      { email: 'qa18-130951@example.local', role: 'admin', unread: 'varies' },
+      { email: 'qa19-130951@example.local', role: 'editor', unread: 'varies' },
+      { email: 'qa20-130951@example.local', role: 'viewer', unread: 'varies' },
+    ];
+export const developmentPassword = "TestPass123!";

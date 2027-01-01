@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "deviceName": "Android Large",
+  "archived": true,
+  "framePreset": {
+    "width": 360,
+    "height": 800
+  },
+  "scaleFactor": 3,
+  "imageSize": {
+    "width": 1179,
+    "height": 2490
+  },
+  "offset": {
+    "x": 15,
+    "y": 15
+  },
+  "styles": [
+    {
+      "presetIdentifier": "GOOGLE_ANDROID_L_SILVER",
+      "styleName": "Silver",
+      "frame": "frame-silver@3x.png",
+      "frameSha256": "10f6bfdbf706b7564cda6d4cbc94e97366271616abd10ff53298521a93421764",
+      "thumbnail": "thumbnail-silver.png",
+      "thumbnailSha256": "56a77a752aadb9103d32801545f82f52a288d36453b7380ea9d00536f1684a1f"
+    },
+    {
+      "presetIdentifier": "GOOGLE_ANDROID_L_GREY",
+      "styleName": "Grey",
+      "frame": "frame-grey@3x.png",
+      "frameSha256": "6f77cfb5e7c5da0ceaa6d2f4122d8071cf97fca83121dc71a3097bc1a1e1018f",
+      "thumbnail": "thumbnail-grey.png",
+      "thumbnailSha256": "c39ccf3000806bfb07cdaca804d8c3d7e75052ca6fcf03bcbb5b80de7a055ba1"
+    }
+  ],
+  "hitTarget": {
+    "path": "hit-target.svg",
+    "sha256": "e05edd1c8141ebabef64fae0404439ae80421baa08b99b4d8a77e6ab89a6d92c"
+  },
+  "source": {
+    "project": "Figmig",
+    "generator": "scripts/generate-android-large.mjs"
+  }
+}

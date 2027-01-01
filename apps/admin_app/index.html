@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Product Admin · Figmig Viewer</title>
+    <script>
+      (function () {
+        document.documentElement.dataset.adminGate = 'checking';
+        // Remove credentials written by older builds. The application stays
+        // visually gated until admin.js verifies the HttpOnly session cookie.
+        try {
+          window.localStorage.removeItem('figma.admin_session');
+          window.localStorage.removeItem('figma.admin_token');
+        } catch (_) {}
+      })();
+    </script>
+    <link rel="stylesheet" href="./admin.css?v=20260727-parity-corpus-v2" />
+  </head>
+  <body>
+    <div id="app" class="admin-app" data-state="ready">
+      <aside id="adminSidebar" class="admin-sidebar" aria-label="Product admin navigation">
+        <div class="admin-sidebar-header">
+          <a class="admin-brand" href="/admin/" aria-label="Product admin home">
+            <span class="admin-brand-mark">A</span>
+            <span>
+              <strong>Product Admin</strong>
+              <small>Owner-only stage</small>
+            </span>
+          </a>
+          <button id="adminNavClose" class="admin-icon-button admin-nav-close" type="button" aria-label="Close navigation">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m7 7 10 10M17 7 7 17"></path>
+            </svg>
+          </button>
+        </div>
+        <nav class="admin-nav">
+          <p class="admin-nav-section">Operate</p>
+          <button class="admin-nav-item is-active" type="button" data-admin-view="overview">
+            <span class="admin-nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="m4 11 8-7 8 7v9h-5v-6H9v6H4z"></path></svg>
+            </span>
+            <span>Overview</span>
+          </button>
+          <button class="admin-nav-item" type="button" data-admin-view="users">
+            <span class="admin-nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3"></circle><path d="M5.5 20a6.5 6.5 0 0 1 13 0"></path></svg>
+            </span>
+            <span>Users</span>
+          </button>
+          <button class="admin-nav-item" type="button" data-admin-view="organizations">
+            <span class="admin-nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M5 20V7l7-3 7 3v13M9 10h.01M15 10h.01M9 14h.01M15 14h.01M9 18h6"></path></svg>
+            </span>
+            <span>Organizations</span>
+          </button>
+          <button class="admin-nav-item" type="button" data-admin-view="workspaces">
+            <span class="admin-nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"></rect><rect x="14" y="4" width="6" height="6" rx="1"></rect><rect x="4" y="14" width="6" height="6" rx="1"></rect><rect x="14" y="14" width="6" height="6" rx="1"></rect></svg>
+            </span>
+            <span>Workspaces</span>
+          </button>
+          <button class="admin-nav-item" type="button" data-admin-view="projects">
+            <span class="admin-nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M3.5 7.5h6l2-2h9v13h-17z"></path></svg>
+            </span>
+            <span>Projects</span>
+          </button>
+          <button class="admin-nav-item" type="button" data-admin-view="documents">
+            <span class="admin-nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M6 3.5h8l4 4v13H6zM14 3.5v4h4M9 12h6M9 16h6"></path></svg>
+            </span>
+            <span>Documents</span>
+          </button>
+          <button class="admin-nav-item" type="button" data-admin-view="jobs">
+            <span class="admin-nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"></path></svg>
+            </span>
+            <span>Jobs</span>
+          </button>
+          <button class="admin-nav-item" type="button" data-admin-view="access">
+            <span class="admin-nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M4 8h13M14 5l3 3-3 3M20 16H7M10 13l-3 3 3 3"></path></svg>
+            </span>
+            <span>Access</span>
+          </button>
+          <p class="admin-nav-section">Inspect</p>
+          <button class="admin-nav-item" type="button" data-admin-view="maturity">
+            <span class="admin-nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-7M22 19V3"></path></svg>
+            </span>
+            <span>Product Health</span>
+          </button>
+          <button class="admin-nav-item" type="button" data-admin-view="coverage">
+            <span class="admin-nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"></path><path d="M7 4v4M14 10v4M18 16v4"></path></svg>
+            </span>
+            <span>Parity / Coverage</span>
+          </button>
+          <button id="parityOpsNavItem" class="admin-nav-item" type="button" data-admin-view="parity" hidden>
+            <span class="admin-nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"></circle><circle cx="12" cy="12" r="2"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path></svg>
+            </span>
+            <span>Parity Ops</span>
+          </button>
+          <button class="admin-nav-item" type="button" data-admin-view="audit">
+            <span class="admin-nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"></path></svg>
+            </span>
+            <span>Audit Log</span>
+          </button>
+          <button class="admin-nav-item" type="button" data-admin-view="security">
+            <span class="admin-nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.7 2.8 8.2 7 10 4.2-1.8 7-5.3 7-10V6z"></path><path d="m9 12 2 2 4-4"></path></svg>
+            </span>
+            <span>Security</span>
+          </button>
+          <p class="admin-nav-section">Configure</p>
+          <button class="admin-nav-item" type="button" data-admin-view="settings">
+            <span class="admin-nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"></path></svg>
+            </span>
+            <span>Settings</span>
+          </button>
+        </nav>
+        <div class="admin-sidebar-card">
+          <strong>Owner operations console</strong>
+          <span>Global controls are separate from workspace roles. Every mutation requires an explicit action and lands in the owner audit log.</span>
+          <span id="adminSidebarLiveState" class="admin-sidebar-live">
+            <i aria-hidden="true"></i>
+            Connecting to operations
+          </span>
+          <div class="admin-sidebar-links">
+            <a href="/files/">Open files app</a>
+            <a href="/design/">Open design app</a>
+          </div>
+        </div>
+      </aside>
+      <button id="adminNavBackdrop" class="admin-nav-backdrop" type="button" tabindex="-1" aria-label="Close navigation" aria-hidden="true"></button>
+
+      <main class="admin-main">
+        <header class="admin-topbar">
+          <div class="admin-topbar-heading">
+            <button
+              id="adminNavToggle"
+              class="admin-icon-button admin-nav-toggle"
+              type="button"
+              aria-controls="adminSidebar"
+              aria-expanded="false"
+              aria-label="Open navigation"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 7h16M4 12h16M4 17h16"></path>
+              </svg>
+            </button>
+            <div class="admin-topbar-copy">
+              <p id="adminPageEyebrow" class="admin-eyebrow">Product operations</p>
+              <h1 id="adminPageTitle">Owner overview</h1>
+              <p id="adminPageDescription" class="admin-page-description">
+                Product-wide accounts, workspaces, content, jobs, and security controls in one audited console.
+              </p>
+            </div>
+          </div>
+          <div class="admin-topbar-actions">
+            <button
+              id="quickActionButton"
+              class="admin-button admin-button--primary admin-topbar-action"
+              type="button"
+              aria-keyshortcuts="Control+K Meta+K"
+            >
+              <svg class="admin-button-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="4" y="4" width="6" height="6" rx="1.5"></rect>
+                <rect x="14" y="4" width="6" height="6" rx="1.5"></rect>
+                <rect x="4" y="14" width="6" height="6" rx="1.5"></rect>
+                <rect x="14" y="14" width="6" height="6" rx="1.5"></rect>
+              </svg>
+              <span class="admin-button-label">Quick action</span>
+              <kbd id="adminQuickActionShortcut" class="admin-shortcut-hint">⌘K</kbd>
+            </button>
+            <button id="refreshButton" class="admin-button admin-button--secondary admin-topbar-action admin-topbar-action--icon-mobile" type="button">
+              <svg class="admin-button-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20 7v5h-5M4 17v-5h5"></path>
+                <path d="M7.2 7.2A7 7 0 0 1 19 11M5 13a7 7 0 0 0 11.8 3.8"></path>
+              </svg>
+              <span class="admin-button-label">Refresh overview</span>
+            </button>
+            <button id="lockButton" class="admin-button admin-button--ghost admin-topbar-action admin-topbar-action--icon-mobile" type="button" aria-label="Logout">
+              <svg class="admin-button-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M10 5H5v14h5M14 8l4 4-4 4M8 12h10"></path>
+              </svg>
+              <span class="admin-button-label">Logout</span>
+            </button>
+          </div>
+        </header>
+
+        <section id="statusBanner" class="admin-status" role="status" hidden></section>
+
+        <section id="overviewView" class="admin-view" data-admin-view-panel="overview">
+          <div id="overviewConsole" class="admin-console-view" aria-live="polite">
+            <section class="admin-panel admin-loading-panel">Loading product operations…</section>
+          </div>
+        </section>
+
+        <section id="maturityView" class="admin-view" data-admin-view-panel="maturity" hidden>
+          <div id="maturityDashboard" class="maturity-dashboard" aria-live="polite">
+            <section class="maturity-hero">
+              <div class="maturity-hero-copy">
+                <div class="maturity-live-row">
+                  <span id="maturityLiveBadge" class="maturity-live-badge">
+                    <i aria-hidden="true"></i>
+                    Connecting
+                  </span>
+                  <span id="maturityFreshness" class="admin-muted">Loading audit metadata…</span>
+                </div>
+                <p class="admin-eyebrow">Proof-gated product readiness</p>
+                <h2>Know what is proven, stale, and still unknown.</h2>
+                <p>
+                  Exact Figma parity stays unscored until every weighted domain has fresh, atomic evidence
+                  across UI states, visuals, behavior, persistence, accessibility, performance, and reliability.
+                </p>
+              </div>
+              <div class="maturity-hero-meta">
+                <div>
+                  <span>Exact Figma parity</span>
+                  <strong id="maturityExactParity">—</strong>
+                </div>
+                <div>
+                  <span>Full-spectrum evidence</span>
+                  <strong id="maturityMeasurementCoverage">—</strong>
+                </div>
+                <div>
+                  <span>Audited model snapshot</span>
+                  <strong id="maturityVerifiedDate">—</strong>
+                </div>
+                <div>
+                  <span>Next data refresh</span>
+                  <strong id="maturityRefreshCountdown">Waiting…</strong>
+                </div>
+              </div>
+            </section>
+
+            <section id="maturityInlineStatus" class="maturity-inline-status" role="status" hidden></section>
+            <section id="maturityEvidenceNotice" class="maturity-evidence-notice" role="status" hidden></section>
+
+            <section class="admin-panel maturity-truth-panel" aria-labelledby="maturityTruthTitle">
+              <div class="admin-panel-header maturity-panel-header">
+                <div>
+                  <p class="admin-eyebrow">Primary KPI and guardrails</p>
+                  <h2 id="maturityTruthTitle">Measured Figma parity</h2>
+                  <p>Unknown scope stays in the denominator. Stale proof and green-but-old tests never count as current parity.</p>
+                </div>
+                <button id="maturityRefreshEvidenceButton" class="admin-button admin-button--secondary" type="button" data-maturity-action="refresh-evidence">
+                  Run fresh checks
+                </button>
+              </div>
+              <div id="maturityMeasurementCards" class="maturity-truth-grid" aria-label="Proof-gated Figma parity metrics">
+                <article class="maturity-loading-card">Loading proof-gated metrics…</article>
+              </div>
+            </section>
+
+            <section class="maturity-section-intro" aria-labelledby="maturityAuditScoresTitle">
+              <div>
+                <p class="admin-eyebrow">Planning model</p>
+                <h2 id="maturityAuditScoresTitle">Audited implementation maturity</h2>
+                <p>These weighted estimates help prioritize work. They are dated assessments, not measured live-Figma parity.</p>
+              </div>
+            </section>
+
+            <section id="maturityScoreCards" class="maturity-score-grid" aria-label="Audited product maturity model scores">
+              <article class="maturity-loading-card">Loading audited capability scores…</article>
+            </section>
+
+            <section class="admin-panel maturity-health-panel">
+              <div class="admin-panel-header maturity-panel-header">
+                <div>
+                  <p class="admin-eyebrow">Operational guardrail</p>
+                  <h2>Runtime health</h2>
+                  <p>Polled from the API. Uptime is reported separately and never increases either parity or maturity.</p>
+                </div>
+                <span id="maturityHealthUpdated" class="admin-muted">Not checked yet</span>
+              </div>
+              <div id="maturityHealthSummary" class="maturity-health-grid">
+                <article class="maturity-loading-card">Checking API health…</article>
+              </div>
+              <div id="maturityHealthDependencies" class="maturity-dependency-list"></div>
+            </section>
+
+            <section class="admin-panel maturity-capabilities-panel">
+              <div class="admin-panel-header maturity-panel-header">
+                <div>
+                  <p class="admin-eyebrow">Audited model breakdown</p>
+                  <h2 id="maturityCapabilityTitle">Capability scorecard</h2>
+                  <p id="maturityCapabilityDescription">Loading selected goal…</p>
+                </div>
+                <div id="maturityGoalTabs" class="maturity-goal-tabs" aria-label="Score target"></div>
+              </div>
+              <div id="maturityCapabilityToolbar" class="maturity-capability-toolbar admin-directory-filter-bar">
+                <div class="admin-search admin-filter-grow admin-directory-search">
+                  <label for="maturityCapabilitySearch">Find a capability</label>
+                  <div class="admin-directory-search-control">
+                    <span aria-hidden="true">
+                      <svg class="admin-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.6-3.6"></path></svg>
+                    </span>
+                    <input
+                      id="maturityCapabilitySearch"
+                      class="admin-input"
+                      type="search"
+                      placeholder="Capability, evidence, blocker, or next proof…"
+                      autocomplete="off"
+                      spellcheck="false"
+                    />
+                    <button id="maturityCapabilitySearchClear" class="admin-directory-search-clear" type="button" data-maturity-filter-clear="query" aria-label="Clear capability search" hidden>
+                      <svg class="admin-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m7 7 10 10M17 7 7 17"></path></svg>
+                    </button>
+                  </div>
+                </div>
+                <label class="admin-filter-field maturity-capability-status-field">
+                  <span>Status</span>
+                  <select id="maturityStatusFilter" class="admin-select" aria-label="Capability status">
+                    <option value="all">All statuses</option>
+                    <option value="operational">Operational</option>
+                    <option value="substantial">Substantial</option>
+                    <option value="partial">Partial</option>
+                    <option value="shell">Shell</option>
+                    <option value="unavailable">Unavailable</option>
+                    <option value="unverified">Unverified</option>
+                  </select>
+                </label>
+                <button id="maturityCapabilityFiltersReset" class="admin-button admin-button--ghost admin-filter-reset admin-directory-filter-reset" type="button" data-maturity-filter-clear="all" disabled>
+                  <svg class="admin-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m7 7 10 10M17 7 7 17"></path></svg>
+                  <span>Reset</span>
+                </button>
+                <div id="maturityCapabilityFilterStatus" class="admin-directory-filter-status" data-active-filter-count="0"></div>
+              </div>
+              <div id="maturityCapabilityList" class="maturity-capability-list">
+                <div class="admin-empty">Loading capabilities…</div>
+              </div>
+            </section>
+
+            <div class="maturity-two-column">
+              <section class="admin-panel">
+                <div class="admin-panel-header maturity-panel-header">
+                  <div>
+                    <p class="admin-eyebrow">Highest leverage</p>
+                    <h2>Top blockers</h2>
+                    <p>Ranked by blocker severity multiplied by the selected goal weight.</p>
+                  </div>
+                </div>
+                <div id="maturityBlockerList" class="maturity-blocker-list">
+                  <div class="admin-empty">Loading blockers…</div>
+                </div>
+              </section>
+
+              <section class="admin-panel">
+                <div class="admin-panel-header maturity-panel-header">
+                  <div>
+                    <p class="admin-eyebrow">Automation guardrail</p>
+                    <h2>Validation evidence</h2>
+                    <p>Only fresh automatic results count toward readiness. Recorded results remain visible when stale, but do not unlock parity.</p>
+                  </div>
+                  <div class="maturity-validation-summary">
+                    <span id="maturityAutomationState" class="maturity-automation-state is-running"><i aria-hidden="true"></i>Connecting</span>
+                    <span id="maturityValidationSummary" class="admin-muted">Loading</span>
+                  </div>
+                </div>
+                <div id="maturityValidationList" class="maturity-validation-list">
+                  <div class="admin-empty">Loading validation…</div>
+                </div>
+              </section>
+            </div>
+
+            <section class="admin-panel">
+              <div class="admin-panel-header maturity-panel-header">
+                <div>
+                  <p class="admin-eyebrow">Transparent methodology</p>
+                  <h2>How each number is calculated</h2>
+                  <p>Measured parity, audited maturity, validation freshness, and runtime health remain separate.</p>
+                </div>
+              </div>
+              <div id="maturityMethodology" class="maturity-methodology">
+                <div class="admin-empty">Loading methodology…</div>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <section id="usersView" class="admin-view" data-admin-view-panel="users" hidden>
+          <div id="usersConsole" class="admin-console-view" aria-live="polite"></div>
+        </section>
+
+        <section id="organizationsView" class="admin-view" data-admin-view-panel="organizations" hidden>
+          <div id="organizationsConsole" class="admin-console-view" aria-live="polite"></div>
+        </section>
+
+        <section id="workspacesView" class="admin-view" data-admin-view-panel="workspaces" hidden>
+          <div id="workspacesConsole" class="admin-console-view" aria-live="polite"></div>
+        </section>
+
+        <section id="projectsView" class="admin-view" data-admin-view-panel="projects" hidden>
+          <div id="projectsConsole" class="admin-console-view" aria-live="polite"></div>
+        </section>
+
+        <section id="documentsView" class="admin-view" data-admin-view-panel="documents" hidden>
+          <div id="documentsConsole" class="admin-console-view" aria-live="polite"></div>
+        </section>
+
+        <section id="jobsView" class="admin-view" data-admin-view-panel="jobs" hidden>
+          <div id="jobsConsole" class="admin-console-view" aria-live="polite"></div>
+        </section>
+
+        <section id="accessView" class="admin-view" data-admin-view-panel="access" hidden>
+          <div id="accessConsole" class="admin-console-view" aria-live="polite"></div>
+        </section>
+
+        <section id="auditView" class="admin-view" data-admin-view-panel="audit" hidden>
+          <div id="auditConsole" class="admin-console-view" aria-live="polite"></div>
+        </section>
+
+        <section id="securityView" class="admin-view" data-admin-view-panel="security" hidden>
+          <div id="securityConsole" class="admin-console-view" aria-live="polite"></div>
+        </section>
+
+        <section id="settingsView" class="admin-view" data-admin-view-panel="settings" hidden>
+          <div id="settingsConsole" class="admin-settings" aria-live="polite">
+            <section class="admin-panel admin-loading-panel">Loading product settings…</section>
+          </div>
+        </section>
+
+        <section id="coverageView" class="admin-view" data-admin-view-panel="coverage" hidden>
+          <div id="parityCoverageConsole" aria-live="polite">
+            <section class="admin-panel admin-loading-panel">Loading parity coverage evidence…</section>
+          </div>
+        </section>
+
+        <section id="parityView" class="admin-view" data-admin-view-panel="parity" hidden>
+          <div id="parityOpsConsole" class="parity-ops-console" aria-live="polite"></div>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="adminModal" class="admin-modal" aria-labelledby="adminModalTitle">
+      <form id="adminModalForm" class="admin-modal-shell" method="dialog">
+        <header class="admin-modal-header">
+          <div>
+            <p id="adminModalEyebrow" class="admin-eyebrow">Owner action</p>
+            <h2 id="adminModalTitle">Action</h2>
+            <p id="adminModalDescription"></p>
+          </div>
+          <button class="admin-icon-button" type="button" data-admin-modal-close aria-label="Close modal">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m7 7 10 10M17 7 7 17"></path>
+            </svg>
+          </button>
+        </header>
+        <div id="adminModalBody" class="admin-modal-body"></div>
+        <footer id="adminModalFooter" class="admin-modal-footer"></footer>
+      </form>
+    </dialog>
+
+    <div id="adminToastRegion" class="admin-toast-region" aria-live="polite" aria-atomic="true"></div>
+
+    <script src="./admin-icons.js"></script>
+    <script src="./maturity-model.js"></script>
+    <script src="./maturity-dashboard.js?v=20260810-proof-gated-measurement"></script>
+    <script src="./parity-coverage-model.js?v=20260727-parity-corpus-v2"></script>
+    <script src="./parity-coverage-dashboard.js?v=20260727-parity-corpus-v3"></script>
+    <script src="./parity-ops-dashboard.js?v=20260715-current-chat-v2"></script>
+    <script src="./settings-dashboard.js?v=20260715-owner-settings-v1"></script>
+    <script src="./admin.js?v=20260727-parity-corpus-v2"></script>
+  </body>
+</html>

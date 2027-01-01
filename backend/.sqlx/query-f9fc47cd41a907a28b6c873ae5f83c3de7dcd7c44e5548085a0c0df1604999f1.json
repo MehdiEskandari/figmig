@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO documents (id, workspace_id, project_id, name, owner_user_id, storage_bucket)\n        VALUES ($1, $2, $3, $4, $5, 'figma-docs')\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f9fc47cd41a907a28b6c873ae5f83c3de7dcd7c44e5548085a0c0df1604999f1"
+}

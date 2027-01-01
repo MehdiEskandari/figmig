@@ -1,0 +1,41 @@
+.workspace-people-page { min-width: 0; }
+.workspace-people-page .admin-people-actions { flex-wrap: wrap; gap: 12px; }
+.workspace-people-page .admin-people-actions > span { font-size: 12px; }
+.workspace-people-page .admin-table-toolbar { gap: 12px; flex-wrap: wrap; }
+.people-toolbar > label:not(.admin-search-field) { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.workspace-people-page select { background: var(--files-bg-elevated); color: var(--files-text); border: 1px solid var(--files-line-strong); border-radius: 6px; padding: 6px; }
+.people-table-scroll { width: 100%; max-width: 100%; overflow: auto; }
+.people-table-scroll .admin-table { min-width: 760px; }
+.people-table-scroll .admin-table-head > div { display: flex; align-items: center; gap: 8px; }
+.people-table-scroll .admin-checkbox { display: inline-flex; flex: 0 0 16px; align-items: center; justify-content: center; padding: 0; }
+.people-table-scroll .admin-checkbox[aria-checked="true"] { background: #0d99ff; border-color: #0d99ff; color: white; }
+.people-table-scroll .admin-checkbox:disabled { opacity: .3; cursor: default; }
+.people-table-scroll .admin-person-copy > span { color: var(--files-ink-secondary); overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+.people-table-scroll .is-bulk-selected { background: var(--files-blue-soft); }
+.people-table-scroll [role="cell"] { min-width: 0; overflow-wrap: anywhere; }
+.people-empty { padding: 24px; color: var(--files-text-muted); }
+.people-error, .people-roster-modal [role="alert"] { color: #e44848; }
+.people-bulk-bar { position: sticky; bottom: 12px; display: flex; align-items: center; flex-wrap: wrap; gap: 16px; padding: 12px; margin: 16px 0; background: var(--files-bg-elevated); border: 1px solid var(--files-line-strong); border-radius: 8px; }
+.people-bulk-bar label { display: flex; gap: 8px; align-items: center; }
+.people-group-create { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; padding: 16px; margin-bottom: 16px; border: 1px solid var(--files-line-strong); border-radius: 8px; }
+.people-group-create label { display: grid; gap: 8px; min-width: 0; flex: 1; }
+.people-group-create input { width: 100%; padding: 8px; box-sizing: border-box; border: 1px solid var(--files-line-strong); border-radius: 4px; color: inherit; background: var(--files-bg-elevated); }
+.people-group-actions { display: flex; gap: 12px; font-size: 11px; }
+.workspace-people-page .admin-user-groups-empty img { width: 240px; max-width: 100%; }
+.people-roster-modal { width: min(560px, 92vw); }
+.people-roster-modal .admin-search-field { width: 100%; }
+.people-roster-list { max-height: 45vh; overflow: auto; }
+.people-roster-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--files-line-strong); }
+.people-roster-row > span { display: grid; min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.people-roster-row small { color: var(--files-text-muted); }
+.people-roster-footer { display: flex; justify-content: end; margin-top: 16px; }
+.workspace-people-page button:focus-visible { outline: 2px solid #0d99ff; outline-offset: 2px; }
+.member-online-pulse { display: inline-block; width: 8px; height: 8px; margin: 0 4px; border-radius: 50%; background: #2dbb6a; }
+@media (max-width: 700px) { .workspace-people-page .admin-console-header { height: auto; } .workspace-people-page .admin-console-header-inner { flex-wrap: wrap; gap: 12px; padding: 16px 0; } .workspace-people-page .admin-people-actions { margin-left: 0; } .people-group-create label { flex-basis: 100%; } }
+.workspace-people-page .admin-table--people .admin-table-head,
+.workspace-people-page .admin-table--people .admin-table-row { grid-template-columns: minmax(260px, 2fr) 120px 120px 150px 80px; }
+.workspace-people-page .admin-table--groups .admin-table-head,
+.workspace-people-page .admin-table--groups .admin-table-row { grid-template-columns: minmax(150px, 1fr) minmax(190px, 2fr) 90px 130px 160px; }
+.workspace-people-page .admin-seat-type-badge { color: inherit; }
+.workspace-people-page .admin-row-actions .admin-icon-button:first-child { opacity: 1; }
+.workspace-people-page .people-group-actions button { white-space: nowrap; padding: 6px; }

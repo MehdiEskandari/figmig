@@ -1,0 +1,6 @@
+{
+  "reference": "Accepted Position production source before Layout cutover",
+  "sourceSha256": "fa91029366cf771c30fd688c2f92f5a4beecb2c01c78afd99f2ce14c6ee5aaeb",
+  "functionSha256": "a195321c3490dd33f42ac2e83c77e98e997c73b39b3bad6257dfb7f4b3d553cd",
+  "source": "function gridTrackReorderDestination(drag, clientY) {\n      const rows = Array.from(el.inspectorBody?.querySelectorAll(`[data-grid-track-row][data-grid-track-axis=\"${drag.axis}\"]`) || []);\n      if (!rows.length) return null;\n      let insertionIndex = rows.length;\n      for (let index = 0; index < rows.length; index += 1) {\n        const rect = rows[index].getBoundingClientRect();\n        if (clientY <= rect.bottom) {\n          insertionIndex = index;\n          break;\n        }\n      }\n      let toIndex = insertionIndex;\n      if (drag.index < insertionIndex) {\n        toIndex -= 1;\n      }\n      toIndex = utils.clamp(toIndex, 0, rows.length - 1);\n      return {\n        rows,\n        toIndex,\n        targetRow: rows[toIndex],\n        placement: toIndex < drag.index ? 'before' : 'after',\n      };\n    }"
+}

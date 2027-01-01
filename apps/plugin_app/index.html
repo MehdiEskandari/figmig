@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Plugin Host — Figmig</title>
+  <!--
+    Plugin host (M0+).
+
+    URL contract:
+      /plugins/?manifest=<absolute-url-of-plugin-manifest.json>
+
+    Manifest contract (validated client-side):
+      {
+        "name":       "string",        required
+        "version":    "string",        required (semver-ish)
+        "entry_html": "string (URL)",  required, must be absolute http(s)
+        "permissions": ["string", ...] required (may be empty array)
+      }
+
+    Render strategy:
+      A single sandboxed <iframe> pointing at the manifest's entry_html.
+      `sandbox="allow-scripts"` — JS runs, BUT the iframe has a null
+      origin (no allow-same-origin), so it can't read figma's
+      localStorage, sessionStorage, or cookies, and cross-origin
+      `postMessage` is the only ambient escape hatch.
+
+    Messaging:
+      The iframe can `parent.postMessage({type:"figma:plugin", action, payload}, "*")`
+      and we'll log it. M0 doesn't dispatch capabilities — that's M16+ work.
+      We always validate the message shape before logging so a malicious
+      plugin can't blow up the host with a malformed payload.
+  -->
+  <style>
+    :root {
+      --surface-primary: #1f1f1f;
+      --surface-secondary: #2a2a2a;
+      --text-primary: #ececec;
+      --text-secondary: #9a9a9a;
+      --text-tertiary: #6a6a6a;
+      --border-light: rgba(255, 255, 255, 0.1);
+      --error: #e07a7a;
+    }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      height: 100%;
+      background: var(--surface-primary);
+      color: var(--text-primary);
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      font-size: 13px;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+
+    .root {
+      height: 100vh;
+      display: grid;
+      grid-template-rows: 32px 1fr;
+    }
+    .titlebar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 12px;
+      background: var(--surface-secondary);
+      border-bottom: 1px solid var(--border-light);
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+    .titlebar .name {
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+    .titlebar .version {
+      color: var(--text-tertiary);
+    }
+    .titlebar .permission-pill {
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-secondary);
+      font-size: 11px;
+    }
+
+    .stage {
+      position: relative;
+      background: #111;
+    }
+    .plugin-iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: #fff;
+    }
+    .placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 12px;
+      padding: 24px;
+      color: var(--text-secondary);
+      text-align: center;
+    }
+    .placeholder .heading {
+      font-size: 14px;
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+    .placeholder.error {
+      color: var(--error);
+    }
+    .placeholder code {
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-primary);
+    }
+  </style>
+</head>
+<body>
+  <div class="root">
+    <div class="titlebar" id="titlebar">
+      <span class="name" id="title-name">Plugin host</span>
+      <span class="version" id="title-version"></span>
+      <span style="flex:1"></span>
+      <span class="version" id="title-permissions"></span>
+    </div>
+    <div class="stage" id="stage">
+      <div class="placeholder" id="placeholder">
+        <div class="heading">Loading plugin manifest…</div>
+        <div>Open with <code>?manifest=&lt;url&gt;</code> to load a plugin.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // ---------------------------------------------------------------
+      // Manifest helpers.
+      // ---------------------------------------------------------------
+
+      function parseManifestUrl() {
+        const params = new URLSearchParams(window.location.search);
+        const raw = params.get("manifest");
+        if (!raw) return null;
+        try {
+          // Resolve relative against this document so dev URLs like
+          // `?manifest=/jobs/abc/plugin.json` work too.
+          return new URL(raw, window.location.href).toString();
+        } catch (err) {
+          return null;
+        }
+      }
+
+      function parsePlaceholderPluginName() {
+        const params = new URLSearchParams(window.location.search);
+        const raw = params.get("name");
+        const name = String(raw || "").trim();
+        return name || null;
+      }
+
+      function isAbsoluteHttpUrl(value) {
+        if (typeof value !== "string") return false;
+        try {
+          const u = new URL(value);
+          return u.protocol === "http:" || u.protocol === "https:";
+        } catch (err) {
+          return false;
+        }
+      }
+
+      function validateManifest(manifest) {
+        const errors = [];
+        if (!manifest || typeof manifest !== "object") {
+          return ["manifest must be a JSON object"];
+        }
+        if (typeof manifest.name !== "string" || manifest.name.trim() === "") {
+          errors.push("`name` must be a non-empty string");
+        }
+        if (typeof manifest.version !== "string" || manifest.version.trim() === "") {
+          errors.push("`version` must be a non-empty string");
+        }
+        if (!isAbsoluteHttpUrl(manifest.entry_html)) {
+          errors.push("`entry_html` must be an absolute http(s) URL");
+        }
+        if (!Array.isArray(manifest.permissions)) {
+          errors.push("`permissions` must be an array of strings");
+        } else if (!manifest.permissions.every((p) => typeof p === "string")) {
+          errors.push("each `permissions[]` entry must be a string");
+        }
+        return errors;
+      }
+
+      // ---------------------------------------------------------------
+      // DOM rendering.
+      // ---------------------------------------------------------------
+
+      function setPlaceholder(html, opts) {
+        const el = document.getElementById("placeholder");
+        el.innerHTML = html;
+        el.classList.toggle("error", !!(opts && opts.error));
+        el.style.display = "";
+      }
+
+      function clearPlaceholder() {
+        const el = document.getElementById("placeholder");
+        if (el && el.parentNode) el.parentNode.removeChild(el);
+      }
+
+      function setTitle(manifest) {
+        document.getElementById("title-name").textContent = manifest.name;
+        document.getElementById("title-version").textContent =
+          "v" + manifest.version;
+        const perms = manifest.permissions || [];
+        document.getElementById("title-permissions").textContent =
+          perms.length
+            ? perms.length === 1
+              ? "1 permission"
+              : perms.length + " permissions"
+            : "no permissions";
+        document.title = manifest.name + " — Plugin host";
+      }
+
+      function renderPluginIframe(manifest) {
+        const stage = document.getElementById("stage");
+        const iframe = document.createElement("iframe");
+        iframe.className = "plugin-iframe";
+        iframe.src = manifest.entry_html;
+        // Hard-locked sandbox. `allow-scripts` lets the plugin's JS
+        // run; the absence of `allow-same-origin` forces a null
+        // origin, so the iframe can't reach figma's cookies /
+        // localStorage / parent DOM. No `allow-top-navigation` —
+        // we don't want a malicious plugin to redirect the user
+        // out of the host. postMessage is the only crossing.
+        iframe.setAttribute("sandbox", "allow-scripts");
+        iframe.setAttribute("referrerpolicy", "no-referrer");
+        iframe.setAttribute("loading", "eager");
+        stage.appendChild(iframe);
+        clearPlaceholder();
+        return iframe;
+      }
+
+      function renderPlaceholderPlugin(name) {
+        const manifest = {
+          name,
+          version: "0.0.0-local",
+          permissions: [],
+        };
+        setTitle(manifest);
+        setPlaceholder(
+          "<div class='heading'>" +
+            escapeHtml(name) +
+            "</div>" +
+            "<div>This local plugin shell was opened from the viewer.</div>" +
+            "<div>Install or provide a plugin manifest to run real plugin UI.</div>",
+          {}
+        );
+      }
+
+      // ---------------------------------------------------------------
+      // postMessage channel. Parent listens for messages from the
+      // sandboxed iframe of shape {type:"figma:plugin", action, payload}.
+      // M0: log them. M16+ will route to a capability dispatcher.
+      // ---------------------------------------------------------------
+
+      function isPluginMessage(data) {
+        return (
+          data &&
+          typeof data === "object" &&
+          data.type === "figma:plugin" &&
+          typeof data.action === "string"
+        );
+      }
+
+      function installMessageBridge(iframe, manifest) {
+        window.addEventListener("message", (event) => {
+          // Only accept messages from our own sandboxed iframe.
+          // The sandboxed iframe has a null origin, so `event.source`
+          // identity (contentWindow ===) is the only reliable filter.
+          if (event.source !== iframe.contentWindow) return;
+          if (!isPluginMessage(event.data)) return;
+
+          // M0 — just log. Future: dispatch on data.action against
+          // manifest.permissions to actually do something.
+          // eslint-disable-next-line no-console
+          console.log("[plugin_app] message", {
+            plugin: manifest.name,
+            version: manifest.version,
+            action: event.data.action,
+            payload: event.data.payload,
+          });
+        });
+      }
+
+      // ---------------------------------------------------------------
+      // Boot.
+      // ---------------------------------------------------------------
+
+      async function boot() {
+        const manifestUrl = parseManifestUrl();
+        if (!manifestUrl) {
+          const placeholderName = parsePlaceholderPluginName();
+          if (placeholderName) {
+            renderPlaceholderPlugin(placeholderName);
+            return;
+          }
+          setPlaceholder(
+            "<div class='heading'>No plugin manifest supplied</div>" +
+              "<div>Open this page with <code>?manifest=&lt;url&gt;</code>" +
+              " to load a plugin.</div>",
+            { error: true }
+          );
+          return;
+        }
+        if (!isAbsoluteHttpUrl(manifestUrl)) {
+          setPlaceholder(
+            "<div class='heading'>Invalid manifest URL</div>" +
+              "<div><code>" +
+              escapeHtml(manifestUrl) +
+              "</code></div>",
+            { error: true }
+          );
+          return;
+        }
+
+        let manifest;
+        try {
+          const res = await fetch(manifestUrl, {
+            method: "GET",
+            credentials: "omit",
+            mode: "cors",
+            cache: "no-store",
+            headers: { Accept: "application/json" },
+          });
+          if (!res.ok) {
+            throw new Error("HTTP " + res.status + " " + res.statusText);
+          }
+          manifest = await res.json();
+        } catch (err) {
+          setPlaceholder(
+            "<div class='heading'>Could not load manifest</div>" +
+              "<div>" +
+              escapeHtml(String(err && err.message ? err.message : err)) +
+              "</div>",
+            { error: true }
+          );
+          return;
+        }
+
+        const errors = validateManifest(manifest);
+        if (errors.length) {
+          setPlaceholder(
+            "<div class='heading'>Plugin manifest is invalid</div>" +
+              "<ul style='text-align:left;margin:0;padding-left:18px'>" +
+              errors.map((e) => "<li>" + escapeHtml(e) + "</li>").join("") +
+              "</ul>",
+            { error: true }
+          );
+          return;
+        }
+
+        setTitle(manifest);
+        const iframe = renderPluginIframe(manifest);
+        installMessageBridge(iframe, manifest);
+      }
+
+      function escapeHtml(s) {
+        return String(s)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      boot();
+    })();
+  </script>
+</body>
+</html>

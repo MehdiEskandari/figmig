@@ -1,0 +1,382 @@
+{
+  "schemaVersion": 1,
+  "name": "Color styles QA",
+  "pages": [
+    {
+      "id": "qa-color-styles-20260921",
+      "name": "Four colors",
+      "nodeCount": 4,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "w": 320,
+        "h": 280
+      },
+      "topLevelIds": [
+        "qa-color-styles-20260921-a",
+        "qa-color-styles-20260921-b",
+        "qa-color-styles-20260921-c",
+        "qa-color-styles-20260921-d"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "absoluteTransform": {
+        "m00": 1,
+        "m01": 0,
+        "m02": 0,
+        "m10": 0,
+        "m11": 1,
+        "m12": 0
+      },
+      "blendMode": "NORMAL",
+      "childCount": 0,
+      "constraints": {
+        "horizontal": "MIN",
+        "vertical": "MIN"
+      },
+      "cornerRadii": {
+        "topLeft": 0,
+        "topRight": 0,
+        "bottomRight": 0,
+        "bottomLeft": 0
+      },
+      "cornerRadius": 0,
+      "effects": [],
+      "exportSettings": [],
+      "fills": [
+        {
+          "blendMode": "NORMAL",
+          "color": "#FFB4B4",
+          "opacity": 1,
+          "type": "SOLID",
+          "visible": true
+        }
+      ],
+      "height": 50,
+      "id": "qa-color-styles-20260921-a",
+      "index": 0,
+      "isMask": false,
+      "kind": "SHAPE",
+      "layoutGrids": [],
+      "localHeight": 50,
+      "localTransform": null,
+      "localWidth": 80,
+      "locked": false,
+      "mask": false,
+      "name": "Paint-A",
+      "opacity": 1,
+      "pageId": "qa-color-styles-20260921",
+      "parentId": "qa-color-styles-20260921",
+      "parentPosition": "idx:00000000",
+      "reactions": [],
+      "rotation": 0,
+      "strokeAlign": "INSIDE",
+      "strokeJoin": "MITER",
+      "strokeWeight": 0,
+      "strokes": [],
+      "type": "VECTOR",
+      "vectorPaths": [
+        {
+          "svgPath": "M 0 0 L 80 0 L 80 50 L 0 50 Z",
+          "windingRule": "NONZERO",
+          "styleID": 0,
+          "segmentCount": 6
+        }
+      ],
+      "vectorViewHeight": 50,
+      "vectorViewWidth": 80,
+      "visible": true,
+      "width": 80,
+      "x": 0,
+      "y": 0,
+      "affineTransformOwned": true,
+      "proportionsConstrained": false,
+      "preserveRatio": false,
+      "constrainProportions": false
+    },
+    {
+      "absoluteTransform": {
+        "m00": 1,
+        "m01": 0,
+        "m02": 180,
+        "m10": 0,
+        "m11": 1,
+        "m12": 20
+      },
+      "blendMode": "NORMAL",
+      "childCount": 0,
+      "constraints": {
+        "horizontal": "MIN",
+        "vertical": "MIN"
+      },
+      "cornerRadii": {
+        "topLeft": 0,
+        "topRight": 0,
+        "bottomRight": 0,
+        "bottomLeft": 0
+      },
+      "cornerRadius": 0,
+      "effects": [],
+      "exportSettings": [],
+      "fills": [
+        {
+          "blendMode": "NORMAL",
+          "color": "#B4CAFF",
+          "opacity": 1,
+          "type": "SOLID",
+          "visible": true
+        }
+      ],
+      "height": 70,
+      "id": "qa-color-styles-20260921-b",
+      "index": 1,
+      "isMask": false,
+      "kind": "SHAPE",
+      "layoutGrids": [],
+      "localHeight": 70,
+      "localTransform": null,
+      "localWidth": 100,
+      "locked": false,
+      "mask": false,
+      "name": "Paint-B",
+      "opacity": 1,
+      "pageId": "qa-color-styles-20260921",
+      "parentId": "qa-color-styles-20260921",
+      "parentPosition": "idx:00000001",
+      "reactions": [],
+      "rotation": 0,
+      "strokeAlign": "INSIDE",
+      "strokeJoin": "MITER",
+      "strokeWeight": 0,
+      "strokes": [],
+      "type": "VECTOR",
+      "vectorPaths": [
+        {
+          "svgPath": "M 0 0 L 100 0 L 100 70 L 0 70 Z",
+          "windingRule": "NONZERO",
+          "styleID": 0,
+          "segmentCount": 6
+        }
+      ],
+      "vectorViewHeight": 70,
+      "vectorViewWidth": 100,
+      "visible": true,
+      "width": 100,
+      "x": 180,
+      "y": 20,
+      "affineTransformOwned": true,
+      "proportionsConstrained": false,
+      "preserveRatio": false,
+      "constrainProportions": false
+    },
+    {
+      "absoluteTransform": {
+        "m00": 1,
+        "m01": 0,
+        "m02": 30,
+        "m10": 0,
+        "m11": 1,
+        "m12": 160
+      },
+      "blendMode": "NORMAL",
+      "childCount": 0,
+      "constraints": {
+        "horizontal": "MIN",
+        "vertical": "MIN"
+      },
+      "cornerRadii": {
+        "topLeft": 0,
+        "topRight": 0,
+        "bottomRight": 0,
+        "bottomLeft": 0
+      },
+      "cornerRadius": 0,
+      "effects": [],
+      "exportSettings": [],
+      "fills": [
+        {
+          "blendMode": "NORMAL",
+          "color": "#AFF0D0",
+          "opacity": 1,
+          "type": "SOLID",
+          "visible": true
+        }
+      ],
+      "height": 90,
+      "id": "qa-color-styles-20260921-c",
+      "index": 2,
+      "isMask": false,
+      "kind": "SHAPE",
+      "layoutGrids": [],
+      "localHeight": 90,
+      "localTransform": null,
+      "localWidth": 120,
+      "locked": false,
+      "mask": false,
+      "name": "Paint-C",
+      "opacity": 1,
+      "pageId": "qa-color-styles-20260921",
+      "parentId": "qa-color-styles-20260921",
+      "parentPosition": "idx:00000002",
+      "reactions": [],
+      "rotation": 0,
+      "strokeAlign": "INSIDE",
+      "strokeJoin": "MITER",
+      "strokeWeight": 0,
+      "strokes": [],
+      "type": "VECTOR",
+      "vectorPaths": [
+        {
+          "svgPath": "M 0 0 L 120 0 L 120 90 L 0 90 Z",
+          "windingRule": "NONZERO",
+          "styleID": 0,
+          "segmentCount": 6
+        }
+      ],
+      "vectorViewHeight": 90,
+      "vectorViewWidth": 120,
+      "visible": true,
+      "width": 120,
+      "x": 30,
+      "y": 160,
+      "affineTransformOwned": true,
+      "proportionsConstrained": false,
+      "preserveRatio": false,
+      "constrainProportions": false
+    },
+    {
+      "absoluteTransform": {
+        "m00": 1,
+        "m01": 0,
+        "m02": 210,
+        "m10": 0,
+        "m11": 1,
+        "m12": 190
+      },
+      "blendMode": "NORMAL",
+      "childCount": 0,
+      "constraints": {
+        "horizontal": "MIN",
+        "vertical": "MIN"
+      },
+      "cornerRadii": {
+        "topLeft": 0,
+        "topRight": 0,
+        "bottomRight": 0,
+        "bottomLeft": 0
+      },
+      "cornerRadius": 0,
+      "effects": [],
+      "exportSettings": [],
+      "fills": [
+        {
+          "blendMode": "NORMAL",
+          "color": "#FFE29D",
+          "opacity": 1,
+          "type": "SOLID",
+          "visible": true
+        }
+      ],
+      "height": 40,
+      "id": "qa-color-styles-20260921-d",
+      "index": 3,
+      "isMask": false,
+      "kind": "SHAPE",
+      "layoutGrids": [],
+      "localHeight": 40,
+      "localTransform": null,
+      "localWidth": 60,
+      "locked": false,
+      "mask": false,
+      "name": "Paint-D",
+      "opacity": 1,
+      "pageId": "qa-color-styles-20260921",
+      "parentId": "qa-color-styles-20260921",
+      "parentPosition": "idx:00000003",
+      "reactions": [],
+      "rotation": 0,
+      "strokeAlign": "INSIDE",
+      "strokeJoin": "MITER",
+      "strokeWeight": 0,
+      "strokes": [],
+      "type": "VECTOR",
+      "vectorPaths": [
+        {
+          "svgPath": "M 0 0 L 60 0 L 60 40 L 0 40 Z",
+          "windingRule": "NONZERO",
+          "styleID": 0,
+          "segmentCount": 6
+        }
+      ],
+      "vectorViewHeight": 40,
+      "vectorViewWidth": 60,
+      "visible": true,
+      "width": 60,
+      "x": 210,
+      "y": 190,
+      "affineTransformOwned": true,
+      "proportionsConstrained": false,
+      "preserveRatio": false,
+      "constrainProportions": false
+    },
+    {
+      "id": "qa-color-style-stack",
+      "name": "QA color styles/Stack",
+      "type": "ROUNDED_RECTANGLE",
+      "styleType": "FILL",
+      "key": "qa-color-style-stack",
+      "version": "local:1",
+      "pageId": null,
+      "parentId": null,
+      "visible": true,
+      "locked": false,
+      "opacity": 1,
+      "fills": [
+        {
+          "type": "SOLID",
+          "color": "#AFF0D0",
+          "opacity": 1,
+          "visible": true,
+          "blendMode": "NORMAL"
+        },
+        {
+          "type": "SOLID",
+          "color": "#000000",
+          "opacity": 0.2,
+          "visible": true,
+          "blendMode": "NORMAL"
+        }
+      ],
+      "strokes": [],
+      "effects": []
+    },
+    {
+      "id": "qa-color-style-plain",
+      "name": "QA color styles/Plain",
+      "type": "ROUNDED_RECTANGLE",
+      "styleType": "FILL",
+      "key": "qa-color-style-plain",
+      "version": "local:1",
+      "pageId": null,
+      "parentId": null,
+      "visible": true,
+      "locked": false,
+      "opacity": 1,
+      "fills": [
+        {
+          "type": "SOLID",
+          "color": "#FFB4B4",
+          "opacity": 1,
+          "visible": true,
+          "blendMode": "NORMAL"
+        }
+      ],
+      "strokes": [],
+      "effects": []
+    }
+  ],
+  "variableCollections": [],
+  "variables": []
+}

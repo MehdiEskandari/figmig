@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH days AS (\n            SELECT generate_series(\n                CURRENT_DATE - interval '6 days',\n                CURRENT_DATE,\n                interval '1 day'\n            )::date AS d\n        )\n        SELECT\n            days.d AS \"day!: chrono::NaiveDate\",\n            COALESCE((SELECT COUNT(*) FROM documents\n                      WHERE workspace_id = $1\n                        AND created_at::date = days.d\n                        AND deleted_at IS NULL), 0) AS \"docs_created!: i64\",\n            COALESCE((SELECT COUNT(*) FROM workspace_members\n                      WHERE workspace_id = $1\n                        AND added_at::date = days.d), 0) AS \"members_added!: i64\",\n            COALESCE((SELECT COUNT(*) FROM comments c\n                      JOIN documents d ON d.id = c.document_id\n                      WHERE d.workspace_id = $1\n                        AND c.created_at::date = days.d\n                        AND d.deleted_at IS NULL), 0) AS \"comments_posted!: i64\"\n        FROM days\n        ORDER BY days.d ASC\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "day!: chrono::NaiveDate",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 1,
+        "name": "docs_created!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "members_added!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "comments_posted!: i64",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "86a5a8afa21082f04ca6bbfbc2ef82fc1a1c6e21cb1189ded535d1c56d5dd0e9"
+}

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "",
+  "displayMode": "empty",
+  "corpus": {
+    "id": "figmig-parity-corpus",
+    "name": "Local Figma parity corpus",
+    "description": "Compatibility empty state for an already-open Admin tab. Reload the Admin Panel to use authenticated corpus records.",
+    "source": "authenticated corpus API"
+  },
+  "files": []
+}

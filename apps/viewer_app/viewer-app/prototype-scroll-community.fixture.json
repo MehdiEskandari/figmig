@@ -1,0 +1,110 @@
+{
+  "sourceFile": "Prototyping in figma (Community).fig",
+  "sourceSha256": "e019c848ea1409b5ece9cc5fc5b1f44477feacc385213d858d06124fbd4ae75e",
+  "sourceJobId": "0d3b1a4e4e5140318c71113cd6171a61",
+  "sourceCommunity": {
+    "title": "Prototyping in figma",
+    "creator": "Kirtanya",
+    "resourceId": "1366386815452042795",
+    "license": "CC BY 4.0"
+  },
+  "page": {
+    "id": "94:1407",
+    "name": "     →  Prototyped"
+  },
+  "inventory": {
+    "FIXED_WHEN_CHILD_OF_SCROLLING_FRAME": 26,
+    "STICKY_SCROLLS": 24
+  },
+  "nodes": [
+    {
+      "id": "94:1408",
+      "name": "Login",
+      "type": "FRAME",
+      "parentId": "94:1407",
+      "x": -253,
+      "y": -1371,
+      "width": 360,
+      "height": 2218,
+      "clipsContent": true
+    },
+    {
+      "id": "94:1428",
+      "name": "Banners",
+      "type": "FRAME",
+      "parentId": "94:1408",
+      "x": -253,
+      "y": -1315,
+      "width": 360,
+      "height": 126,
+      "clipsContent": true,
+      "scrollDirection": "HORIZONTAL"
+    },
+    {
+      "id": "94:1432",
+      "name": "Section container - shoes",
+      "type": "FRAME",
+      "parentId": "94:1408",
+      "x": -253,
+      "y": -1245,
+      "width": 360,
+      "height": 104,
+      "scrollBehavior": "STICKY_SCROLLS"
+    },
+    {
+      "id": "94:1436",
+      "name": "Section container - monitor",
+      "type": "FRAME",
+      "parentId": "94:1408",
+      "x": -253,
+      "y": -333,
+      "width": 360,
+      "height": 104,
+      "scrollBehavior": "STICKY_SCROLLS"
+    },
+    {
+      "id": "94:1437",
+      "name": "Section name - Monitors",
+      "type": "FRAME",
+      "parentId": "94:1436",
+      "x": -253,
+      "y": -277,
+      "width": 360,
+      "height": 48,
+      "scrollBehavior": "STICKY_SCROLLS"
+    },
+    {
+      "id": "94:1441",
+      "name": "Action bar",
+      "type": "FRAME",
+      "parentId": "94:1408",
+      "x": -253,
+      "y": -1371,
+      "width": 360,
+      "height": 56,
+      "scrollBehavior": "FIXED_WHEN_CHILD_OF_SCROLLING_FRAME"
+    },
+    {
+      "id": "94:1450",
+      "name": "Navbar",
+      "type": "INSTANCE",
+      "parentId": "94:1408",
+      "x": -253,
+      "y": 783,
+      "width": 360,
+      "height": 64,
+      "scrollBehavior": "FIXED_WHEN_CHILD_OF_SCROLLING_FRAME"
+    },
+    {
+      "id": "94:1451",
+      "name": "Fab",
+      "type": "FRAME",
+      "parentId": "94:1408",
+      "x": 27,
+      "y": 703,
+      "width": 56,
+      "height": 56,
+      "scrollBehavior": "FIXED_WHEN_CHILD_OF_SCROLLING_FRAME"
+    }
+  ]
+}

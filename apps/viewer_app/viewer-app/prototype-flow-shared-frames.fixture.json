@@ -1,0 +1,106 @@
+{
+  "page": {
+    "id": "page",
+    "name": "Shared flow fixture",
+    "topLevelIds": ["start-a", "unrelated", "start-b", "shared", "finish"]
+  },
+  "nodes": [
+    {
+      "id": "start-a",
+      "pageId": "page",
+      "parentId": "page",
+      "type": "FRAME",
+      "name": "Start A",
+      "prototypeStartingPoint": { "name": "Account" }
+    },
+    {
+      "id": "start-a-button",
+      "pageId": "page",
+      "parentId": "start-a",
+      "type": "RECTANGLE",
+      "name": "Continue A",
+      "prototypeInteractions": [
+        {
+          "id": "a-to-shared",
+          "event": { "interactionType": "ON_CLICK" },
+          "actions": [
+            {
+              "navigationType": "NAVIGATE",
+              "connectionType": "INTERNAL_NODE",
+              "destinationId": "shared"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "unrelated",
+      "pageId": "page",
+      "parentId": "page",
+      "type": "FRAME",
+      "name": "Not in either flow"
+    },
+    {
+      "id": "start-b",
+      "pageId": "page",
+      "parentId": "page",
+      "type": "FRAME",
+      "name": "Start B",
+      "prototypeStartingPoint": { "name": "Checkout" }
+    },
+    {
+      "id": "start-b-button",
+      "pageId": "page",
+      "parentId": "start-b",
+      "type": "RECTANGLE",
+      "name": "Continue B",
+      "prototypeInteractions": [
+        {
+          "id": "b-to-shared",
+          "event": { "interactionType": "ON_CLICK" },
+          "actions": [
+            {
+              "navigationType": "NAVIGATE",
+              "connectionType": "INTERNAL_NODE",
+              "destinationId": "shared"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shared",
+      "pageId": "page",
+      "parentId": "page",
+      "type": "FRAME",
+      "name": "Shared confirmation"
+    },
+    {
+      "id": "shared-button",
+      "pageId": "page",
+      "parentId": "shared",
+      "type": "RECTANGLE",
+      "name": "Finish",
+      "prototypeInteractions": [
+        {
+          "id": "shared-to-finish",
+          "event": { "interactionType": "ON_CLICK" },
+          "actions": [
+            {
+              "navigationType": "NAVIGATE",
+              "connectionType": "INTERNAL_NODE",
+              "destinationId": "finish"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "finish",
+      "pageId": "page",
+      "parentId": "page",
+      "type": "FRAME",
+      "name": "Finish"
+    }
+  ]
+}

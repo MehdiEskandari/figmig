@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="34" height="67" viewBox="0 0 34 67">
+  <defs><linearGradient id="shine"><stop stop-opacity=".24"/><stop offset=".28" stop-color="white" stop-opacity=".36"/><stop offset=".6" stop-color="white" stop-opacity="0"/><stop offset="1" stop-opacity=".26"/></linearGradient></defs>
+  <rect x="5" y="40" width="24" height="27" fill="url(#shine)"/>
+  <path d="M5 39.5H29" stroke="#ffffff" stroke-opacity=".48"/>
+</svg>

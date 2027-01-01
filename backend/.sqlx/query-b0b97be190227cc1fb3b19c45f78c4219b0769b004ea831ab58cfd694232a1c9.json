@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE seat_requests\n           SET status = $1, decided_by = $2, decided_at = now()\n         WHERE id = $3\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b0b97be190227cc1fb3b19c45f78c4219b0769b004ea831ab58cfd694232a1c9"
+}

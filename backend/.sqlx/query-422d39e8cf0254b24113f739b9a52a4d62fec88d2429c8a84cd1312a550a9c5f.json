@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT COUNT(*)                                   AS \"n!: i64\",\n               COUNT(*) FILTER (WHERE read_at IS NULL)    AS \"unread!: i64\"\n        FROM notifications\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "unread!: i64",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "422d39e8cf0254b24113f739b9a52a4d62fec88d2429c8a84cd1312a550a9c5f"
+}

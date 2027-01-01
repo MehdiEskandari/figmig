@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        DELETE FROM project_stars\n        WHERE user_id = $1 AND project_id = $2\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bc9f29c319ed0d6c7e4acdcc54737f32e10c542bf78ab20388c072041b2352db"
+}

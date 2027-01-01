@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT COUNT(*) AS \"comment_count!: i64\"\n        FROM comments c\n        JOIN documents d ON d.id = c.document_id\n        WHERE d.workspace_id = $1 AND d.deleted_at IS NULL\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "comment_count!: i64",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0bbbcb554b565752fea27d06caf9dd6e574d75be8347391e932964f950b6ca1a"
+}

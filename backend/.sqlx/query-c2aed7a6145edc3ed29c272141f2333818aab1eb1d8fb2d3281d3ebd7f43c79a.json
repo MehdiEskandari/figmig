@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT row_to_json(w) AS \"row!: serde_json::Value\"\n        FROM workspaces w\n        WHERE w.id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "row!: serde_json::Value",
+        "type_info": "Json"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "c2aed7a6145edc3ed29c272141f2333818aab1eb1d8fb2d3281d3ebd7f43c79a"
+}

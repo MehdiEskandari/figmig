@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "title": "Figmig Figma Design parity measurement registry",
+  "goalId": "figma",
+  "lastReviewed": "2026-08-10",
+  "measurementPolicy": {
+    "validationMaxAgeMinutes": 30,
+    "assessmentMaxAgeDays": 7,
+    "matrixMaxAgeDays": 7
+  },
+  "requiredDimensions": [
+    "interaction-states",
+    "visual",
+    "behavior",
+    "persistence-reload",
+    "accessibility",
+    "performance",
+    "reliability",
+    "cross-runtime"
+  ],
+  "scoringRule": "Only a fresh verified atomic row earns credit. Partial, unknown, blocked, unsupported, and stale rows earn zero. An exact product score is withheld until every weighted domain has a complete matrix covering every required dimension.",
+  "domains": [
+    {
+      "capabilityId": "canvas",
+      "matrixPath": null,
+      "measurementReady": false
+    },
+    {
+      "capabilityId": "node-editing",
+      "matrixPath": null,
+      "measurementReady": false
+    },
+    {
+      "capabilityId": "auto-layout",
+      "matrixPath": null,
+      "measurementReady": false
+    },
+    {
+      "capabilityId": "vectors",
+      "matrixPath": null,
+      "measurementReady": false
+    },
+    {
+      "capabilityId": "components",
+      "matrixPath": null,
+      "measurementReady": false
+    },
+    {
+      "capabilityId": "variables",
+      "matrixPath": null,
+      "measurementReady": false
+    },
+    {
+      "capabilityId": "libraries",
+      "matrixPath": null,
+      "measurementReady": false
+    },
+    {
+      "capabilityId": "rendering",
+      "matrixPath": null,
+      "measurementReady": false
+    },
+    {
+      "capabilityId": "prototyping",
+      "matrixPath": "docs/parity/prototype-coverage/v1.0.0/matrix.tsv",
+      "metadataPath": "docs/parity/prototype-coverage/v1.0.0/sources.json",
+      "measurementReady": false,
+      "availableDimensions": [
+        "behavior",
+        "persistence-reload",
+        "cross-runtime"
+      ],
+      "note": "The v1 Prototype ledger is atomic and proof-gated, but it does not yet enumerate every visual state, accessibility contract, performance budget, and reliability state required by the product-wide metric."
+    },
+    {
+      "capabilityId": "collaboration",
+      "matrixPath": null,
+      "measurementReady": false
+    },
+    {
+      "capabilityId": "history",
+      "matrixPath": null,
+      "measurementReady": false
+    },
+    {
+      "capabilityId": "dev-mode",
+      "matrixPath": null,
+      "measurementReady": false
+    },
+    {
+      "capabilityId": "agentic",
+      "matrixPath": null,
+      "measurementReady": false
+    },
+    {
+      "capabilityId": "platform",
+      "matrixPath": null,
+      "measurementReady": false
+    },
+    {
+      "capabilityId": "export",
+      "matrixPath": null,
+      "measurementReady": false
+    },
+    {
+      "capabilityId": "plugins",
+      "matrixPath": null,
+      "measurementReady": false
+    },
+    {
+      "capabilityId": "reliability",
+      "matrixPath": null,
+      "measurementReady": false
+    }
+  ]
+}

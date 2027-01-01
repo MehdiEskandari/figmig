@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT page_id, snapshot_seq, byte_len, created_at\n        FROM document_snapshots\n        WHERE document_id = $1\n        ORDER BY snapshot_seq DESC\n        LIMIT $2\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "page_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "snapshot_seq",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "byte_len",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "cb655a118d12159016e4112daab75f1c8f53771ad52a70af016e41fba8f244dc"
+}

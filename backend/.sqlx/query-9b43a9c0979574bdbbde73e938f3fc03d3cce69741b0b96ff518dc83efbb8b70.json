@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE workspace_invite_links\n        SET enabled = FALSE\n        WHERE workspace_id = $1 AND role = $2 AND enabled = TRUE\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9b43a9c0979574bdbbde73e938f3fc03d3cce69741b0b96ff518dc83efbb8b70"
+}

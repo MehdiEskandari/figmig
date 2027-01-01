@@ -1,0 +1,55 @@
+title = "Figmig secret scanning policy"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+targetRules = ["generic-api-key"]
+description = "The phone OTP documentation uses an ellipsis-marked refresh-token placeholder"
+condition = "AND"
+regexTarget = "line"
+regexes = [
+  '''^\s*"refresh_token"\s*:\s*"[^"]*\.{3}[^"]*"\s*,?\s*$''',
+]
+paths = [
+  '''^docs/phone-otp-login\.md$''',
+]
+
+[[allowlists]]
+targetRules = ["generic-api-key"]
+description = "Style lifecycle contract fixtures use Figma style keys, not service credentials"
+condition = "AND"
+regexTarget = "line"
+regexes = [
+  '''^\s*(?:const\s+)?key\s*[:=]\s*['"]''',
+]
+paths = [
+  '''^apps/viewer_app/viewer-app/(?:color-style-catalog-lifecycle-contract|cross-style-rename-delete-lifecycle-contract|effect-style-catalog-lifecycle-contract|effect-style-description-tooltip-contract|layout-grid-style-ui-contract|multi-paint-style-lifecycle-contract|style-ref-hydration-contract|style-update-from-selection-lifecycle-contract|text-style-catalog-application-lifecycle-contract|text-style-detach-lifecycle-contract)\.test\.mjs$''',
+  '''^scripts/check_variable_mode_persistence_e2e\.mjs$''',
+]
+
+[[allowlists]]
+targetRules = ["generic-api-key"]
+description = "Generated provider catalog stores Figma style identifiers in key fields"
+paths = [
+  '''^apps/viewer_app/viewer-app/provider-fill-style-catalog-data\.js$''',
+]
+
+[[allowlists]]
+targetRules = ["generic-api-key"]
+description = "The ops bearer unit test deliberately uses a 64-character high-entropy dummy token"
+condition = "AND"
+regexTarget = "line"
+regexes = [
+  '''^\s*let token = "[a-z0-9-]{64}";\s*$''',
+]
+paths = [
+  '''^backend/crates/figma-api/src/ops\.rs$''',
+]
+
+[[allowlists]]
+targetRules = ["generic-api-key"]
+description = "Deleted frame decode summary contains generated Figma node and image identifiers"
+paths = [
+  '''^work/frame28-redecode/summary\.json$''',
+]

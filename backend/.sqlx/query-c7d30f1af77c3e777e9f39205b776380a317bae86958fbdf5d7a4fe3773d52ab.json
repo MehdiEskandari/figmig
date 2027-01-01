@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO document_stars (user_id, document_id)\n        VALUES ($1, $2)\n        ON CONFLICT (user_id, document_id) DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c7d30f1af77c3e777e9f39205b776380a317bae86958fbdf5d7a4fe3773d52ab"
+}

@@ -1,0 +1,15 @@
+import { createPortal } from 'react-dom';
+import { Button, DialogSurface, Input } from '@figmig/ui';
+import { useStore } from 'zustand';
+import { AdminPageStatus } from '../molecules/AdminPageStatus';
+import { personName } from '../../features/workspace-people/presentation';
+import type { createPeopleStore } from '../../features/workspace-people/store';
+export function GroupRosterDialog({store}:{store:ReturnType<typeof createPeopleStore>}) {
+  const s=useStore(store),host=document.getElementById('files-people-dialog-root');if(!s.detail.id||!host)return null;
+  const group=(s.groups.data||[]).find(row=>row.id===s.detail.id),ids=new Set(s.detail.data?.members.map(row=>row.id)),query=s.detail.query.trim().toLocaleLowerCase();
+  const members=(s.people.data||[]).filter(row=>`${row.name} ${row.email}`.toLocaleLowerCase().includes(query)).sort((a,b)=>Number(ids.has(b.id))-Number(ids.has(a.id))||personName(a).localeCompare(personName(b)));
+  return createPortal(<div className="project-settings-layer people-roster-layer" role="presentation" onClick={event=>{event.stopPropagation();if(event.target===event.currentTarget)s.closeGroup();}}><DialogSurface className="project-settings-modal people-roster-modal" aria-labelledby="people-roster-title" onDismiss={s.closeGroup} initialFocus="#people-roster-search"><header className="project-settings-head"><h2 id="people-roster-title">Edit members · {group?.name||'Group'}</h2><Button className="project-settings-close" aria-label="Close" onClick={s.closeGroup}>×</Button></header><div className="project-settings-body"><label className="admin-search-field"><Input id="people-roster-search" type="search" aria-label="Search workspace members" placeholder="Search workspace members…" value={s.detail.query} onChange={event=>s.setRosterQuery(event.currentTarget.value)} /></label>
+    {s.actionError&&<p role="alert">{s.actionError}</p>}
+    {s.people.data===null?<AdminPageStatus scope="workspace" subject="workspace members" error={s.people.error} retryMarker="group-people" retry={()=>void s.load('people',true)} />:s.detail.error?<div role="status"><p>{s.detail.error}</p><Button onClick={()=>void s.loadRoster()}>Try again</Button></div>:s.detail.loading||!s.detail.data?<p role="status">Loading group members…</p>:<><p>{ids.size} members in group · {members.length} matches</p><div className="people-roster-list">{members.map(row=><div key={row.id} data-roster-person={row.id} className="people-roster-row"><span><strong>{personName(row)}</strong><small>{row.email}</small></span><Button className={`admin-console-button admin-console-button--${ids.has(row.id)?'secondary':'primary'}`} aria-disabled={!!s.busy} onClick={()=>{if(!s.busy)void s.toggleMember(row.id);}}>{s.busy===`member:${row.id}`?'Saving…':ids.has(row.id)?'Remove':'Add'}</Button></div>)}{!members.length&&<p>No matching workspace members.</p>}</div></>}
+    <div className="people-roster-footer"><Button className="admin-console-button admin-console-button--primary" onClick={s.closeGroup}>Done</Button></div></div></DialogSurface></div>,host);
+}

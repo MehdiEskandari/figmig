@@ -1,0 +1,56 @@
+{
+  "atlasBytes" : 1048576,
+  "atlasPageCount" : 1,
+  "atlasPageSize" : 1024,
+  "coldCoreTextAndAtlasMilliseconds" : 10.355041,
+  "cpuTextUploadMilliseconds" : 0.194875,
+  "firstUploadAndRenderMilliseconds" : 2.125166,
+  "generatedAt" : "2026-08-11T14:30:29Z",
+  "glyphInstanceCount" : 1014,
+  "instanceBytes" : 64896,
+  "limitation" : "All active-page glyphs are drawn; unified paint order, viewport culling, color fonts, zoom buckets, and paired visual correctness are not yet implemented.",
+  "logicalNodeCount" : 20738,
+  "machineModel" : "Mac14,14",
+  "manifestBytes" : 64217118,
+  "manifestLoadMilliseconds" : 100.601083,
+  "measurementState" : "release; cold build once, then warm full rebuilds; five GPU warmups",
+  "metalDevice" : "Apple M2 Ultra",
+  "operatingSystem" : "Version 26.5.1 (Build 25F80)",
+  "pageIndex" : 0,
+  "renderChecksum" : "9a2c9382df245292",
+  "residentProcessBytes" : 50462720,
+  "retainedMetalBytes" : 1116288,
+  "schemaVersion" : 1,
+  "steadyCPUEncoding" : {
+    "maximumMilliseconds" : 0.075667,
+    "p50Milliseconds" : 0.009083,
+    "p95Milliseconds" : 0.016917,
+    "p99Milliseconds" : 0.054209,
+    "sampleCount" : 120
+  },
+  "steadyGPURendering" : {
+    "maximumMilliseconds" : 0.044708,
+    "p50Milliseconds" : 0.033874,
+    "p95Milliseconds" : 0.037499,
+    "p99Milliseconds" : 0.044374,
+    "sampleCount" : 120
+  },
+  "steadySubmitToComplete" : {
+    "maximumMilliseconds" : 1.696833,
+    "p50Milliseconds" : 0.324083,
+    "p95Milliseconds" : 0.886833,
+    "p99Milliseconds" : 1.594291,
+    "sampleCount" : 120
+  },
+  "textLayoutItemCount" : 94,
+  "typedBatchProjectionMilliseconds" : 0.066958,
+  "uniqueCoverageGlyphCount" : 220,
+  "unsupportedColorGlyphCount" : 0,
+  "warmCoreTextAndAtlas" : {
+    "maximumMilliseconds" : 3.144667,
+    "p50Milliseconds" : 2.907584,
+    "p95Milliseconds" : 3.144667,
+    "p99Milliseconds" : 3.144667,
+    "sampleCount" : 5
+  }
+}

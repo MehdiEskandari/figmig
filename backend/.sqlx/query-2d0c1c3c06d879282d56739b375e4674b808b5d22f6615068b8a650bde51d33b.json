@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        DELETE FROM notifications\n        WHERE user_id = $1 AND read_at IS NOT NULL\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2d0c1c3c06d879282d56739b375e4674b808b5d22f6615068b8a650bde51d33b"
+}

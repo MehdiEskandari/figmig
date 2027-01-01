@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT id           AS \"id!: Uuid\",\n               workspace_id AS \"workspace_id!: Uuid\",\n               name         AS \"name!: String\",\n               to_char(deleted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                            AS \"deleted_at!: String\"\n        FROM documents\n        WHERE deleted_at IS NOT NULL\n          AND deleted_at < now() - ($1 || ' days')::interval\n        ORDER BY deleted_at ASC\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!: Uuid",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "workspace_id!: Uuid",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "name!: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "deleted_at!: String",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "9f10d9f68468c0ec766332175b093c0b3cb76bd14837a541f0b4bc13118383d0"
+}

@@ -1,0 +1,8 @@
+@import '@figmig/design-tokens/tokens.css';
+.auth-error { color: #b42318; margin-top: 8px; }
+.auth-success { color: #167044; margin-top: 8px; }
+.pwd-match[data-match="yes"] { color: #167044; }
+.pwd-match[data-match="no"] { color: #b42318; }
+#login-toast-host { position: fixed; top: 24px; left: 50%; transform: translateX(-50%); z-index: 9999; background: rgba(33,33,33,.95); color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.35); font-family: system-ui,sans-serif; max-width: 360px; text-align: center; }
+#loginSection button[aria-disabled="true"], #loginSection button:disabled { opacity: .5; cursor: wait; }
+#loginSection button:focus-visible { outline: 2px solid #0d78f2; outline-offset: 3px; }

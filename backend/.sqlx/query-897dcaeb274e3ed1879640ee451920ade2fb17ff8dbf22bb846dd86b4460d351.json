@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            u.created_at AS \"member_since!: chrono::DateTime<chrono::Utc>\",\n            (SELECT COUNT(*) FROM workspace_members WHERE user_id = $1)\n                AS \"workspaces_joined!: i64\",\n            (SELECT COUNT(*) FROM documents\n                WHERE owner_user_id = $1\n                  AND deleted_at IS NULL\n                  AND project_id IS NOT NULL)\n                AS \"docs_owned!: i64\",\n            (SELECT COUNT(*) FROM documents\n                WHERE owner_user_id = $1\n                  AND deleted_at IS NULL\n                  AND project_id IS NULL)\n                AS \"drafts_owned!: i64\",\n            (SELECT COUNT(*) FROM comments WHERE author_user_id = $1)\n                AS \"comments_posted!: i64\",\n            (SELECT COALESCE(SUM(s.byte_len), 0)::BIGINT\n                FROM document_snapshots s\n                JOIN documents d ON d.id = s.document_id\n                WHERE d.owner_user_id = $1\n                  AND d.deleted_at IS NULL)\n                AS \"storage_bytes!: i64\"\n        FROM users u\n        WHERE u.id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "member_since!: chrono::DateTime<chrono::Utc>",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 1,
+        "name": "workspaces_joined!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "docs_owned!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "drafts_owned!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "comments_posted!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 5,
+        "name": "storage_bytes!: i64",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "897dcaeb274e3ed1879640ee451920ade2fb17ff8dbf22bb846dd86b4460d351"
+}

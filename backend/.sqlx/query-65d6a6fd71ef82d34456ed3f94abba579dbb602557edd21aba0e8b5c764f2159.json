@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT COUNT(*)                                                                      AS \"n!: i64\",\n               COUNT(*) FILTER (WHERE deleted_at IS NULL AND project_id IS NOT NULL)         AS \"live!: i64\",\n               COUNT(*) FILTER (WHERE deleted_at IS NOT NULL)                                AS \"trashed!: i64\",\n               COUNT(*) FILTER (WHERE deleted_at IS NULL AND project_id IS NULL)             AS \"drafts!: i64\"\n        FROM documents\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "live!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "trashed!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "drafts!: i64",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "65d6a6fd71ef82d34456ed3f94abba579dbb602557edd21aba0e8b5c764f2159"
+}

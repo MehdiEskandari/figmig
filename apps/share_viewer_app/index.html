@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Shared file — Figmig</title>
+  <style>
+
+
+
+    :root {
+      --surface-primary: rgba(33, 33, 33);
+      --surface-secondary: #171717;
+      --text-primary: #ececec;
+      /* WCAG AA on #171717: bumped from #b8b8b8 (4.31:1 borderline) to #c8c8c8 (5.4:1) */
+      --text-secondary: #c8c8c8;
+      --link-color: #3a88ff;
+      --border-light: rgba(255, 255, 255, 0.1);
+      --brand-green: #10a37f;
+      /* WCAG AA on #171717: bumped error red from #ff6b6b (4.41:1) to #ff8a8a (6.0:1) */
+      --error-red: #ff8a8a;
+    }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--surface-primary);
+      font-family: "Inter", system-ui, -apple-system, sans-serif;
+      color: var(--text-primary);
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    /* Keyboard-visible focus ring across the card — never relies only on color. */
+    :focus { outline: none; }
+    :focus-visible {
+      outline: 2px solid #88b9ff;
+      outline-offset: 2px;
+      border-radius: 8px;
+    }
+    .btn:focus-visible {
+      outline: 2px solid #ffffff;
+      outline-offset: 2px;
+    }
+    .root {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 60px 24px;
+    }
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--surface-secondary);
+      border-radius: 16px;
+      padding: 32px;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+      text-align: center;
+      border: 1px solid var(--border-light);
+    }
+    .logo {
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: 2px;
+      margin: 0 0 24px;
+      /* Decorative wordmark — keep secondary tone but ensure AA. */
+      color: var(--text-secondary);
+    }
+    .thumb {
+      width: 160px;
+      height: 100px;
+      border-radius: 10px;
+      object-fit: cover;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-light);
+      display: block;
+      margin: 0 auto 18px;
+    }
+    .thumb.is-placeholder {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      font-size: 12px;
+    }
+    .doc-name {
+      font-size: 18px;
+      font-weight: 600;
+      margin: 0 0 10px;
+      line-height: 1.4;
+      word-break: break-word;
+    }
+    .pill {
+      display: inline-block;
+      padding: 3px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      margin: 0 0 22px;
+    }
+    .pill-viewer {
+      background: rgba(58, 136, 255, 0.18);
+      /* Bumped from #88b9ff (3.7:1) to #a8caff (5.0:1) on #171717. */
+      color: #a8caff;
+    }
+    .pill-editor {
+      background: rgba(16, 163, 127, 0.22);
+      /* Bumped from #4cd2a8 (5.6:1) to #6cdcb8 (6.5:1) on #171717. */
+      color: #6cdcb8;
+    }
+    .spinner {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.12);
+      border-top-color: var(--text-primary);
+      margin: 8px auto 0;
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .status {
+      color: var(--text-secondary);
+      font-size: 13px;
+      margin: 14px 0 0;
+      min-height: 1.2em;
+    }
+    .status.is-error { color: var(--error-red); }
+    .btn {
+      appearance: none;
+      border: 0;
+      border-radius: 12px;
+      padding: 12px 20px;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 500;
+      cursor: pointer;
+      width: 100%;
+      margin-top: 16px;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .btn-secondary {
+      background: transparent;
+      color: var(--text-primary);
+      border: 1px solid var(--border-light);
+    }
+    .btn-secondary:hover { background: rgba(255, 255, 255, 0.04); }
+    .btn-primary {
+      background: var(--brand-green);
+      color: #ffffff;
+    }
+    .btn-primary:hover { opacity: 0.92; }
+    .cta-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 18px;
+    }
+    .cta-row .btn { margin-top: 0; flex: 1; }
+    .editor-headline {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin: 4px 0 6px;
+    }
+    .editor-body {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin: 0 0 4px;
+      line-height: 1.5;
+    }
+    .countdown {
+      display: inline-block;
+      min-width: 1em;
+      font-variant-numeric: tabular-nums;
+      opacity: 0.85;
+    }
+    .skeleton {
+      display: block;
+      width: 70%;
+      margin: 0 auto 14px;
+      height: 1em;
+      background: linear-gradient(90deg, rgba(255,255,255,0.05), rgba(255,255,255,0.15), rgba(255,255,255,0.05));
+      background-size: 200% 100%;
+      border-radius: 4px;
+      animation: shimmer 1.6s linear infinite;
+    }
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+    /* Visually hidden but exposed to screen readers (sr-only). */
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    /* Honor the OS-level "reduce motion" preference. The countdown
+       still updates the digit text; we just stop the spinning /
+       shimmering background art so vestibular users aren't churned. */
+    @media (prefers-reduced-motion: reduce) {
+      .spinner { animation: none; border-top-color: transparent; }
+      .skeleton { animation: none; background: rgba(255, 255, 255, 0.08); }
+      .btn { transition: none; }
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="root">
+    <main class="card" role="main" aria-labelledby="share-heading">
+      <h1 id="share-heading" class="logo">F I G M I G</h1>
+
+      <!-- preview state (filled in after POST /v1/share/inspect) -->
+      <section id="preview" hidden aria-labelledby="doc-name">
+        <img id="thumb" class="thumb" alt="">
+        <h2 id="doc-name" class="doc-name"></h2>
+        <div id="role-pill" class="pill pill-viewer" aria-label="Viewer access">Viewer</div>
+        <div id="preview-spinner" class="spinner" role="status" aria-label="Opening file"></div>
+        <p id="status" class="status" aria-live="polite" aria-atomic="true">Opening file…</p>
+      </section>
+
+      <!-- editor-role CTA (only shown when role === "editor") -->
+      <section id="editor-cta" hidden aria-labelledby="editor-doc-name">
+        <img id="editor-thumb" class="thumb" alt="">
+        <h2 id="editor-doc-name" class="doc-name"></h2>
+        <div class="pill pill-editor" aria-label="Editor access">Editor</div>
+        <p class="editor-headline">You have edit access via a public link.</p>
+        <p class="editor-body">Guest edits sync to this shared file. Sign in to collaborate under your account.</p>
+        <div class="cta-row">
+          <button
+            id="continue-guest-btn"
+            class="btn btn-secondary"
+            type="button"
+            aria-describedby="countdown-label"
+          >
+            <span>Continue as guest</span>
+            <span id="countdown" class="countdown" aria-hidden="true">8</span>
+            <span aria-hidden="true">&nbsp;&rarr;</span>
+            <span id="countdown-label" class="sr-only">
+              Auto-redirects in <span id="countdown-sr">8</span> seconds
+            </span>
+          </button>
+          <button id="signin-btn" class="btn btn-primary" type="button">Sign in</button>
+        </div>
+        <p id="editor-status" class="status" aria-live="polite" aria-atomic="true"></p>
+      </section>
+
+      <!-- loading skeleton while preview is in flight -->
+      <section id="loading" aria-labelledby="loading-status">
+        <span class="skeleton" style="width:60%" aria-hidden="true"></span>
+        <span class="skeleton" style="width:40%; height:0.8em" aria-hidden="true"></span>
+        <div class="spinner" role="status" aria-label="Looking up shared file"></div>
+        <p id="loading-status" class="status" aria-live="polite" aria-atomic="true">Looking up shared file…</p>
+      </section>
+
+      <!-- 401 / unknown / revoked state -->
+      <section id="error-state" hidden role="alert" aria-labelledby="error-heading">
+        <h2 id="error-heading" class="doc-name">This link is no longer active.</h2>
+        <p class="status">Ask the file owner for a new one.</p>
+        <button id="back-btn" class="btn btn-secondary" type="button">Back to files</button>
+      </section>
+    </main>
+  </div>
+  <script>
+    // Public-share landing. Canonical links use `/share/#share=<token>`.
+    // The fragment is synchronously stripped into a short-lived tab record
+    // before any fetch or redirect. Fixed-path JSON exchanges keep the bearer
+    // out of edge/application request logs and Referer headers.
+    // Calls `POST /v1/share/inspect` + `POST /v1/share/session`,
+    // stores only this tab's raw share grant + guest identity in
+    // sessionStorage, and navigates to `?public=1`. Public sessions
+    // never overwrite normal tab-scoped account auth.
+    const PUBLIC_SHARE_STORAGE_KEY = 'figma.public-share';
+    const PENDING_PUBLIC_SHARE_STORAGE_KEY = 'figma.pending-public-share';
+    const PENDING_PUBLIC_SHARE_TTL_MS = 10 * 60 * 1000;
+    const PUBLIC_SHARE_TOKEN_PATTERN = /^fmshr_[A-Za-z0-9_-]{43}$/;
+    const API_BASE = (window.FIGMA_API_BASE || 'http://127.0.0.1:8080').replace(/\/+$/, '');
+    const VIEWER_PATH = window.FIGMA_VIEWER_PATH || '/design/';
+    const FILES_PATH = window.FIGMA_FILES_PATH || '/files/';
+    const LOGIN_PATH = window.FIGMA_LOGIN_PATH || '/login/';
+    // M15.x: when the share link grants editor role we pause the
+    // auto-redirect so the user can choose between "Continue as
+    // guest" (transient share JWT) and "Sign in" (durable account).
+    // 8s is short enough to feel like a beat, long enough to read.
+    const EDITOR_AUTO_REDIRECT_MS = 8000;
+
+    function clearPendingShareToken() {
+      try { window.sessionStorage.removeItem(PENDING_PUBLIC_SHARE_STORAGE_KEY); } catch (_) {}
+      try { window.localStorage.removeItem(PENDING_PUBLIC_SHARE_STORAGE_KEY); } catch (_) {}
+    }
+
+    function storePendingShareToken(rawToken, now = Date.now()) {
+      const token = String(rawToken || '').trim();
+      const createdAt = Number(now);
+      clearPendingShareToken();
+      if (!PUBLIC_SHARE_TOKEN_PATTERN.test(token) || !Number.isFinite(createdAt)) return false;
+      try {
+        window.sessionStorage.setItem(PENDING_PUBLIC_SHARE_STORAGE_KEY, JSON.stringify({
+          token,
+          created_at: createdAt,
+          expires_at: createdAt + PENDING_PUBLIC_SHARE_TTL_MS,
+        }));
+        return true;
+      } catch (_) {
+        clearPendingShareToken();
+        return false;
+      }
+    }
+
+    function pendingShareToken({ now = Date.now() } = {}) {
+      let raw = null;
+      try { raw = window.sessionStorage.getItem(PENDING_PUBLIC_SHARE_STORAGE_KEY); } catch (_) {}
+      try { window.localStorage.removeItem(PENDING_PUBLIC_SHARE_STORAGE_KEY); } catch (_) {}
+      if (raw) {
+        try {
+          const record = JSON.parse(raw);
+          const token = String(record?.token || '').trim();
+          const createdAt = Number(record?.created_at);
+          const expiresAt = Number(record?.expires_at);
+          const currentTime = Number(now);
+          if (PUBLIC_SHARE_TOKEN_PATTERN.test(token)
+            && Number.isFinite(createdAt)
+            && Number.isFinite(expiresAt)
+            && Number.isFinite(currentTime)
+            && createdAt <= currentTime + 60_000
+            && expiresAt > currentTime
+            && expiresAt - createdAt > 0
+            && expiresAt - createdAt <= PENDING_PUBLIC_SHARE_TTL_MS) {
+            return token;
+          }
+        } catch (_) { /* fail closed below */ }
+        clearPendingShareToken();
+      }
+      // Returning from login happens in the same tab. A previously-minted
+      // public marker can safely resume the flow without putting its bearer
+      // back into a URL.
+      try {
+        const markerRaw = window.sessionStorage.getItem(PUBLIC_SHARE_STORAGE_KEY);
+        const marker = markerRaw ? JSON.parse(markerRaw) : null;
+        const token = String(marker?.token || '').trim();
+        if (PUBLIC_SHARE_TOKEN_PATTERN.test(token)) return token;
+      } catch (_) {}
+      return null;
+    }
+
+    function captureShareFragment() {
+      const path = window.location.pathname || '';
+      const params = new URLSearchParams(window.location.search);
+      const hash = window.location.hash || '';
+      const legacyPath = /^\/share\/[^/]+\/?$/.test(path) && path !== '/share/';
+      const legacyQuery = params.has('token') || params.has('share');
+      const legacyRawHash = /^#\/?fmshr_[A-Za-z0-9_-]+$/.test(hash);
+      if (legacyPath || legacyQuery || legacyRawHash) {
+        clearPendingShareToken();
+        try { window.history.replaceState({}, '', '/share/'); } catch (_) {}
+        return 'rejected';
+      }
+
+      const fragment = new URLSearchParams(hash.replace(/^#/, ''));
+      const values = fragment.getAll('share');
+      if (values.length === 0) return 'none';
+      fragment.delete('share');
+      const nextHash = fragment.toString();
+      try {
+        window.history.replaceState(
+          {},
+          '',
+          `${path}${window.location.search}${nextHash ? `#${nextHash}` : ''}`,
+        );
+      } catch (_) {
+        clearPendingShareToken();
+        return 'rejected';
+      }
+      if (values.length !== 1) {
+        clearPendingShareToken();
+        return 'rejected';
+      }
+      return storePendingShareToken(values[0]) ? 'captured' : 'rejected';
+    }
+
+    function escapeHtml(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // Defer focus to the next animation frame so it lands AFTER the
+    // section becomes visible (hidden -> not hidden) — focusing a
+    // hidden element is a no-op in most browsers.
+    function focusElement(el) {
+      if (!el) return;
+      requestAnimationFrame(() => {
+        try { el.focus({ preventScroll: false }); } catch (_err) { try { el.focus(); } catch (_e) {} }
+      });
+    }
+
+    function showError() {
+      const loading = document.getElementById('loading');
+      const preview = document.getElementById('preview');
+      const editorCta = document.getElementById('editor-cta');
+      const errorState = document.getElementById('error-state');
+      if (loading) loading.hidden = true;
+      if (preview) preview.hidden = true;
+      if (editorCta) editorCta.hidden = true;
+      if (errorState) errorState.hidden = false;
+      // Move focus to the only actionable control in the error
+      // state so screen-reader users hear the alert + land on the
+      // button they should press next.
+      focusElement(document.getElementById('back-btn'));
+    }
+
+    function applyThumb(imgEl, preview) {
+      if (!imgEl) return;
+      if (preview.document_thumbnail_url) {
+        imgEl.src = preview.document_thumbnail_url;
+        // Decorative thumbnail — the document name is already shown
+        // in the heading, so we keep alt empty to avoid the screen
+        // reader announcing the name twice.
+        imgEl.alt = '';
+        imgEl.setAttribute('role', 'presentation');
+        imgEl.classList.remove('is-placeholder');
+        imgEl.style.display = '';
+      } else {
+        imgEl.removeAttribute('src');
+        imgEl.alt = '';
+        imgEl.setAttribute('role', 'presentation');
+        imgEl.classList.add('is-placeholder');
+        imgEl.style.display = 'none';
+      }
+    }
+
+    function showPreview(preview) {
+      const loadingEl = document.getElementById('loading');
+      const previewEl = document.getElementById('preview');
+      if (loadingEl) loadingEl.hidden = true;
+      if (previewEl) previewEl.hidden = false;
+
+      applyThumb(document.getElementById('thumb'), preview);
+
+      const name = document.getElementById('doc-name');
+      if (name) name.textContent = preview.document_name || 'Untitled file';
+
+      const role = String(preview.role || 'viewer').toLowerCase();
+      const pill = document.getElementById('role-pill');
+      if (pill) {
+        const isEditor = role === 'editor';
+        pill.textContent = isEditor ? 'Editor' : 'Viewer';
+        pill.className = 'pill ' + (isEditor ? 'pill-editor' : 'pill-viewer');
+        pill.setAttribute('aria-label', isEditor ? 'Editor access' : 'Viewer access');
+      }
+    }
+
+    function showEditorCta(preview) {
+      const loadingEl = document.getElementById('loading');
+      const previewEl = document.getElementById('preview');
+      const ctaEl = document.getElementById('editor-cta');
+      if (loadingEl) loadingEl.hidden = true;
+      if (previewEl) previewEl.hidden = true;
+      if (ctaEl) ctaEl.hidden = false;
+
+      applyThumb(document.getElementById('editor-thumb'), preview);
+
+      const name = document.getElementById('editor-doc-name');
+      if (name) name.textContent = preview.document_name || 'Untitled file';
+
+      // Move focus to the primary "Continue as guest" button so
+      // Enter / Space activates it immediately and SR users land on
+      // an actionable control rather than the page heading.
+      focusElement(document.getElementById('continue-guest-btn'));
+    }
+
+    function setEditorStatus(text, isError) {
+      const el = document.getElementById('editor-status');
+      if (!el) return;
+      el.textContent = text || '';
+      el.classList.toggle('is-error', !!isError);
+    }
+
+    function setStatus(text, isError) {
+      const el = document.getElementById('status');
+      if (!el) return;
+      el.textContent = text || '';
+      el.classList.toggle('is-error', !!isError);
+    }
+
+    async function loadPreview(token) {
+      try {
+        const resp = await fetch(`${API_BASE}/v1/share/inspect`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token }),
+        });
+        if (resp.status === 401 || resp.status === 404) return null;
+        if (!resp.ok) {
+          // Treat any other non-2xx as a hard failure — backend can't
+          // confirm the link, so we surface the "no longer active"
+          // state rather than spinning indefinitely.
+          return null;
+        }
+        return await resp.json();
+      } catch (_err) {
+        return null;
+      }
+    }
+
+    async function mintSession(token, guestId) {
+      const resp = await fetch(`${API_BASE}/v1/share/session`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, guest_id: guestId || null }),
+      });
+      if (!resp.ok) throw new Error(`session mint failed (${resp.status})`);
+      return await resp.json();
+    }
+
+    function stashSession(token, preview, session) {
+      try {
+        window.sessionStorage.setItem(PUBLIC_SHARE_STORAGE_KEY, JSON.stringify({
+          token,
+          document_id: String(preview.document_id || session.document_id || ''),
+          role: String(session.role || preview.role || 'viewer').toLowerCase(),
+          guest_id: String(session.guest_id || ''),
+          authorization_id: String(session.authorization_id || ''),
+          created_at: Date.now(),
+        }));
+        clearPendingShareToken();
+        return true;
+      } catch (_err) {
+        return false;
+      }
+    }
+
+    function viewerUrlFor(documentId) {
+      return `${VIEWER_PATH}?doc=${encodeURIComponent(documentId)}&public=1`;
+    }
+
+    function loginUrlForCurrentShare() {
+      // The bearer already lives in this tab's sessionStorage. Never copy it
+      // into login's query or return URL.
+      return `${LOGIN_PATH}?return=${encodeURIComponent('/share/')}`;
+    }
+
+    document.getElementById('back-btn')?.addEventListener('click', () => {
+      window.location.href = FILES_PATH;
+    });
+
+    (async function init() {
+      const capture = captureShareFragment();
+      if (capture === 'rejected') { showError(); return; }
+      const token = pendingShareToken();
+      if (!token) { showError(); return; }
+
+      const preview = await loadPreview(token);
+      if (!preview || !preview.document_id) {
+        clearPendingShareToken();
+        showError();
+        return;
+      }
+
+      const role = String(preview.role || 'viewer').toLowerCase();
+
+      // Mint once up front so the server owns the guest identity. The
+      // design tab re-mints a short-lived realtime token with this same id
+      // on initial connect and every reconnect.
+      let session;
+      try {
+        session = await mintSession(token);
+        if (!stashSession(token, preview, session)) {
+          throw new Error('tab storage unavailable');
+        }
+      } catch (_err) {
+        if (role === 'editor') {
+          showEditorCta(preview);
+          setEditorStatus('Could not open the file. Try again in a moment.', true);
+        } else {
+          showPreview(preview);
+          setStatus('Could not open the file. Try again in a moment.', true);
+        }
+        return;
+      }
+
+      if (role === 'editor') {
+        showEditorCta(preview);
+
+        const target = viewerUrlFor(preview.document_id);
+        const countdownEl = document.getElementById('countdown');
+        const countdownSrEl = document.getElementById('countdown-sr');
+        const guestBtn = document.getElementById('continue-guest-btn');
+        const signinBtn = document.getElementById('signin-btn');
+
+        // Reduced-motion users still get the redirect, but we don't
+        // need to update the visible ticker every second for them —
+        // the redirect itself is unavoidable navigation.
+        const prefersReducedMotion = window.matchMedia
+          && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        let remaining = Math.ceil(EDITOR_AUTO_REDIRECT_MS / 1000);
+        if (countdownEl) countdownEl.textContent = String(remaining);
+        if (countdownSrEl) countdownSrEl.textContent = String(remaining);
+
+        let tickHandle = null;
+        let redirected = false;
+        function stopCountdown() {
+          if (tickHandle != null) {
+            clearInterval(tickHandle);
+            tickHandle = null;
+          }
+        }
+        function goToViewer() {
+          if (redirected) return;
+          redirected = true;
+          stopCountdown();
+          window.location.replace(target);
+        }
+        function goToLogin() {
+          if (redirected) return;
+          redirected = true;
+          stopCountdown();
+          window.location.assign(loginUrlForCurrentShare());
+        }
+
+        tickHandle = setInterval(() => {
+          remaining -= 1;
+          if (countdownEl) {
+            countdownEl.textContent = remaining > 0 ? String(remaining) : '';
+          }
+          // Only refresh the SR-only label at meaningful intervals
+          // so screen readers don't chatter "7 seconds, 6 seconds,
+          // 5 seconds…" every tick. Announce at start, halfway, and
+          // the last 3 seconds.
+          if (countdownSrEl && (remaining === 4 || remaining <= 3)) {
+            countdownSrEl.textContent = String(Math.max(0, remaining));
+          }
+          if (remaining <= 0) {
+            goToViewer();
+          }
+        }, 1000);
+
+        guestBtn?.addEventListener('click', goToViewer);
+        signinBtn?.addEventListener('click', goToLogin);
+
+        // Pause the auto-redirect if the user explicitly engages the
+        // page (focus a button, hover over a control). Gives keyboard
+        // and SR users a chance to read without racing the timer.
+        function pauseCountdown() {
+          if (redirected) return;
+          stopCountdown();
+          if (countdownEl) countdownEl.textContent = '';
+          if (countdownSrEl) countdownSrEl.textContent = 'paused';
+        }
+        guestBtn?.addEventListener('focus', pauseCountdown);
+        signinBtn?.addEventListener('focus', pauseCountdown);
+        return;
+      }
+
+      // Viewer role — preserve the original 250ms beat + redirect.
+      // No focus change here: the page is about to navigate, and
+      // moving focus would just churn the SR announce queue.
+      showPreview(preview);
+      setStatus('Opening file…');
+      setTimeout(() => {
+        window.location.replace(viewerUrlFor(preview.document_id));
+      }, 250);
+    })();
+  </script>
+</body>
+</html>

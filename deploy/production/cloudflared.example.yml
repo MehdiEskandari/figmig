@@ -1,0 +1,11 @@
+tunnel: YOUR-TUNNEL-UUID
+credentials-file: /absolute/path/to/.cloudflared/YOUR-TUNNEL-UUID.json
+
+ingress:
+  - hostname: staging.figmig.com
+    service: https://localhost:8443
+    originRequest:
+      originServerName: localhost
+      caPool: /absolute/path/to/figmig/.figmig-production/tls/tls.crt
+
+  - service: http_status:404

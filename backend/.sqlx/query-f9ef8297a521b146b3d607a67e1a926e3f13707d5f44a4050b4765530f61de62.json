@@ -1,0 +1,118 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT n.id, n.kind, n.title, n.body, n.link,\n                   n.actor_user_id,\n                   u.display_name AS \"actor_display_name?: String\",\n                   u.email        AS \"actor_email?: String\",\n                   u.avatar_url   AS \"actor_avatar_url?: String\",\n                   n.document_id,\n                   d.name         AS \"document_name?: String\",\n                   n.workspace_id,\n                   w.name         AS \"workspace_name?: String\",\n                   n.read_at, n.created_at\n            FROM notifications n\n            LEFT JOIN users      u ON u.id = n.actor_user_id\n            LEFT JOIN documents  d ON d.id = n.document_id\n            LEFT JOIN workspaces w ON w.id = n.workspace_id\n            WHERE n.user_id = $1\n              AND (NOT $2::bool OR n.read_at IS NULL)\n              AND ($6::uuid IS NULL OR n.workspace_id = $6)\n              AND (NOT $8::bool OR n.kind = ANY($7))\n              AND ($4::timestamptz IS NULL OR (n.created_at, n.id) < ($4, $5))\n            ORDER BY n.created_at DESC, n.id DESC\n            LIMIT $3\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "title",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "body",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "link",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "actor_user_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 6,
+        "name": "actor_display_name?: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "actor_email?: String",
+        "type_info": {
+          "Custom": {
+            "name": "citext",
+            "kind": "Simple"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "actor_avatar_url?: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "document_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 10,
+        "name": "document_name?: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "workspace_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 12,
+        "name": "workspace_name?: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 13,
+        "name": "read_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 14,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Int8",
+        "Timestamptz",
+        "Uuid",
+        "Uuid",
+        "TextArray",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "f9ef8297a521b146b3d607a67e1a926e3f13707d5f44a4050b4765530f61de62"
+}

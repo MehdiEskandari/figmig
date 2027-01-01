@@ -1,0 +1,68 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE workspace_webhooks\n        SET url     = COALESCE($1, url),\n            events  = COALESCE($2, events),\n            enabled = COALESCE($3, enabled)\n        WHERE id = $4 AND workspace_id = $5\n        RETURNING id, url, events, enabled,\n                  last_fired_at AS \"last_fired_at: DateTime<Utc>\",\n                  last_status, fail_count,\n                  created_at AS \"created_at: DateTime<Utc>\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "url",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "events",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 3,
+        "name": "enabled",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 4,
+        "name": "last_fired_at: DateTime<Utc>",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "last_status",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 6,
+        "name": "fail_count",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 7,
+        "name": "created_at: DateTime<Utc>",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray",
+        "Bool",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "e781bc4589e32ef479d2593e2b2a2eb7a5f8a278a8959d2b8fe5817a52eb497d"
+}

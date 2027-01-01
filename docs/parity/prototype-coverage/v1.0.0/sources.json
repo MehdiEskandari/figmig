@@ -1,0 +1,187 @@
+{
+  "version": "1.0.0",
+  "checkedAt": "2026-07-28",
+  "scope": "Stable Figma Design Prototype capabilities documented by the official Figma Help Center",
+  "sources": [
+    {
+      "id": "prototype-section",
+      "title": "Create prototypes",
+      "url": "https://help.figma.com/hc/en-us/sections/360006534454-Create-prototypes",
+      "plan": "mixed"
+    },
+    {
+      "id": "guide",
+      "title": "Guide to prototyping in Figma",
+      "url": "https://help.figma.com/hc/en-us/articles/360040314193-Guide-to-prototyping-in-Figma",
+      "plan": "all"
+    },
+    {
+      "id": "connect",
+      "title": "Connect your prototype",
+      "url": "https://help.figma.com/hc/en-us/articles/360040315773-Create-interactions",
+      "plan": "all"
+    },
+    {
+      "id": "triggers",
+      "title": "Prototype triggers",
+      "url": "https://help.figma.com/hc/en-us/articles/360040035834-Prototype-triggers",
+      "plan": "all"
+    },
+    {
+      "id": "actions",
+      "title": "Prototype actions",
+      "url": "https://help.figma.com/hc/en-us/articles/360040035874-Prototype-actions",
+      "plan": "mixed"
+    },
+    {
+      "id": "animations",
+      "title": "Prototype animations",
+      "url": "https://help.figma.com/hc/en-us/articles/360040522373-Prototype-animations",
+      "plan": "all"
+    },
+    {
+      "id": "easing",
+      "title": "Prototype easing and spring animations",
+      "url": "https://help.figma.com/hc/en-us/articles/360051748654-Prototype-easing-and-spring-animations",
+      "plan": "all"
+    },
+    {
+      "id": "smart-animate",
+      "title": "Smart animate layers between frames",
+      "url": "https://help.figma.com/hc/en-us/articles/360039818874-Smart-animate-layers-between-frames",
+      "plan": "all"
+    },
+    {
+      "id": "overlays",
+      "title": "Create overlays in your prototypes",
+      "url": "https://help.figma.com/hc/en-us/articles/360039818254-Create-Overlays-in-your-Prototypes",
+      "plan": "all"
+    },
+    {
+      "id": "scroll",
+      "title": "Prototype scroll and overflow behavior",
+      "url": "https://help.figma.com/hc/en-us/articles/360039818734-Prototype-scroll-and-overflow-behavior",
+      "plan": "all"
+    },
+    {
+      "id": "state",
+      "title": "State management for prototypes",
+      "url": "https://help.figma.com/hc/en-us/articles/14397859494295-State-management-for-prototypes",
+      "plan": "all"
+    },
+    {
+      "id": "sections",
+      "title": "Use sections in prototyping",
+      "url": "https://help.figma.com/hc/en-us/articles/16194160540567-Use-sections-in-prototyping",
+      "plan": "all"
+    },
+    {
+      "id": "component-connections",
+      "title": "Add prototype connections from main components",
+      "url": "https://help.figma.com/hc/en-us/articles/4404380377367-Add-prototype-connections-from-main-components",
+      "plan": "all"
+    },
+    {
+      "id": "interactive-components",
+      "title": "Create interactive components with variants",
+      "url": "https://help.figma.com/hc/en-us/articles/360061175334-Create-interactive-components-with-variants",
+      "plan": "all"
+    },
+    {
+      "id": "flows",
+      "title": "Create and manage prototype flows",
+      "url": "https://help.figma.com/hc/en-us/articles/360039823894-Create-and-manage-prototype-flows",
+      "plan": "all"
+    },
+    {
+      "id": "view-connections",
+      "title": "View prototype connections",
+      "url": "https://help.figma.com/hc/en-us/articles/4411431245335-View-prototype-connections",
+      "plan": "all"
+    },
+    {
+      "id": "video",
+      "title": "Use videos in prototypes",
+      "url": "https://help.figma.com/hc/en-us/articles/8878274530455-Use-videos-in-prototypes",
+      "plan": "paid-video"
+    },
+    {
+      "id": "gifs",
+      "title": "Use animated GIFs in prototypes",
+      "url": "https://help.figma.com/hc/en-us/articles/360041486873-Use-animated-GIFs-in-prototypes",
+      "plan": "all"
+    },
+    {
+      "id": "variables",
+      "title": "Use variables in prototypes",
+      "url": "https://help.figma.com/hc/en-us/articles/14506587589399-Use-variables-in-prototypes",
+      "plan": "paid"
+    },
+    {
+      "id": "expressions",
+      "title": "Use expressions in prototypes",
+      "url": "https://help.figma.com/hc/en-us/articles/15253194385943-Use-expressions-in-prototypes",
+      "plan": "paid"
+    },
+    {
+      "id": "conditionals",
+      "title": "Multiple actions and conditionals",
+      "url": "https://help.figma.com/hc/en-us/articles/15253220891799-Multiple-actions-and-conditionals",
+      "plan": "paid"
+    },
+    {
+      "id": "variable-modes",
+      "title": "Variable modes in prototypes",
+      "url": "https://help.figma.com/hc/en-us/articles/15253268379799-Variable-modes-in-prototypes",
+      "plan": "paid"
+    },
+    {
+      "id": "settings",
+      "title": "Set prototype device and background settings",
+      "url": "https://help.figma.com/hc/en-us/articles/21158597546391-Set-prototype-device-and-background-settings",
+      "plan": "all"
+    },
+    {
+      "id": "play",
+      "title": "Play your prototypes",
+      "url": "https://help.figma.com/hc/en-us/articles/360040318013-Play-your-prototypes",
+      "plan": "all"
+    },
+    {
+      "id": "prototype-comments",
+      "title": "Comment on prototypes",
+      "url": "https://help.figma.com/hc/en-us/articles/360039824594-Comment-on-prototypes",
+      "plan": "all"
+    },
+    {
+      "id": "offline",
+      "title": "Present prototypes offline",
+      "url": "https://help.figma.com/hc/en-us/articles/26463081577367-Present-prototypes-offline",
+      "plan": "all"
+    },
+    {
+      "id": "accessibility",
+      "title": "Accessible prototypes in Figma",
+      "url": "https://help.figma.com/hc/en-us/articles/7810391964695-Accessible-prototypes-in-Figma",
+      "plan": "all"
+    },
+    {
+      "id": "mobile",
+      "title": "View prototypes on a mobile device",
+      "url": "https://help.figma.com/hc/en-us/articles/360040321093-View-prototypes-on-a-mobile-device",
+      "plan": "platform-mobile"
+    },
+    {
+      "id": "share",
+      "title": "Share files and prototypes",
+      "url": "https://help.figma.com/hc/en-us/articles/360040531773-Share-files-and-prototypes",
+      "plan": "mixed"
+    },
+    {
+      "id": "plans",
+      "title": "Figma plans and features",
+      "url": "https://help.figma.com/hc/en-us/articles/360040328273-Figma-plans-and-features",
+      "plan": "mixed"
+    }
+  ]
+}

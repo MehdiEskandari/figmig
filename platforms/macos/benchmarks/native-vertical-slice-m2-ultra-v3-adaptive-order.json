@@ -1,0 +1,163 @@
+{
+  "cases" : [
+    {
+      "bytesPerLogicalNode" : 54.5536,
+      "cpuMetalEncoding" : {
+        "maximumMilliseconds" : 0.057792,
+        "p50Milliseconds" : 0.0205,
+        "p95Milliseconds" : 0.044333,
+        "p99Milliseconds" : 0.057792,
+        "sampleCount" : 40
+      },
+      "culling" : {
+        "maximumMilliseconds" : 0.042,
+        "p50Milliseconds" : 0.030333,
+        "p95Milliseconds" : 0.034291,
+        "p99Milliseconds" : 0.036459,
+        "sampleCount" : 120
+      },
+      "generationMilliseconds" : 0.675375,
+      "gpuRendering" : {
+        "maximumMilliseconds" : 0.051166,
+        "p50Milliseconds" : 0.039458,
+        "p95Milliseconds" : 0.040625,
+        "p99Milliseconds" : 0.051166,
+        "sampleCount" : 40
+      },
+      "hitTesting" : {
+        "maximumMilliseconds" : 0.003334,
+        "p50Milliseconds" : 0.000292,
+        "p95Milliseconds" : 0.0005,
+        "p99Milliseconds" : 0.000584,
+        "sampleCount" : 2000
+      },
+      "logicalNodeCount" : 10000,
+      "measuredVisibleCount" : 8000,
+      "name" : "10k-analytic",
+      "renderItemBytes" : 400000,
+      "residentProcessBytes" : 20480000,
+      "retainedMetalBytes" : 432000,
+      "scratchCapacityBytes" : 33280,
+      "spatialIndexBytes" : 145536,
+      "submitToComplete" : {
+        "maximumMilliseconds" : 1.133583,
+        "p50Milliseconds" : 0.406125,
+        "p95Milliseconds" : 0.501,
+        "p99Milliseconds" : 1.133583,
+        "sampleCount" : 40
+      },
+      "targetVisibleCount" : 10000
+    },
+    {
+      "bytesPerLogicalNode" : 53.24288,
+      "cpuMetalEncoding" : {
+        "maximumMilliseconds" : 0.116208,
+        "p50Milliseconds" : 0.01475,
+        "p95Milliseconds" : 0.084917,
+        "p99Milliseconds" : 0.116208,
+        "sampleCount" : 40
+      },
+      "culling" : {
+        "maximumMilliseconds" : 0.639709,
+        "p50Milliseconds" : 0.260458,
+        "p95Milliseconds" : 0.364458,
+        "p99Milliseconds" : 0.467959,
+        "sampleCount" : 120
+      },
+      "generationMilliseconds" : 3.189208,
+      "gpuRendering" : {
+        "maximumMilliseconds" : 0.189999,
+        "p50Milliseconds" : 0.162874,
+        "p95Milliseconds" : 0.165624,
+        "p99Milliseconds" : 0.189999,
+        "sampleCount" : 40
+      },
+      "hitTesting" : {
+        "maximumMilliseconds" : 0.000958,
+        "p50Milliseconds" : 0.000417,
+        "p95Milliseconds" : 0.000625,
+        "p99Milliseconds" : 0.000709,
+        "sampleCount" : 2000
+      },
+      "logicalNodeCount" : 100000,
+      "measuredVisibleCount" : 79250,
+      "name" : "100k-analytic",
+      "renderItemBytes" : 4000000,
+      "residentProcessBytes" : 30294016,
+      "retainedMetalBytes" : 4317000,
+      "scratchCapacityBytes" : 524800,
+      "spatialIndexBytes" : 1324288,
+      "submitToComplete" : {
+        "maximumMilliseconds" : 0.666334,
+        "p50Milliseconds" : 0.537,
+        "p95Milliseconds" : 0.640333,
+        "p99Milliseconds" : 0.666334,
+        "sampleCount" : 40
+      },
+      "targetVisibleCount" : 100000
+    },
+    {
+      "bytesPerLogicalNode" : 52.194304,
+      "cpuMetalEncoding" : {
+        "maximumMilliseconds" : 0.1135,
+        "p50Milliseconds" : 0.019375,
+        "p95Milliseconds" : 0.098875,
+        "p99Milliseconds" : 0.1135,
+        "sampleCount" : 40
+      },
+      "culling" : {
+        "maximumMilliseconds" : 0.332416,
+        "p50Milliseconds" : 0.298917,
+        "p95Milliseconds" : 0.318625,
+        "p99Milliseconds" : 0.327291,
+        "sampleCount" : 120
+      },
+      "generationMilliseconds" : 33.077125,
+      "gpuRendering" : {
+        "maximumMilliseconds" : 0.066499,
+        "p50Milliseconds" : 0.064458,
+        "p95Milliseconds" : 0.066,
+        "p99Milliseconds" : 0.066499,
+        "sampleCount" : 40
+      },
+      "hitTesting" : {
+        "maximumMilliseconds" : 0.001708,
+        "p50Milliseconds" : 0.000791,
+        "p95Milliseconds" : 0.001125,
+        "p99Milliseconds" : 0.001375,
+        "sampleCount" : 2000
+      },
+      "logicalNodeCount" : 1000000,
+      "measuredVisibleCount" : 20453,
+      "name" : "1m-logical-20k-visible",
+      "renderItemBytes" : 40000000,
+      "residentProcessBytes" : 119128064,
+      "retainedMetalBytes" : 40081812,
+      "scratchCapacityBytes" : 131584,
+      "spatialIndexBytes" : 12194304,
+      "submitToComplete" : {
+        "maximumMilliseconds" : 1.453417,
+        "p50Milliseconds" : 0.427334,
+        "p95Milliseconds" : 0.795625,
+        "p99Milliseconds" : 1.453417,
+        "sampleCount" : 40
+      },
+      "targetVisibleCount" : 20000
+    }
+  ],
+  "cullSamplesPerCase" : 120,
+  "generatedAt" : "2026-08-11T11:44:26Z",
+  "hitTestSamplesPerCase" : 2000,
+  "machine" : {
+    "architecture" : "arm64",
+    "lowPowerMode" : false,
+    "metalDevice" : "Apple M2 Ultra",
+    "model" : "Mac14,14",
+    "operatingSystem" : "Version 26.5.1 (Build 25F80)",
+    "physicalMemoryBytes" : 68719476736,
+    "recommendedWorkingSetBytes" : 55662788608
+  },
+  "metalSamplesPerCase" : 40,
+  "mode" : "full",
+  "schemaVersion" : 1
+}

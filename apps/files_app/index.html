@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <script src="./files-theme.js"></script>
+  <title>Figmig Files</title>
+  <!-- ── Auth gate ────────────────────────────────────────────
+       Synchronous, blocks the parser before the body renders.
+       Without a recoverable short-lived token in sessionStorage, hide the document
+       root and replace() into /login. `replace` (not assign) so
+       the back button doesn't bounce back here with no auth.
+       Hiding the html element prevents the brief flash of the
+       app shell that was visible in M13 before the async
+       bootstrap noticed the missing token.
+       ────────────────────────────────────────────────────── -->
+  <script>
+    (function () {
+      // One release-cycle migration for credentials written by older builds:
+      // copy only short-lived access state into this tab, then destroy the
+      // persistent originals before any application code runs.
+      try {
+        var legacyAuthRaw = window.localStorage.getItem('figma.auth');
+        var legacyAccountsRaw = window.localStorage.getItem('figma.accounts');
+        if (!window.sessionStorage.getItem('figma.auth') && legacyAuthRaw) {
+          var legacyAuth = JSON.parse(legacyAuthRaw);
+          if (legacyAuth && legacyAuth.access_token) {
+            window.sessionStorage.setItem('figma.auth', JSON.stringify({
+              access_token: legacyAuth.access_token,
+              expires_at: legacyAuth.expires_at,
+            }));
+          }
+        }
+        if (!window.sessionStorage.getItem('figma.accounts') && legacyAccountsRaw) {
+          var legacyAccounts = JSON.parse(legacyAccountsRaw);
+          if (Array.isArray(legacyAccounts)) {
+            window.sessionStorage.setItem('figma.accounts', JSON.stringify(
+              legacyAccounts.map(function (account) {
+                return {
+                  user_id: account && account.user_id || null,
+                  email: account && account.email || '',
+                  display_name: account && account.display_name || '',
+                  avatar_url: account && account.avatar_url || null,
+                  access_token: account && account.access_token || null,
+                  expires_at: account && account.expires_at || null,
+                  added_at: account && account.added_at || Date.now(),
+                  active: !!(account && account.active),
+                };
+              })
+            ));
+          }
+        }
+        window.localStorage.removeItem('figma.auth');
+        window.localStorage.removeItem('figma.accounts');
+      } catch (_) {
+        try { window.localStorage.removeItem('figma.auth'); } catch (_) {}
+        try { window.localStorage.removeItem('figma.accounts'); } catch (_) {}
+      }
+
+      // Capture a new invite fragment before the synchronous auth gate can
+      // redirect. Fragments never reach the edge; strip the bearer from the
+      // address bar immediately and retain it only as a short-lived, one-shot
+      // tab handoff for the post-login files bootstrap. Query-string invite
+      // formats are rejected and removed rather than migrated.
+      var pendingInviteKey = 'figma.pending_invite';
+      var pendingInviteTtlMs = 10 * 60 * 1000;
+      var pendingInvitePattern = /^fmwi_[A-Za-z0-9_-]{32,128}$/;
+      function clearPendingInviteHandoff() {
+        try { window.sessionStorage.removeItem(pendingInviteKey); } catch (_) {}
+        try { window.localStorage.removeItem(pendingInviteKey); } catch (_) {}
+      }
+      try {
+        var inviteQuery = new URLSearchParams(window.location.search || '');
+        var rejectedQueryInvite = inviteQuery.has('invite') || inviteQuery.has('token');
+        inviteQuery.delete('invite');
+        inviteQuery.delete('token');
+
+        var inviteFragment = new URLSearchParams(
+          String(window.location.hash || '').replace(/^#/, '')
+        );
+        var inviteToken = inviteFragment.get('invite') || '';
+        if (inviteFragment.has('invite')) inviteFragment.delete('invite');
+        if (inviteFragment.has('token')) inviteFragment.delete('token');
+
+        if (rejectedQueryInvite) {
+          clearPendingInviteHandoff();
+        } else if (pendingInvitePattern.test(inviteToken)) {
+          var inviteCreatedAt = Date.now();
+          clearPendingInviteHandoff();
+          window.sessionStorage.setItem(pendingInviteKey, JSON.stringify({
+            token: inviteToken,
+            created_at: inviteCreatedAt,
+            expires_at: inviteCreatedAt + pendingInviteTtlMs,
+          }));
+        } else if (inviteToken) {
+          clearPendingInviteHandoff();
+        }
+
+        if (rejectedQueryInvite || inviteToken) {
+          var cleanInviteQuery = inviteQuery.toString();
+          var cleanInviteFragment = inviteFragment.toString();
+          window.history.replaceState(
+            null,
+            '',
+            window.location.pathname
+              + (cleanInviteQuery ? '?' + cleanInviteQuery : '')
+              + (cleanInviteFragment ? '#' + cleanInviteFragment : '')
+          );
+        }
+      } catch (_) {
+        clearPendingInviteHandoff();
+        try {
+          window.history.replaceState(null, '', window.location.pathname);
+        } catch (_) {}
+      }
+
+      // The callback must commit all tab mirrors and the account selection
+      // together before the typed runtime may resume its one-shot return path.
+      try {
+        var oauthFragment = new URLSearchParams(String(window.location.hash || '').replace(/^#/, ''));
+        if (oauthFragment.get('auth') === 'oauth') {
+          // Strip even a malformed callback; credentials never become a Login return URL.
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+          var at = oauthFragment.get('access_token');
+          var ein = Number(oauthFragment.get('expires_in') || 0);
+          if (oauthFragment.getAll('auth').length === 1 && oauthFragment.getAll('access_token').length === 1
+            && oauthFragment.getAll('expires_in').length <= 1 && typeof at === 'string' && at.trim() === at
+            && at.length > 0 && at.length <= 16384 && !/[\u0000-\u0020\u007f]/.test(at)
+            && Number.isFinite(ein) && ein >= 0) {
+            var oauthKeys = ['figma.auth', 'figma.viewer.auth', 'figma.accounts'];
+            var oauthBefore = oauthKeys.map(function (key) { return window.sessionStorage.getItem(key); });
+            var blob = { access_token: at, expires_at: ein > 0 ? Date.now() + ein * 1000 : null };
+            var existing = [];
+            try {
+              var parsedExisting = oauthBefore[2] ? JSON.parse(oauthBefore[2]) : null;
+              if (Array.isArray(parsedExisting)) existing = parsedExisting;
+            } catch (_) { /* Discard malformed account metadata. */ }
+            var merged = existing.filter(function (a) { return a && typeof a === 'object'; }).map(function (a) {
+              return Object.assign({}, a, { active: false });
+            });
+            var dupIdx = merged.findIndex(function (a) { return a.access_token === at; });
+            if (dupIdx >= 0) {
+              merged[dupIdx] = Object.assign({}, merged[dupIdx], blob, { active: true });
+            } else {
+              merged.push(Object.assign({ user_id: null, email: '', display_name: '', avatar_url: null,
+                added_at: Date.now(), active: true }, blob));
+            }
+            try {
+              window.sessionStorage.setItem('figma.auth', JSON.stringify(blob));
+              window.sessionStorage.setItem('figma.viewer.auth', JSON.stringify(blob));
+              window.sessionStorage.setItem('figma.accounts', JSON.stringify(merged));
+              document.documentElement.dataset.figmigOauthCallback = 'true';
+            } catch (_) {
+              // A quota/policy failure must not select one account in Files and
+              // another in Invite or Editor. Restore all previously read values.
+              oauthKeys.forEach(function (key, index) {
+                try {
+                  if (oauthBefore[index] === null) window.sessionStorage.removeItem(key);
+                  else window.sessionStorage.setItem(key, oauthBefore[index]);
+                } catch (_) { /* The auth gate below still fails closed without a usable token. */ }
+              });
+            }
+          }
+        }
+      } catch (_) { /* An unavailable store or unstrippable URL cannot authorize a return. */ }
+
+      // M14.x: prefer figma.accounts (multi-account store) but
+      // fall back to the legacy figma.auth blob so users on
+      // M13.x or older keep working. If accounts has an active
+      // entry but the mirror is missing/stale, write the mirror
+      // back so downstream single-account code paths still see
+      // the right tokens.
+      function readActiveFromAccounts() {
+        try {
+          var raw = window.sessionStorage.getItem('figma.accounts');
+          if (!raw) return null;
+          var arr = JSON.parse(raw);
+          if (!Array.isArray(arr)) return null;
+          var active = arr.find(function (a) { return a && a.active; });
+          return active && active.access_token ? active : null;
+        } catch (_) { return null; }
+      }
+      function recoverable(tok) {
+        // Expiry is recovered by the API bootstrap through the HttpOnly
+        // refresh cookie. This gate only prevents an unauthenticated flash;
+        // it must not discard a tab's identity before refresh can run.
+        return tok && typeof tok.access_token === 'string' && !!tok.access_token;
+      }
+      try {
+        var raw = window.sessionStorage.getItem('figma.auth');
+        var parsed = raw ? JSON.parse(raw) : null;
+        if (recoverable(parsed)) return;
+        var active = readActiveFromAccounts();
+        if (recoverable(active)) {
+          // Mirror back so refresh + other single-account paths
+          // pick it up on this same load.
+          window.sessionStorage.setItem('figma.auth', JSON.stringify({
+            access_token: active.access_token,
+            expires_at: active.expires_at,
+          }));
+          return;
+        }
+      } catch (_err) { /* fall through to redirect */ }
+      document.documentElement.style.visibility = 'hidden';
+      document.documentElement.dataset.figmigAuthRedirect = 'true';
+      // Defense in depth: no invite-shaped query/fragment may enter the login
+      // return URL even if an older browser rejected replaceState above.
+      var rawReturnQuery = String(window.location.search || '').replace(/^\?/, '');
+      var rawReturnFragment = String(window.location.hash || '').replace(/^#/, '');
+      var returnQuery = new URLSearchParams(rawReturnQuery);
+      var returnFragment = new URLSearchParams(rawReturnFragment);
+      var queryHadSecret = false, fragmentHadSecret = false;
+      ['invite', 'token', 'verify-email', 'verification', 'auth', 'access_token', 'refresh_token', 'reset', 'code'].forEach(function (key) {
+        queryHadSecret = returnQuery.has(key) || queryHadSecret;
+        fragmentHadSecret = returnFragment.has(key) || fragmentHadSecret;
+        returnQuery.delete(key); returnFragment.delete(key);
+      });
+      // Route hashes are not query strings: serializing #drafts with
+      // URLSearchParams would produce #drafts= and lose the requested page.
+      var cleanReturnQuery = queryHadSecret ? returnQuery.toString() : rawReturnQuery;
+      var cleanReturnFragment = fragmentHadSecret ? returnFragment.toString() : rawReturnFragment;
+      var here = window.location.pathname
+        + (cleanReturnQuery ? '?' + cleanReturnQuery : '')
+        + (cleanReturnFragment ? '#' + cleanReturnFragment : '');
+      window.location.replace('/login/?return=' + encodeURIComponent(here));
+    })();
+  </script>
+  <link rel="stylesheet" href="./files.css">
+  <link rel="stylesheet" href="./files-theme.css">
+  <link rel="stylesheet" href="./react-dist/files-react.css">
+</head>
+<body>
+  <div class="files-app is-files-loading">
+    <aside class="files-sidebar" aria-label="Sidebar"></aside>
+
+    <section class="files-main is-files-loading" aria-busy="true">
+      <header class="files-toolbar"></header>
+
+      <main class="files-content">
+        <div class="page-header-row"></div>
+
+        <section class="files-grid" id="files-grid" aria-label="Recent files" aria-busy="true">
+          <div class="visually-hidden" role="status" aria-live="polite">Loading files</div>
+          <article class="files-skeleton-card" aria-hidden="true">
+            <div class="files-skeleton-thumb"></div>
+            <div class="files-skeleton-meta">
+              <span class="files-skeleton-icon"></span>
+              <span class="files-skeleton-copy">
+                <span class="files-skeleton-line files-skeleton-line--title" style="--files-skeleton-title-width:74%"></span>
+                <span class="files-skeleton-line files-skeleton-line--meta" style="--files-skeleton-meta-width:44%"></span>
+              </span>
+            </div>
+            <span class="files-skeleton-line files-skeleton-actions"></span>
+          </article>
+          <article class="files-skeleton-card" aria-hidden="true">
+            <div class="files-skeleton-thumb"></div>
+            <div class="files-skeleton-meta">
+              <span class="files-skeleton-icon"></span>
+              <span class="files-skeleton-copy">
+                <span class="files-skeleton-line files-skeleton-line--title" style="--files-skeleton-title-width:52%"></span>
+                <span class="files-skeleton-line files-skeleton-line--meta" style="--files-skeleton-meta-width:38%"></span>
+              </span>
+            </div>
+            <span class="files-skeleton-line files-skeleton-actions"></span>
+          </article>
+          <article class="files-skeleton-card" aria-hidden="true">
+            <div class="files-skeleton-thumb"></div>
+            <div class="files-skeleton-meta">
+              <span class="files-skeleton-icon"></span>
+              <span class="files-skeleton-copy">
+                <span class="files-skeleton-line files-skeleton-line--title" style="--files-skeleton-title-width:48%"></span>
+                <span class="files-skeleton-line files-skeleton-line--meta" style="--files-skeleton-meta-width:40%"></span>
+              </span>
+            </div>
+            <span class="files-skeleton-line files-skeleton-actions"></span>
+          </article>
+          <article class="files-skeleton-card" aria-hidden="true">
+            <div class="files-skeleton-thumb"></div>
+            <div class="files-skeleton-meta">
+              <span class="files-skeleton-icon"></span>
+              <span class="files-skeleton-copy">
+                <span class="files-skeleton-line files-skeleton-line--title" style="--files-skeleton-title-width:70%"></span>
+                <span class="files-skeleton-line files-skeleton-line--meta" style="--files-skeleton-meta-width:45%"></span>
+              </span>
+            </div>
+            <span class="files-skeleton-line files-skeleton-actions"></span>
+          </article>
+          <article class="files-skeleton-card" aria-hidden="true">
+            <div class="files-skeleton-thumb"></div>
+            <div class="files-skeleton-meta">
+              <span class="files-skeleton-icon"></span>
+              <span class="files-skeleton-copy">
+                <span class="files-skeleton-line files-skeleton-line--title" style="--files-skeleton-title-width:62%"></span>
+                <span class="files-skeleton-line files-skeleton-line--meta" style="--files-skeleton-meta-width:36%"></span>
+              </span>
+            </div>
+            <span class="files-skeleton-line files-skeleton-actions"></span>
+          </article>
+          <article class="files-skeleton-card" aria-hidden="true">
+            <div class="files-skeleton-thumb"></div>
+            <div class="files-skeleton-meta">
+              <span class="files-skeleton-icon"></span>
+              <span class="files-skeleton-copy">
+                <span class="files-skeleton-line files-skeleton-line--title" style="--files-skeleton-title-width:46%"></span>
+                <span class="files-skeleton-line files-skeleton-line--meta" style="--files-skeleton-meta-width:39%"></span>
+              </span>
+            </div>
+            <span class="files-skeleton-line files-skeleton-actions"></span>
+          </article>
+          <article class="files-skeleton-card" aria-hidden="true">
+            <div class="files-skeleton-thumb"></div>
+            <div class="files-skeleton-meta">
+              <span class="files-skeleton-icon"></span>
+              <span class="files-skeleton-copy">
+                <span class="files-skeleton-line files-skeleton-line--title" style="--files-skeleton-title-width:58%"></span>
+                <span class="files-skeleton-line files-skeleton-line--meta" style="--files-skeleton-meta-width:37%"></span>
+              </span>
+            </div>
+            <span class="files-skeleton-line files-skeleton-actions"></span>
+          </article>
+          <article class="files-skeleton-card" aria-hidden="true">
+            <div class="files-skeleton-thumb"></div>
+            <div class="files-skeleton-meta">
+              <span class="files-skeleton-icon"></span>
+              <span class="files-skeleton-copy">
+                <span class="files-skeleton-line files-skeleton-line--title" style="--files-skeleton-title-width:55%"></span>
+                <span class="files-skeleton-line files-skeleton-line--meta" style="--files-skeleton-meta-width:42%"></span>
+              </span>
+            </div>
+            <span class="files-skeleton-line files-skeleton-actions"></span>
+          </article>
+        </section>
+      </main>
+    </section>
+  </div>
+
+  <div id="files-upgrade-modal-layer"></div>
+  <div class="files-profile-modal-layer" id="files-profile-modal-layer" hidden></div>
+  <div class="files-context-menu" id="files-context-menu" hidden></div>
+  <div class="files-floating-menu" id="files-floating-menu" hidden></div>
+  <div id="files-people-dialog-root"></div>
+  <div id="files-workspace-logo-root"></div>
+  <div id="files-dialog-root"></div>
+  <div id="files-toast-root"></div>
+  <div id="files-bulk-root"></div>
+  <div id="files-bulk-dialog-root"></div>
+  <div id="files-plan-gate-root"></div>
+  <div id="files-project-settings-root"></div>
+  <div id="files-project-actions-root"></div>
+  <div id="files-workspace-dialog-root"></div>
+  <div id="files-workspace-lifecycle-root"></div>
+  <div id="files-sharing-root"></div>
+  <div id="files-settings-form-root"></div>
+  <div id="files-avatar-root"></div>
+  <div id="files-settings-root"></div>
+  <div id="files-seat-dialog-root"></div>
+  <div id="files-billing-dialog-root"></div>
+  <div id="files-help-root"></div>
+
+  <script src="./files-entry-guard.js"></script>
+  <script id="files-application-entry" src="./react-dist/files-react.js"></script>
+</body>
+</html>

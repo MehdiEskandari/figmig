@@ -1,0 +1,5 @@
+@import '@figmig/design-tokens/tokens.css';
+.entry-account-switch { background: transparent; color: var(--link-color); border: 0; font: inherit; font-size: 13px; cursor: pointer; margin-top: 16px; padding: 4px; }
+.btn[aria-disabled="true"] { opacity: .6; cursor: wait; }
+.btn:focus-visible, .entry-account-switch:focus-visible { outline: 2px solid var(--link-color); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .skeleton, .spinner { animation: none; } }

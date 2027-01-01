@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            (d.owner_user_id = $2)                                AS \"is_owner!\",\n            (SELECT role FROM workspace_members\n              WHERE workspace_id = d.workspace_id AND user_id = $2) AS workspace_role,\n            (SELECT role FROM document_acl\n              WHERE document_id = d.id\n                AND principal_type = 'user'\n                AND principal_id = $2)                            AS acl_role,\n            (SELECT g.role\n               FROM workspace_group_members gm\n               JOIN document_group_acl g ON g.group_id = gm.group_id\n              WHERE gm.user_id = $2 AND g.document_id = d.id\n              ORDER BY (CASE g.role WHEN 'editor' THEN 1 ELSE 2 END) ASC\n              LIMIT 1)                                            AS group_role\n        FROM documents d\n        JOIN workspaces w ON w.id = d.workspace_id\n        WHERE d.id = $1\n          AND d.deleted_at IS NULL\n          AND w.deleted_at IS NULL\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "is_owner!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 1,
+        "name": "workspace_role",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "acl_role",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "group_role",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "e6906834e5494478ee6d3fe8fc13e941f0b97b85f7b34fb53e4e9921772a67a2"
+}

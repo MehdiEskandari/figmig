@@ -1,0 +1,4 @@
+import type { AssetLibrary } from '../../features/assets/types';
+import { AssetsLibraryCover } from '../atoms/AssetsLibraryCover';
+import { AssetsIcon } from '../atoms/AssetsIcon';
+export function AssetsLibraryCard({library,onSelect}:{library:AssetLibrary;onSelect:()=>void}) {return <button className="assets-library-card" type="button" data-node-id={library.nodeId||undefined} onClick={event=>{event.stopPropagation();onSelect();}}><AssetsLibraryCover art={library.art}/><div className="assets-library-footer"><div className="assets-library-name-row"><div className="assets-library-name">{library.name}</div><span className="assets-library-source-icon" aria-hidden="true"><AssetsIcon name="source"/></span></div><div className="assets-library-meta">{library.components.toLocaleString('en-US')} components</div></div></button>;}

@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT o.id, o.name, o.slug, o.owner_user_id, o.created_at, o.updated_at,\n                   m.role AS \"your_role?: String\",\n                   (SELECT COUNT(*) FROM workspaces w\n                      WHERE w.organization_id = o.id AND w.deleted_at IS NULL)\n                     AS \"workspace_count!: i64\"\n            FROM organizations o\n            JOIN organization_members m\n              ON m.organization_id = o.id AND m.user_id = $1\n            WHERE o.deleted_at IS NULL\n            ORDER BY o.created_at ASC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "slug",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "owner_user_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "your_role?: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "workspace_count!: i64",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "ab4977f1638e6e2b672727a2a6950d53259251bf37bb3cd803edb08f0c754999"
+}

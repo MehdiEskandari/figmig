@@ -1,0 +1,20 @@
+[package]
+name = "figma-render"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+figma-domain = { workspace = true }
+thiserror = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+yrs = { workspace = true }
+sha2 = { workspace = true }
+resvg = { workspace = true }
+svg2pdf = { workspace = true }

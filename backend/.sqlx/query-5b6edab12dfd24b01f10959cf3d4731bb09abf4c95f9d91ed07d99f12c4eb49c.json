@@ -1,0 +1,69 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO workspace_webhooks\n            (id, workspace_id, url, secret, events, created_by)\n        VALUES ($1, $2, $3, $4, $5, $6)\n        RETURNING id, url, events, enabled,\n                  last_fired_at AS \"last_fired_at: DateTime<Utc>\",\n                  last_status, fail_count,\n                  created_at AS \"created_at: DateTime<Utc>\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "url",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "events",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 3,
+        "name": "enabled",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 4,
+        "name": "last_fired_at: DateTime<Utc>",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "last_status",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 6,
+        "name": "fail_count",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 7,
+        "name": "created_at: DateTime<Utc>",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "TextArray",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "5b6edab12dfd24b01f10959cf3d4731bb09abf4c95f9d91ed07d99f12c4eb49c"
+}

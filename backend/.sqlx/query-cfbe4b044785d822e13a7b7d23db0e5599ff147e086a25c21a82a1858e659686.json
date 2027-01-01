@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            p.id                                                                AS \"project_id!: Uuid\",\n            p.name                                                              AS \"name!: String\",\n            COUNT(d.id) FILTER (WHERE d.deleted_at IS NULL)                     AS \"files_count!: i64\",\n            MAX(d.updated_at) FILTER (WHERE d.deleted_at IS NULL)               AS \"latest_updated_at: chrono::DateTime<chrono::Utc>\",\n            false                                                               AS \"archived!: bool\"\n        FROM projects p\n        LEFT JOIN documents d ON d.project_id = p.id\n        WHERE p.workspace_id = $1\n          AND p.deleted_at IS NULL\n        GROUP BY p.id, p.name\n        ORDER BY MAX(d.updated_at) FILTER (WHERE d.deleted_at IS NULL) DESC NULLS LAST,\n                 p.name ASC\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "project_id!: Uuid",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name!: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "files_count!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "latest_updated_at: chrono::DateTime<chrono::Utc>",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "archived!: bool",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "cfbe4b044785d822e13a7b7d23db0e5599ff147e086a25c21a82a1858e659686"
+}

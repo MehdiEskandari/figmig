@@ -1,0 +1,16 @@
+.project-actions-layer { z-index: 110; }
+.project-actions-modal { width: 440px; max-height: calc(100dvh - 48px); grid-template-rows: auto minmax(0,1fr); }
+.project-actions-modal .project-settings-head { min-height: 48px; height: auto; padding-block: 12px; }
+.project-actions-modal h2 { overflow-wrap: anywhere; white-space: normal; }
+.project-actions-body { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; min-height: 0; padding: 16px; }
+.project-actions-body > p { margin: 0; font-size: 12px; line-height: 18px; }
+.project-actions-body .project-create-form { padding: 0; }
+.project-actions-body [aria-disabled="true"] { opacity: .55; cursor: default; }
+.project-actions-body .project-settings-form-actions { flex-wrap: wrap; }
+.project-destination-list { display: flex; flex-direction: column; gap: 4px; }
+.project-destination-list [role="option"] { min-height: 36px; padding: 8px; font-size: 12px; line-height: 16px; border-radius: 6px; display: flex; align-items: center; gap: 8px; text-align: left; background: transparent; color: inherit; }
+.project-destination-list [role="option"] > span { flex: 1; overflow-wrap: anywhere; }
+.project-destination-list [role="option"] > small { font-size: 10px; white-space: nowrap; }
+.project-destination-list [role="option"]:hover { background: var(--files-surface-hover); }
+.project-destination-list [role="option"][aria-selected="true"] { background: #0d99ff; color: white; }
+.project-destination-list [role="option"]:focus-visible { outline: 2px solid #0d99ff; outline-offset: -2px; }

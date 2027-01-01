@@ -1,0 +1,55 @@
+{
+  "sourceFile": "Day 7_ On Drag (Community).fig",
+  "pageId": "20:420",
+  "sourceId": "20:528",
+  "destinationId": "20:576",
+  "interactionId": "20:1040",
+  "event": {
+    "interactionType": "DRAG"
+  },
+  "action": {
+    "navigationType": "NAVIGATE",
+    "connectionType": "INTERNAL_NODE",
+    "transitionDuration": 1.2,
+    "easingType": "INOUT_CUBIC",
+    "easingFunction": [
+      0.42,
+      0,
+      0.58,
+      1
+    ],
+    "transitionShouldSmartAnimate": true,
+    "preserveScroll": false,
+    "resetVideoPosition": false
+  },
+  "directions": [
+    {
+      "label": "Left",
+      "transitionType": "MOVE_FROM_RIGHT",
+      "archiveFile": "Day 7_ On Drag (Community) (4).fig",
+      "byteLength": 85734977,
+      "sha256": "f6db0b012dbc97cb74a52b04366c87fe1c0a1d06551acec0a93335b902f653aa"
+    },
+    {
+      "label": "Right",
+      "transitionType": "MOVE_FROM_LEFT",
+      "archiveFile": "Day 7_ On Drag (Community) (5).fig",
+      "byteLength": 85734977,
+      "sha256": "4295d0bf20c1a0ce7bee2e5db0ee1caf7d38c23a3729f8b5348c85faa79ddcf9"
+    },
+    {
+      "label": "Down",
+      "transitionType": "MOVE_FROM_TOP",
+      "archiveFile": "Day 7_ On Drag (Community) (6).fig",
+      "byteLength": 85734977,
+      "sha256": "0a484dcd7a71aa918318f576b46c177621951d76218bf0f65e349ebaecf0128a"
+    },
+    {
+      "label": "Up",
+      "transitionType": "MOVE_FROM_BOTTOM",
+      "archiveFile": "Day 7_ On Drag (Community) (3).fig",
+      "byteLength": 85734977,
+      "sha256": "53e595a5c4db25f2d27aa3d13426c792aa506d22fa85c4be8f7977af0767d161"
+    }
+  ]
+}

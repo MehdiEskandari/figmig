@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "multiDaySoak": {
+    "resultPath": "../trash/collaboration-audit/external-soak/result.json"
+  },
+  "rollingDeployments": {
+    "resultPath": "../trash/collaboration-audit/external-rolling/result.json",
+    "evidenceRefs": []
+  },
+  "multiRegionFailover": {
+    "passed": false,
+    "executedBy": "",
+    "executedAt": "",
+    "sourceRegion": "",
+    "targetRegion": "",
+    "startedAt": "",
+    "failedOverAt": "",
+    "failedBackAt": "",
+    "completedAt": "",
+    "lostUpdates": null,
+    "durabilityHeadBefore": null,
+    "durabilityHeadAfter": null,
+    "evidenceRefs": []
+  },
+  "physicalMobileDevices": {
+    "passed": false,
+    "executedBy": "",
+    "executedAt": "",
+    "devices": [
+      {
+        "platform": "ios",
+        "deviceId": "",
+        "physical": true,
+        "passed": false,
+        "actions": ["presence", "create", "update", "delete", "reconnect"],
+        "evidenceRef": ""
+      },
+      {
+        "platform": "android",
+        "deviceId": "",
+        "physical": true,
+        "passed": false,
+        "actions": ["presence", "create", "update", "delete", "reconnect"],
+        "evidenceRef": ""
+      }
+    ]
+  },
+  "credentialedEmailDelivery": {
+    "passed": false,
+    "executedBy": "",
+    "executedAt": "",
+    "provider": "sendgrid",
+    "deliverySignal": "",
+    "deliverySignalNote": "",
+    "deliveries": [
+      {
+        "flow": "comment_mention",
+        "status": "",
+        "providerMessageId": "",
+        "acceptedAt": "",
+        "deliveredAt": "",
+        "evidenceRef": ""
+      },
+      {
+        "flow": "comment_reply",
+        "status": "",
+        "providerMessageId": "",
+        "acceptedAt": "",
+        "deliveredAt": "",
+        "evidenceRef": ""
+      },
+      {
+        "flow": "digest",
+        "status": "",
+        "providerMessageId": "",
+        "acceptedAt": "",
+        "deliveredAt": "",
+        "evidenceRef": ""
+      },
+      {
+        "flow": "password_reset",
+        "status": "",
+        "providerMessageId": "",
+        "acceptedAt": "",
+        "deliveredAt": "",
+        "evidenceRef": ""
+      },
+      {
+        "flow": "document_invite",
+        "status": "",
+        "providerMessageId": "",
+        "acceptedAt": "",
+        "deliveredAt": "",
+        "evidenceRef": ""
+      }
+    ],
+    "bounceProbe": {
+      "status": "",
+      "providerMessageId": "",
+      "recipientDomain": "",
+      "signal": "",
+      "acceptedAt": "",
+      "bouncedAt": "",
+      "evidenceRef": ""
+    }
+  },
+  "replicatedRecovery": {
+    "passed": false,
+    "executedBy": "",
+    "executedAt": "",
+    "services": {
+      "postgres": {},
+      "redis": {},
+      "nats": {},
+      "objectStorage": {}
+    },
+    "snapshotOrphanLifecycle": {
+      "verified": false,
+      "evidenceRef": ""
+    }
+  },
+  "telemetry": {
+    "passed": false,
+    "executedBy": "",
+    "executedAt": "",
+    "noCollectionGaps": false,
+    "coverageHours": 0,
+    "requiredCoverageHours": 72,
+    "queries": []
+  },
+  "alerts": {
+    "passed": false,
+    "executedBy": "",
+    "executedAt": "",
+    "cases": []
+  },
+  "onCallDrills": {
+    "passed": false,
+    "executedBy": "",
+    "executedAt": "",
+    "drills": []
+  }
+}

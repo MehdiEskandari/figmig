@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT d.storage_bucket, s.s3_key\n        FROM document_snapshots s\n        JOIN documents d ON d.id = s.document_id\n        WHERE s.document_id = $1 AND s.snapshot_seq = $2\n        ORDER BY s.page_id ASC\n        LIMIT 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "storage_bucket",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "s3_key",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "57e5d5d40f20775ccc101aa85993cb77e9ee4577231d5c8a0a52736dbfe20a47"
+}

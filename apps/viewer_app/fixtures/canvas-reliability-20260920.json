@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "name": "Canvas reliability audit \u2014 disposable",
+  "pages": [
+    {
+      "id": "qa-canvas-20260920",
+      "name": "Canvas audit",
+      "nodeCount": 0,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "w": 1200,
+        "h": 760
+      },
+      "topLevelIds": []
+    }
+  ],
+  "nodes": [],
+  "tree": null,
+  "imageMap": {},
+  "assetsBaseUrl": "",
+  "fontFaceCss": ""
+}

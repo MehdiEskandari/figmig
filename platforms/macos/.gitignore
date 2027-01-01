@@ -1,0 +1,7 @@
+/.build/
+/.swiftpm/
+/Core/target/
+/build/
+/benchmarks/results/
+xcuserdata/
+*.xcuserstate

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO stripe_customers\n            (workspace_id, stripe_customer_id, current_plan)\n        VALUES\n            ($1, $2, $3)\n        ON CONFLICT (workspace_id) DO UPDATE\n        SET stripe_customer_id = EXCLUDED.stripe_customer_id,\n            updated_at = now()\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "301422ac2c0db14c9988ec8633edc3f328fc200eaa603a185148b0610621f472"
+}

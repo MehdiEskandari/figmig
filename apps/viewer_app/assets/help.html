@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./help.css">
+  <title>Editor guide · Figmig</title>
+</head>
+<body>
+  <header>
+    <a href="/design/"><img src="/favicon.svg" width="32" height="32" alt="">Figmig</a>
+    <a href="/files/">Files</a>
+  </header>
+  <main>
+    <h1>Editor guide</h1>
+    <nav aria-label="Topics">
+      <a href="#open">Open a file</a>
+      <a href="#keyboard">Shortcuts</a>
+      <a href="#fonts">Fonts</a>
+      <a href="#components">Components</a>
+      <a href="#sharing">Sharing</a>
+      <a href="#agents">Agents</a>
+      <a href="#workspace">Workspace</a>
+    </nav>
+    <section id="open">
+      <h2>Open a file</h2>
+      <p>Choose a local <code>.fig</code> file in the <a href="/design/">editor</a>. Figmig sends the file to the converter on this server. Only upload designs you can share with its operator.</p>
+      <p>Select a layer in the sidebar or click an object on the canvas. Use the inspector to adjust its properties. Hold <kbd>Space</kbd> and drag to pan.</p>
+    </section>
+    <section id="keyboard">
+      <h2>Keyboard shortcuts</h2>
+      <p>Open Help in the editor and select <strong>Keyboard shortcuts</strong> to browse commands. Choose <strong>Change keyboard layout</strong> to match your physical keyboard. This preference stays in your browser.</p>
+    </section>
+    <section id="fonts">
+      <h2>Missing fonts</h2>
+      <p>Install the original font on your device if you have permission to use it, then reload the editor. If the font is still missing, choose an available replacement for each affected style. Check line breaks and text width before sharing.</p>
+    </section>
+    <section id="components">
+      <h2>Preferred instances</h2>
+      <p>Use an instance swap property to let designers replace a nested component. Add preferred instances to highlight suggested replacements for that property.</p>
+    </section>
+    <section id="sharing">
+      <h2>Sharing and access</h2>
+      <p>To collaborate, use a server with the Figmig backend enabled. Move a draft to a team project and invite collaborators from <strong>Share</strong>. Copying a file link does not grant editing access.</p>
+      <p>Localhost links work on the machine running the editor. A shared server must be reachable by your collaborators. Embedding also depends on the server’s framing policy.</p>
+      <h3 id="cursors">Cursor limit</h3>
+      <p>In a busy file, Figmig can hide some cursors. Your cursor can reappear when someone observes you or when participants leave.</p>
+    </section>
+    <section id="agents">
+      <h2>Agent setup</h2>
+      <p>Open the agent setup dialog and select the client you use. Follow its setup steps, then check that the client can see the current document. Availability depends on your server and client configuration.</p>
+      <p>Review the selected content before sending a request. An agent may receive document details or screenshots.</p>
+    </section>
+    <section id="workspace">
+      <h2>Workspace settings</h2>
+      <p>Your server operator manages account policies, available products and features. Contact the workspace administrator for your deployment’s privacy policy, community guidelines or support.</p>
+      <p>For captions, check your browser or operating system’s accessibility settings. Language support varies by device.</p>
+    </section>
+  </main>
+</body>
+</html>

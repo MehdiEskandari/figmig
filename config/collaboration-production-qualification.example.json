@@ -1,0 +1,172 @@
+{
+  "schemaVersion": 1,
+  "environment": {
+    "name": "production-like-staging",
+    "apiBaseUrl": "https://api.staging.example.com",
+    "realtimeHttpBaseUrl": "https://realtime.staging.example.com",
+    "realtimeWsUrl": "wss://realtime.staging.example.com/ws",
+    "viewerBaseUrl": "https://viewer.staging.example.com",
+    "realtimeNodeId": "",
+    "jwtIssuer": "",
+    "realtimeAudience": "realtime",
+    "accountEmailEnv": "FIGMA_QUAL_ACCOUNT_EMAIL",
+    "accountPasswordEnv": "FIGMA_QUAL_ACCOUNT_PASSWORD",
+    "jwtPrivateKeyPathEnv": "FIGMA_QUAL_JWT_PRIVATE_KEY_PATH",
+    "workspaceId": "00000000-0000-4000-8000-000000000000",
+    "documentId": "00000000-0000-4000-8000-000000000000"
+  },
+  "soak": {
+    "duration": "2d",
+    "clients": 40,
+    "artifactDir": "trash/collaboration-audit/external-soak",
+    "thresholds": {
+      "maxP95Ms": 100,
+      "maxP99Ms": 250,
+      "maxLatencyMs": 2000,
+      "maxRssGrowthMb": 256,
+      "maxReconnectP95Ms": 2000,
+      "maxReplayP95Ms": 2000
+    },
+    "approvedWindow": {
+      "start": "",
+      "end": "",
+      "approved": false,
+      "approvedBy": ""
+    },
+    "postgresReadOnlyDsnEnv": "FIGMA_QUAL_POSTGRES_READONLY_DSN",
+    "natsMonitorBaseUrl": "https://nats-monitor.staging.example.com",
+    "natsMonitorCredentialEnv": "",
+    "realtimeRssQuery": "sum(process_resident_memory_bytes{service=\"figma-realtime\"})",
+    "pendingOutboxQuery": "sum(figma_realtime_outbox_pending)"
+  },
+  "deployment": {
+    "kubeContext": "",
+    "namespace": "",
+    "apiDeployment": "figma-api",
+    "realtimeDeployment": "figma-realtime",
+    "baselineVersion": "",
+    "candidateVersion": "",
+    "candidateRealtimeHttpBaseUrl": "",
+    "candidateRealtimeWsUrl": "",
+    "candidateRealtimeNodeId": "",
+    "rollbackRef": "",
+    "approved": false,
+    "approvedBy": ""
+  },
+  "regions": [
+    {
+      "name": "region-a",
+      "apiBaseUrl": "https://api.region-a.staging.example.com",
+      "realtimeWsUrl": "wss://realtime.region-a.staging.example.com/ws"
+    },
+    {
+      "name": "region-b",
+      "apiBaseUrl": "https://api.region-b.staging.example.com",
+      "realtimeWsUrl": "wss://realtime.region-b.staging.example.com/ws"
+    }
+  ],
+  "failover": {
+    "trafficShiftRef": "",
+    "partitionRef": "",
+    "failoverRef": "",
+    "failbackRef": "",
+    "approved": false,
+    "approvedBy": ""
+  },
+  "mobile": {
+    "provider": "device-lab",
+    "credentialEnv": "FIGMA_QUAL_DEVICE_LAB_TOKEN",
+    "accountEmailEnv": "FIGMA_QUAL_MOBILE_ACCOUNT_EMAIL",
+    "accountPasswordEnv": "FIGMA_QUAL_MOBILE_ACCOUNT_PASSWORD",
+    "devices": [
+      {
+        "platform": "ios",
+        "id": "",
+        "physical": true,
+        "browser": "Safari"
+      },
+      {
+        "platform": "android",
+        "id": "",
+        "physical": true,
+        "browser": "Chrome"
+      }
+    ]
+  },
+  "email": {
+    "provider": "sendgrid",
+    "credentialEnvNames": [
+      "SENDGRID_API_KEY"
+    ],
+    "from": "",
+    "senderVerified": false,
+    "testRecipients": [],
+    "authorized": false,
+    "approvedBy": ""
+  },
+  "recovery": {
+    "services": {
+      "postgres": {
+        "replicated": false,
+        "failoverRef": "",
+        "failbackRef": "",
+        "backupRestoreRef": ""
+      },
+      "redis": {
+        "replicated": false,
+        "failoverRef": "",
+        "failbackRef": "",
+        "backupRestoreRef": ""
+      },
+      "nats": {
+        "replicated": false,
+        "failoverRef": "",
+        "failbackRef": "",
+        "backupRestoreRef": ""
+      },
+      "objectStorage": {
+        "replicated": false,
+        "failoverRef": "",
+        "failbackRef": "",
+        "backupRestoreRef": ""
+      }
+    },
+    "snapshotOrphanLifecycleRef": "",
+    "approved": false,
+    "approvedBy": ""
+  },
+  "observability": {
+    "prometheusBaseUrl": "https://prometheus.staging.example.com",
+    "otlpEndpoint": "https://otlp.staging.example.com",
+    "dashboardUrl": "https://grafana.staging.example.com/d/collaboration",
+    "queryCredentialEnv": "FIGMA_QUAL_TELEMETRY_TOKEN",
+    "retentionHours": 96,
+    "requiredQueries": [
+      "sync p95/p99 latency",
+      "API and realtime error rate",
+      "active connections and reconnects",
+      "outbox and broker backlog"
+    ]
+  },
+  "alerts": {
+    "managerUrl": "https://alertmanager.staging.example.com",
+    "testRoute": "",
+    "destination": "",
+    "ackEvidenceRef": "",
+    "credentialEnv": "FIGMA_QUAL_ALERT_TOKEN",
+    "authorized": false,
+    "approvedBy": ""
+  },
+  "onCall": {
+    "rosterRef": "",
+    "escalationRef": "",
+    "scenarios": [],
+    "stopConditions": [],
+    "window": {
+      "start": "",
+      "end": "",
+      "approved": false,
+      "approvedBy": ""
+    }
+  }
+}

@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+export async function checkMissingFonts({page,checks,shot}) {
+  const open=async()=>{
+    // Existing production toolbar CSS hides this entry. Exercise its actual
+    // command without claiming the entry is reachable by pointer navigation.
+    await page.locator('#missing-fonts-trigger').evaluate(button=>button.click());
+    await page.locator('[data-missing-fonts-dialog]').waitFor();
+  };
+  const family=name=>page.locator(`[data-missing-font-toggle][aria-label="Missing font: ${name}"]`);
+  const picker=(name,style)=>page.locator(`[data-missing-font-picker-family="${name}"][data-missing-font-picker-style="${style}"]`);
+  const expand=async name=>{if(await family(name).getAttribute('aria-expanded')!=='true')await family(name).click();};
+  const choose=async(name,style)=>{await picker(name,style).click();await page.locator('[data-missing-font-picker-option="Arial"]').click();};
+  await page.locator('.layer-row[data-node-id="missing-sans-regular"]').click();
+  await open();await expand('Fixture Missing Sans');await expand('Fixture Missing Serif');
+  assert.equal(await page.locator('#editor-fonts-sidebar-root .font-card').count(),3);
+  assert.equal(await page.locator('#sidebar-panel').isHidden(),true);
+  assert.equal(await page.locator('.missing-fonts-banner a').getAttribute('href'),'/design/assets/help.html#fonts');
+  checks.push('Missing Fonts uses one React sidebar and nonmodal dialog; hidden toolbar entry is explicitly qualified');
+  await page.locator('#editor-fonts-sidebar-root [data-font-sample-node-id="missing-serif-regular"]').click();
+  await page.locator('[data-missing-fonts-dialog]').waitFor({state:'hidden'});
+  await page.waitForFunction(()=>document.querySelector('.layer-row[data-node-id="missing-serif-regular"]')?.getAttribute('aria-selected')==='true');
+  await open();
+  checks.push('Clicking a Fonts sidebar card selects its sample exactly through the React command before restoring Layers');
+  await picker('Fixture Missing Sans','Bold').click();
+  await page.waitForFunction(()=>document.activeElement?.id==='missing-font-picker-search');
+  await page.evaluate(()=>{window.__fontSearchIdentity=document.getElementById('missing-font-picker-search');});
+  await page.locator('[data-missing-font-picker-search]').fill('Arial');
+  assert.equal(await page.evaluate(()=>window.__fontSearchIdentity===document.getElementById('missing-font-picker-search')),true);
+  await page.keyboard.press('ArrowDown');assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('data-missing-font-picker-option')),'Arial');
+  await page.keyboard.press('ArrowRight');await page.keyboard.press('ArrowLeft');await page.keyboard.press('Delete');
+  await page.keyboard.down('Space');assert.equal(await page.locator('#viewport').evaluate(node=>node.classList.contains('is-space-pan')),false);await page.keyboard.up('Space');
+  await page.locator('[data-missing-font-picker]').waitFor({state:'hidden'});
+  assert.equal(await picker('Fixture Missing Sans','Bold').innerText().then(text=>text.trim()),'Arial');
+  await page.waitForFunction(()=>document.activeElement?.getAttribute('data-missing-font-picker-style')==='Bold');
+  checks.push('Picker search retains its DOM/caret owner, keyboard moves to options, and Space/Delete/lateral keys cannot reach canvas tools');
+  await picker('Fixture Missing Sans','Bold').click();await page.keyboard.press('Escape');
+  assert.equal(await page.locator('[data-missing-fonts-dialog]').isVisible(),true);
+  await page.keyboard.press('Escape');await page.locator('[data-missing-fonts-dialog]').waitFor({state:'hidden'});
+  await open();assert.equal(await picker('Fixture Missing Sans','Bold').innerText().then(text=>text.trim()),'Arial');
+  assert.equal(await family('Fixture Missing Sans').getAttribute('aria-expanded'),'true');
+  await page.locator('[data-action="dismiss-missing-fonts-banner"]').click();
+  await page.locator('#inspector-zoom-trigger').click();
+  await page.locator('[data-missing-fonts-dialog]').waitFor({state:'hidden'});await page.locator('#inspector-zoom-menu').waitFor();
+  await page.keyboard.press('Escape');await open();assert.equal(await page.locator('.missing-fonts-banner').isVisible(),true);
+  checks.push('Escape retires picker before dialog, pending selections survive reopen, banner resets, and outside click passes through to View menu');
+  await picker('Fixture Missing Sans','Bold').click();await page.locator('[data-missing-font-picker-search]').fill('does-not-match');
+  assert.equal(await page.locator('.missing-fonts-picker-empty').isVisible(),true);
+  await page.locator('[data-action="clear-missing-font-picker-query"]').click();assert.equal(await page.locator('[data-missing-font-picker-search]').inputValue(),'');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-action="apply-missing-fonts"]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-missing-font-toggle][aria-label="Missing font: Fixture Missing Sans"]')?.getAttribute('aria-expanded')==='false');
+  await expand('Fixture Missing Sans');assert.equal(await picker('Fixture Missing Sans','Bold').count(),0);assert.equal(await picker('Fixture Missing Sans','Regular').count(),1);
+  await shot('fonts-react-partial-replacement');
+  checks.push('Applying one style delegates the native font operation, prunes its row and collapses the partially replaced family');
+  await page.locator('[data-missing-font-sample="missing-sans-regular"]').first().click();
+  await page.locator('[data-missing-fonts-dialog]').waitFor({state:'hidden'});
+  await page.waitForFunction(()=>document.querySelector('.layer-row[data-node-id="missing-sans-regular"]')?.getAttribute('aria-selected')==='true');
+  await open();await expand('Fixture Missing Sans');await expand('Fixture Missing Serif');
+  await choose('Fixture Missing Sans','Regular');await choose('Fixture Missing Serif','Regular');
+  await page.locator('[data-action="apply-missing-fonts"]').click();await page.locator('.missing-fonts-empty').waitFor();
+  assert.equal(await page.locator('#editor-fonts-sidebar-root .font-card').count(),1);
+  assert.match(await page.locator('#editor-fonts-sidebar-root .font-card').innerText(),/4 text layers/);
+  await shot('fonts-react-all-replaced');await page.locator('[data-action="close-missing-fonts"]').first().click();
+  await page.locator('#editor-fonts-sidebar-root').waitFor({state:'hidden'});assert.equal(await page.locator('#sidebar-panel').isVisible(),true);
+  await page.evaluate(()=>{delete window.__fontSearchIdentity;});
+  checks.push('Sample command selects its actual text layer and multiple replacements refresh the catalog before restoring the previous sidebar');
+}

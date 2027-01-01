@@ -1,0 +1,28 @@
+.workspace-dialog-layer { z-index: 105; }
+.workspace-dialog { width: 640px; max-height: calc(100dvh - 48px); grid-template-rows: auto minmax(0, 1fr); }
+.workspace-dialog .project-settings-head { min-height: 48px; padding-block: 12px; height: auto; }
+.workspace-dialog-body { display: flex; flex-direction: column; gap: 20px; padding: 20px; min-height: 0; overflow-y: auto; }
+.workspace-dialog-body section { min-width: 0; }
+.workspace-dialog-body h3 { font-size: 12px; line-height: 18px; margin: 0 0 8px; }
+.workspace-dialog-body p { font-size: 12px; line-height: 18px; margin: 8px 0; }
+.workspace-dialog-body [aria-disabled="true"] { opacity: .55; cursor: default; }
+.workspace-dialog-summary, .workspace-dialog-inline-form, .workspace-member-row, .workspace-invitation-row { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+.workspace-dialog-summary { justify-content: space-between; }
+.workspace-dialog-summary strong { overflow-wrap: anywhere; min-width: 0; }
+.workspace-dialog-inline-form input { flex: 1; min-width: 0; }
+.workspace-dialog-inline-form select { width: 100px; }
+.workspace-member-row, .workspace-invitation-row { padding: 8px 0; border-bottom: 1px solid var(--files-border-default, #8883); }
+.workspace-member-row > .admin-person-avatar { flex: 0 0 24px; }
+.workspace-member-copy, .workspace-invitation-row > span { display: flex; flex-direction: column; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.workspace-member-copy > span, .workspace-invitation-row small { color: var(--files-ink-secondary, #888); font-size: 11px; }
+.workspace-member-row select { flex: 0 0 96px; width: 96px; font-size: 11px; }
+@media (max-width: 540px) {
+  .workspace-dialog-body { padding: 14px; }
+  .workspace-dialog-inline-form { flex-wrap: wrap; }
+  .workspace-dialog-inline-form input { flex-basis: 100%; }
+  .workspace-member-row { display: grid; grid-template-columns: 24px minmax(0,1fr) auto; }
+  .workspace-member-copy { grid-column: 2 / -1; }
+  .workspace-member-row select { grid-column: 2; }
+  .workspace-invitation-row { flex-wrap: wrap; }
+  .workspace-invitation-row > span { flex-basis: 100%; }
+}

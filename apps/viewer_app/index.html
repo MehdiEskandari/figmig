@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <script src="../files/files-theme.js"></script>
+  <title>Figmig Viewer App</title>
+  <script>
+    (() => {
+      const path = String(window.location.pathname || '').replace(/\/{2,}/g, '/');
+      const surface = path === '/proto' || path.startsWith('/proto/')
+        ? 'prototype'
+        : 'design';
+      document.documentElement.dataset.figmigSurface = surface;
+    })();
+  </script>
+  <script id="viewer-pinch-zoom-guard">
+    (() => {
+      // Chromium offers trackpad pinch as Ctrl+wheel before magnifying the
+      // whole page. Claim it across the editor shell, including asides and
+      // body-portaled menus, before a child can stop propagation. The viewport
+      // still receives the event and owns canvas zoom; ordinary panel scrolling
+      // and keyboard/browser zoom are unaffected by this wheel-only guard.
+      document.addEventListener('wheel', (event) => {
+        if (event.cancelable && (event.ctrlKey || event.metaKey)) {
+          event.preventDefault();
+        }
+      }, { capture: true, passive: false });
+    })();
+  </script>
+  <!-- ── Auth gate ────────────────────────────────────────────
+       Same shape as /files/. Synchronous + blocks the parser
+       so the viewer shell can't paint before we know who the
+       user is. The viewer shell exposes scene-graph hints and
+       a converter file picker — neither should be visible to
+       a logged-out visitor who guessed the URL.
+       ────────────────────────────────────────────────────── -->
+  <script src="./auth-gate.js"></script>
+  <!-- ── M14 wire #2: public viewer mode flag ────────────────
+       Set the `viewer-mode-public` body class synchronously
+       (before any JS bootstrap) so editor-only chrome never
+       flashes for users arriving through a public share link.
+       The role is read from the per-tab `figma.public-share`
+       session marker created by the share landing; otherwise we default to
+       "viewer" — the safer mode.
+       ────────────────────────────────────────────────────── -->
+  <script src="./public-mode.js"></script>
+    <link rel="stylesheet" href="./viewer.css?v=20260810-page-switch-fit-1">
+</head>
+<body>
+  <!-- Shown only by the loopback server started with --standalone. -->
+  <div class="viewer-shell" id="viewer-shell" hidden>
+    <div class="viewer-shell-card">
+      <div class="viewer-shell-kicker"><img src="/favicon.svg" width="32" height="32" alt=""> Figmig</div>
+      <h1>Local editor</h1>
+      <p>Start on a blank canvas or return to your draft in this browser. You can also import a design from your computer.</p>
+      <a class="viewer-shell-submit viewer-shell-draft" href="?draft=local">Open local draft</a>
+      <form class="viewer-shell-form" id="viewer-shell-form">
+        <label class="viewer-shell-file" for="viewer-shell-file-input">
+          Import a .fig or .figmig file
+          <input id="viewer-shell-file-input" name="file" type="file" accept=".fig,.figmig">
+        </label>
+        <div class="viewer-shell-actions">
+          <button class="viewer-shell-submit" id="viewer-shell-submit" type="submit">Import file</button>
+          <div class="viewer-shell-secondary">Converter: <code id="viewer-shell-converter"></code></div>
+        </div>
+        <div class="viewer-shell-status" id="viewer-shell-status" role="status" aria-live="polite"></div>
+      </form>
+      <div class="viewer-shell-links">
+        <span>Run <code>npm run start:local</code> if the converter is offline.</span>
+        <a href="/health" id="viewer-shell-health-link">Health check</a>
+      </div>
+    </div>
+  </div>
+  <div class="viewer-loading-skeleton" id="viewer-loading-skeleton" role="status" aria-live="polite" aria-label="Loading design">
+    <span class="viewer-loading-sr" id="viewer-loading-label">Loading design</span>
+    <div class="viewer-loading-panel viewer-loading-panel--left" aria-hidden="true">
+      <div class="viewer-loading-topbar viewer-loading-left-header">
+        <div class="viewer-loading-header-row">
+          <div class="viewer-loading-shimmer" style="width: 44px; height: 32px;"></div>
+          <div class="viewer-loading-shimmer" style="width: 32px; height: 32px;"></div>
+        </div>
+        <div class="viewer-loading-shimmer viewer-loading-title-row"></div>
+      </div>
+      <div class="viewer-loading-layer-list">
+        <div class="viewer-loading-shimmer viewer-loading-layer-line" style="--w: 120px;"></div>
+        <div class="viewer-loading-shimmer viewer-loading-layer-line" style="--w: 88px;"></div>
+        <div class="viewer-loading-shimmer viewer-loading-layer-line" style="--w: 56px;"></div>
+        <div class="viewer-loading-shimmer viewer-loading-layer-line" style="--w: 120px;"></div>
+        <div class="viewer-loading-shimmer viewer-loading-layer-line" style="--w: 56px;"></div>
+        <div class="viewer-loading-shimmer viewer-loading-layer-line" style="--w: 120px;"></div>
+        <div class="viewer-loading-shimmer viewer-loading-layer-line" style="--w: 88px;"></div>
+        <div class="viewer-loading-shimmer viewer-loading-layer-line" style="--w: 56px;"></div>
+        <div class="viewer-loading-shimmer viewer-loading-layer-line" style="--w: 120px;"></div>
+        <div class="viewer-loading-shimmer viewer-loading-layer-line" style="--w: 56px;"></div>
+        <div class="viewer-loading-shimmer viewer-loading-layer-line" style="--w: 88px;"></div>
+        <div class="viewer-loading-shimmer viewer-loading-layer-line" style="--w: 120px;"></div>
+      </div>
+    </div>
+    <div class="viewer-loading-panel viewer-loading-panel--right" aria-hidden="true">
+      <div class="viewer-loading-topbar viewer-loading-right-header">
+        <div class="viewer-loading-right-row">
+          <div class="viewer-loading-shimmer viewer-loading-pill" style="width: 40px; height: 24px;"></div>
+          <div class="viewer-loading-right-actions">
+            <div class="viewer-loading-shimmer" style="width: 41px; height: 32px;"></div>
+            <div class="viewer-loading-shimmer" style="width: 55px; height: 32px;"></div>
+          </div>
+        </div>
+        <div class="viewer-loading-right-tabs">
+          <div class="viewer-loading-shimmer" style="width: 53px; height: 24px;"></div>
+          <div class="viewer-loading-shimmer" style="width: 68px; height: 24px;"></div>
+          <div class="viewer-loading-shimmer viewer-loading-right-zoom" style="width: 76px; height: 24px;"></div>
+        </div>
+      </div>
+      <div class="viewer-loading-properties">
+        <div class="viewer-loading-shimmer viewer-loading-property-title"></div>
+        <div class="viewer-loading-property-list">
+          <div class="viewer-loading-property-row">
+            <div class="viewer-loading-shimmer viewer-loading-circle" style="width: 16px; height: 16px;"></div>
+            <div class="viewer-loading-shimmer" style="width: 120px; height: 16px;"></div>
+          </div>
+          <div class="viewer-loading-property-row">
+            <div class="viewer-loading-shimmer viewer-loading-circle" style="width: 16px; height: 16px;"></div>
+            <div class="viewer-loading-shimmer" style="width: 88px; height: 16px;"></div>
+          </div>
+          <div class="viewer-loading-property-row">
+            <div class="viewer-loading-shimmer viewer-loading-circle" style="width: 16px; height: 16px;"></div>
+            <div class="viewer-loading-shimmer" style="width: 88px; height: 16px;"></div>
+          </div>
+          <div class="viewer-loading-property-row">
+            <div class="viewer-loading-shimmer viewer-loading-circle" style="width: 16px; height: 16px;"></div>
+            <div class="viewer-loading-shimmer" style="width: 56px; height: 16px;"></div>
+          </div>
+          <div class="viewer-loading-property-row">
+            <div class="viewer-loading-shimmer viewer-loading-circle" style="width: 16px; height: 16px;"></div>
+            <div class="viewer-loading-shimmer" style="width: 88px; height: 16px;"></div>
+          </div>
+          <div class="viewer-loading-property-row">
+            <div class="viewer-loading-shimmer viewer-loading-circle" style="width: 16px; height: 16px;"></div>
+            <div class="viewer-loading-shimmer" style="width: 56px; height: 16px;"></div>
+          </div>
+          <div class="viewer-loading-property-row">
+            <div class="viewer-loading-shimmer viewer-loading-circle" style="width: 16px; height: 16px;"></div>
+            <div class="viewer-loading-shimmer" style="width: 120px; height: 16px;"></div>
+          </div>
+          <div class="viewer-loading-property-row">
+            <div class="viewer-loading-shimmer viewer-loading-circle" style="width: 16px; height: 16px;"></div>
+            <div class="viewer-loading-shimmer" style="width: 88px; height: 16px;"></div>
+          </div>
+          <div class="viewer-loading-property-row">
+            <div class="viewer-loading-shimmer viewer-loading-circle" style="width: 16px; height: 16px;"></div>
+            <div class="viewer-loading-shimmer" style="width: 56px; height: 16px;"></div>
+          </div>
+          <div class="viewer-loading-property-row">
+            <div class="viewer-loading-shimmer viewer-loading-circle" style="width: 16px; height: 16px;"></div>
+            <div class="viewer-loading-shimmer" style="width: 120px; height: 16px;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="viewer-loading-center" aria-hidden="true">
+      <svg class="viewer-loading-logo" xmlns="http://www.w3.org/2000/svg" width="23" height="32" viewBox="0 0 23 32">
+        <path fill="currentColor" fill-rule="evenodd" d="M0 5.986c0 2.094 1.085 3.937 2.727 5.007C1.085 12.063 0 13.906 0 16c0 2.094 1.085 3.937 2.727 5.007C1.085 22.077 0 23.92 0 26.014 0 29.327 2.738 32 6.067 32c3.358 0 6.121-2.698 6.121-6.04v-5.53c1.073.967 2.498 1.556 4.063 1.556h.11c3.335 0 6.039-2.68 6.039-5.986 0-2.094-1.085-3.937-2.727-5.007C21.315 9.923 22.4 8.08 22.4 5.986 22.4 2.68 19.696 0 16.36 0H6.04C2.703 0 0 2.68 0 5.986m16.36 5.987h-.109c-2.244 0-4.063 1.803-4.063 4.027 0 2.224 1.82 4.027 4.063 4.027h.11c2.244 0 4.063-1.803 4.063-4.027 0-2.224-1.82-4.027-4.063-4.027zm0-1.96c2.245 0 4.064-1.802 4.064-4.027 0-2.224-1.82-4.027-4.063-4.027h-4.173v8.055h4.173zm-6.148 1.96H6.039c-2.244 0-4.063 1.803-4.063 4.027 0 2.224 1.82 4.027 4.063 4.027h4.173zM6.039 21.986h4.173v3.973c0 2.247-1.864 4.082-4.145 4.082-2.251 0-4.09-1.81-4.09-4.027 0-2.225 1.818-4.028 4.062-4.028m4.173-11.972H6.039c-2.244 0-4.063-1.803-4.063-4.028 0-2.224 1.82-4.027 4.063-4.027h4.173z"></path>
+      </svg>
+      <div class="viewer-loading-progress" id="viewer-loading-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="viewer-loading-progress-fill"></div>
+      </div>
+    </div>
+    <div class="viewer-loading-error-card" id="viewer-loading-error"></div>
+    <div class="viewer-loading-help" aria-hidden="true">
+      <svg width="24" height="24" fill="none" viewBox="0 0 24 24">
+        <path fill="currentColor" fill-rule="evenodd" d="M11.69 16.572q.357 0 .61.254a.83.83 0 0 1 .26.616q0 .236-.12.435a.9.9 0 0 1-.315.32.84.84 0 0 1-.435.114.85.85 0 0 1-.615-.253.85.85 0 0 1-.254-.616.84.84 0 0 1 .254-.616.85.85 0 0 1 .615-.254m.332-10.884q1.002 0 1.763.416.76.41 1.19 1.13.428.712.428 1.635 0 .61-.193 1.111a2.9 2.9 0 0 1-.58.924 4.8 4.8 0 0 1-.954.797 4.6 4.6 0 0 0-.863.718 2.1 2.1 0 0 0-.459.815q-.138.453-.15 1.117c0 .18-.146.326-.326.326h-.44a.326.326 0 0 1-.327-.326q.006-.954.21-1.551.207-.598.604-1.009a5.5 5.5 0 0 1 1.003-.797q.447-.29.748-.61.308-.325.465-.711a2.2 2.2 0 0 0 .163-.852q0-.651-.307-1.14a2.04 2.04 0 0 0-.822-.755 2.45 2.45 0 0 0-1.153-.272q-.603 0-1.129.266a2.15 2.15 0 0 0-1.138 1.483c-.067.3-.312.545-.619.545-.323 0-.588-.269-.53-.587a3.12 3.12 0 0 1 1.678-2.268 3.7 3.7 0 0 1 1.738-.405" clip-rule="evenodd"></path>
+      </svg>
+    </div>
+  </div>
+  <div id="editor-context-menu-root" style="display:contents"></div>
+  <div id="editor-sidebar-page-menu-root" style="display:contents"></div>
+  <div class="design-flyout-root" id="design-flyout-root"></div>
+  <div id="editor-paint-editor-root" style="display:contents"></div>
+  <div id="editor-inspector-appearance-portal" style="display:contents"></div>
+  <div class="missing-fonts-modal-root" id="missing-fonts-modal-root" hidden></div>
+  <div class="share-modal-root" id="share-modal-root" hidden></div>
+  <div id="url-import-modal-root" style="display:contents"></div>
+  <div id="editor-image-dialog-root" style="display: contents"></div>
+  <div id="editor-vector-toolbelt-root" style="display: contents"></div>
+  <div id="editor-branching-root" style="display: contents"></div>
+  <div class="editor-settings-modal-root" id="editor-settings-modal-root" hidden></div>
+  <!-- Agents setup and Make controls are mounted by the editor React entry. -->
+  <div class="agent-setup-modal-root" id="agent-setup-modal-root" hidden></div>
+  <div class="make-workspace-root" id="make-workspace-root" hidden></div>
+  <div class="app">
+    <aside class="sidebar">
+      <nav class="sidebar-left-rail" aria-label="Navigation Bar" role="toolbar" aria-orientation="vertical">
+        <span id="editor-main-menu-rail-root" style="display:contents"></span>
+        <div id="editor-sidebar-rail-root" style="display:contents"></div>
+      </nav>
+      <section class="agents-sidebar" id="agents-sidebar" aria-label="Figmig agent chats" hidden>
+        <!-- This persistent host is owned by AgentsWorkspaceSidebar. -->
+        <div class="agents-sidebar-content" id="agents-sidebar-content"></div>
+      </section>
+      <div class="sidebar-head">
+        <div class="eyebrow">Decoded fig-kiwi canvas</div>
+        <h1 class="file-title" id="file-title"></h1>
+        <div class="sidebar-meta" id="sidebar-meta"></div>
+      </div>
+      <div class="sidebar-topbar" id="editor-file-header-root"></div>
+      <div id="editor-sidebar-mode-root" style="display:contents"></div>
+      <div id="editor-sidebar-find-root" style="display:contents"></div>
+      <div id="editor-sidebar-pages-root" style="display:contents"></div>
+      <div class="layers-panel-section">
+        <div id="editor-sidebar-panel-chrome-root" style="display:contents"></div>
+        <div class="sidebar-panel" id="sidebar-panel">
+          <div id="editor-layers-root" style="display:contents"></div>
+          <div id="editor-assets-root" style="display:contents"></div>
+          <div id="editor-dev-ready-root" style="display:contents"></div>
+          <div id="sidebar-native-panel" style="display:contents"></div>
+        </div>
+        <div class="sidebar-panel" id="editor-fonts-sidebar-root" hidden></div>
+      </div>
+      <div id="editor-sidebar-width-root" style="display:contents"></div>
+    </aside>
+    <main class="workspace">
+      <div class="canvas-command-toast" id="canvas-command-toast" role="alert" hidden></div>
+      <div id="editor-quick-toolbar-root" style="display: contents"></div>
+      <div class="viewport" id="viewport">
+        <div id="editor-prototype-player-root" style="display:contents"></div>
+        <div class="prototype-playback-mask" id="prototype-playback-mask" aria-hidden="true" hidden>
+          <span data-prototype-playback-mask="top"></span>
+          <span data-prototype-playback-mask="right"></span>
+          <span data-prototype-playback-mask="bottom"></span>
+          <span data-prototype-playback-mask="left"></span>
+        </div>
+        <img class="prototype-playback-device-frame" id="prototype-playback-device-frame" alt="" aria-hidden="true" hidden>
+        <div class="prototype-playback-hotspot-hints" id="prototype-playback-hotspot-hints" aria-hidden="true" hidden>
+          <svg data-prototype-playback-hotspot-hints-svg preserveAspectRatio="none">
+            <g data-prototype-playback-hotspot-hints-mask-holes></g>
+          </svg>
+        </div>
+        <div class="spotlight-status-bar" id="spotlight-status-bar" hidden>
+          <span class="spotlight-status-label" data-spotlight-status-label>Waiting for followers…</span>
+          <button class="spotlight-status-follow" id="spotlight-status-follow" type="button" hidden>Spotlight me</button>
+          <button class="spotlight-status-stop" id="spotlight-status-stop" type="button">Cancel</button>
+        </div>
+        <div class="scene-gpu-layer" id="scene-gpu-layer" hidden>
+          <canvas class="scene-gpu-canvas" id="scene-gpu-canvas"></canvas>
+        </div>
+        <div class="scene-stage" id="scene-stage">
+          <div class="scene-document-layer" id="scene-document-layer" hidden>
+            <canvas class="scene-gpu-canvas" id="scene-document-canvas"></canvas>
+          </div>
+          <div class="scene-gpu-overlay-layer" id="scene-gpu-overlay-layer" hidden>
+            <canvas class="scene-gpu-canvas" id="scene-gpu-overlay-canvas"></canvas>
+          </div>
+          <div class="scene-gpu-chrome-layer" id="scene-gpu-chrome-layer" hidden>
+            <canvas class="scene-gpu-canvas" id="scene-gpu-chrome-canvas"></canvas>
+          </div>
+          <div class="scene-stage-content" id="scene-stage-content"></div>
+          <div class="scene-stage-content editor-prototype-flow-carrier" id="editor-prototype-flow-carrier">
+            <div class="scene-root" id="editor-prototype-flow-camera">
+              <div id="editor-prototype-flow-root" style="display:contents"></div>
+            </div>
+          </div>
+          <div class="scene-stage-content editor-comments-carrier" id="editor-comments-carrier">
+            <div class="scene-root" id="editor-comments-camera">
+              <div id="editor-comments-canvas-root" style="display:contents"></div>
+            </div>
+          </div>
+        </div>
+        <div class="prototype-playback-frame-transition-layer" id="prototype-playback-frame-transition-layer" aria-hidden="true" hidden></div>
+        <div class="prototype-playback-overlay-transition-layer" id="prototype-playback-overlay-transition-layer" aria-hidden="true" hidden></div>
+        <div class="canvas-scrollbar-layer" id="canvas-scrollbar-layer" aria-hidden="true">
+          <div class="canvas-scrollbar canvas-scrollbar--x" data-canvas-scrollbar-axis="x">
+            <div class="canvas-scrollbar-thumb" data-canvas-scrollbar-thumb="x"></div>
+          </div>
+          <div class="canvas-scrollbar canvas-scrollbar--y" data-canvas-scrollbar-axis="y">
+            <div class="canvas-scrollbar-thumb" data-canvas-scrollbar-thumb="y"></div>
+          </div>
+        </div>
+        <canvas class="viewport-page-switch-snapshot" id="viewport-page-switch-snapshot" aria-hidden="true"></canvas>
+        <div class="viewport-loading-overlay" aria-hidden="true"></div>
+      </div>
+      <div id="editor-help-menu-root" style="display:contents"></div>
+    </main>
+    <aside class="inspector" id="editor-inspector-frame-root"></aside>
+    <section class="motion-timeline" id="motion-timeline" role="region" aria-label="Timeline panel" hidden></section>
+  </div>
+  <div id="editor-version-history-dialog-root" style="display:contents"></div>
+  <div id="editor-prototype-inline-preview-root" style="display:contents"></div>
+  <div id="editor-inspector-selection-header-portal" style="display:contents"></div>
+  <!-- task 309: lightweight keyboard-shortcuts cheatsheet overlay.
+       (removed: viewer-shortcuts-overlay added by an out-of-brief task. The
+       project already has its own keyboard-shortcuts UI; this overlay was
+       intercepting Cmd-? / Cmd-/ and blocking interaction.) -->
+  <script src="./scene-graph.js"></script>
+  <!-- M14.6: load Y (yjs) as an ES module from a dev static
+       mount that points at node_modules. yjs.mjs imports a
+       handful of bare specifiers from lib0/* — import maps
+       rewrite them to /vendor/ URLs so browsers don't trip on
+       "module specifier must start with /" .  Re-exported onto
+       `window.Y` for the rest of the viewer (plain-script land)
+       to consume. Import maps must precede every module script;
+       Firefox correctly ignores a map registered after a module
+       graph has already started. -->
+  <script type="importmap">
+    {
+      "imports": {
+        "fzstd": "/vendor/fzstd/esm/index.mjs",
+        "yjs": "./vendor/yjs.bundle.mjs",
+        "lib0/": "/vendor/lib0/"
+      }
+    }
+  </script>
+  <script type="module" src="./engine-host.js?v=20260719-task1-image-row-order-64-task1-explicit-flip-66"></script>
+  <script type="module" src="./yjs-loader.js"></script>
+  <!-- M13.4: realtime stack for the presence overlay. Loaded
+       before viewer-loader so the dispatch in `?doc=` mode can
+       use window.FigmaRealtime* without timing the script order.
+       Each file self-attaches its symbol to `window` when run
+       as a plain script. M14.6 wires the optional Y.Doc binding
+       on top via window.Y above. -->
+  <script src="./realtime-codec.js"></script>
+  <script src="./realtime-client.js"></script>
+  <script src="./realtime-sync.js"></script>
+  <script src="./offline-document-cache.js?v=20260813-sharded-cache-2"></script>
+  <script src="./realtime-outbox.js"></script>
+  <script src="./spotlight-controller.js"></script>
+  <script src="./cursor-chat-controller.js"></script>
+  <script src="./remote-selection-overlay.js"></script>
+  <script src="./cursor-limit-controller.js"></script>
+  <script src="./presence-roster.js"></script>
+  <script src="./realtime-event-dedupe.js"></script>
+  <script src="./browser-manifest-transport.js?v=20260727-browser-manifest-v2"></script>
+  <script src="./viewer-loader.js?v=20260813-awareness-profile-1"></script>
+  <script>
+    if (document.documentElement.dataset.figmigSurface !== 'prototype') {
+      for (const designImage of document.querySelectorAll('img[data-design-src]')) {
+        designImage.src = window.FigmigAssets?.resolve(designImage.dataset.designSrc) || designImage.dataset.designSrc;
+      }
+      document.write([
+        './assets/toolbar-draw/brush-presets.js',
+        './assets/toolbar-draw/pencil-presets.js',
+        './vendor/paper-core.min.js',
+        '/vendor/paperjs-offset/dist/index.umd.js',
+      ].map((src) => '<script src="' + (window.FigmigAssets?.resolve(src) || src) + '"><\/script>').join(''));
+    }
+  </script>
+  <!-- The viewport-wide drawer must sit above both sidebars and their resize targets. -->
+  <div id="editor-keyboard-shortcuts-root" style="display:contents"></div>
+  <div id="editor-project-menu-root" style="display:contents"></div>
+  <div id="editor-main-menu-root" style="display:contents"></div>
+    <script src="./react-dist/editor-react.js"></script>
+    <script type="module" src="./viewer-app.js?v=20260817-realtime-sidebar-gate-39"></script>
+  <script>
+    if ((typeof __FIGMIG_PRODUCTION__ === 'undefined' || __FIGMIG_PRODUCTION__ !== true)
+        && window.FIGMIG_ENABLE_CODEX_BRIDGE !== false
+        && document.documentElement.dataset.figmigSurface !== 'prototype') {
+      const codexBridge = document.createElement('script');
+      codexBridge.type = 'module';
+      codexBridge.src = './figmig-codex-bridge.js?v=20260722-1';
+      document.head.append(codexBridge);
+    }
+  </script>
+  <!-- (removed: task 309 shortcuts-overlay IIFE — intercepted Cmd-? / Cmd-/
+       and blocked interaction with the existing keyboard-shortcuts panel.) -->
+</body>
+</html>

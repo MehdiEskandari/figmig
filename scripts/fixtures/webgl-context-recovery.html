@@ -1,0 +1,84 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Figmig GPU recovery audit</title>
+<style>
+  body { font: 15px system-ui; background: #f5f5f5; color: #202124; margin: 32px; }
+  canvas { width: 480px; height: 200px; border: 1px solid #ccc; background: white; }
+  button { font: inherit; padding: 10px 16px; margin: 12px 8px 12px 0; }
+  pre { white-space: pre-wrap; max-width: 1050px; }
+</style>
+<h1>Figmig GPU recovery audit</h1>
+<p>Isolated scene. Loss and recovery must preserve the latest scene and camera without reloading.</p>
+<canvas id="canvas" width="480" height="200"></canvas>
+<div>
+  <button id="cycle">Lose and restore GPU</button>
+  <button id="paint">Edit fill without moving the shape</button>
+  <button id="edit">Edit during GPU loss, then restore</button>
+  <button id="save">Save evidence</button>
+</div>
+<pre id="result">Starting renderer…</pre>
+<script type="module">
+  import { EngineHost } from '/engine-host/host.js';
+  const canvas = document.querySelector('canvas');
+  const layer = { hidden: false, dataset: {} };
+  const mock = new URLSearchParams(location.search).get('runtime') !== 'wasm';
+  const host = new EngineHost({canvasEl:canvas,layerEl:layer,forceMockEngine:mock,colorSpace:'srgb'});
+  if (host.runtimePromise) await host.runtimePromise;
+  host.resize(480,200,1);
+  host.setCamera({panX:0,panY:0,zoom:1,viewportWidth:480,viewportHeight:200,dpr:1});
+  let revision = 0;
+  function publish() {
+    host.setScene({pageId:'audit',pageName:'Audit',bounds:{x:0,y:0,w:480,h:200},
+      paintedRects:[
+        {x:20,y:20,w:120,h:120,fillColor:revision?[0,0.6,0,1]:[1,0,0,1]},
+        {x:180,y:30,w:120,h:100,cornerRadius:24,fillColor:[0.1,0.35,0.95,1]},
+      ],directCommands:[
+        {kind:'fillTriangle',x0:340,y0:140,x1:400,y1:20,x2:460,y2:140,color:[0.65,0.2,0.85,1],screenSpace:true},
+      ],textGlyphs:[],textQuads:[],textAtlasPages:[],interactionNodes:[],frameLabelNodes:[]});
+    host.render();
+  }
+  const logs=[];
+  const failures=[];
+  function record(phase,extra={},redraw=true) {
+    if(redraw)host.render();
+    const gl=host.renderer.gl;
+    const pixel=new Uint8Array(4);
+    if(gl&&!gl.isContextLost())gl.readPixels(40,canvas.height-40,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+    const row={phase,runtime:layer.dataset.engineRuntime,revision,hostReady:host.isReady(),contextLost:gl?.isContextLost(),resourceGeneration:host.renderer.resourceGeneration,pixel:[...pixel],width:canvas.width,height:canvas.height,...extra};
+    if(['initial','paint-edit','automatic-restored-frame','after-restore'].includes(phase)) {
+      const expected=revision?[0,153,0,255]:[255,0,0,255];
+      row.passed=host.isReady()&&!row.contextLost&&expected.every((v,i)=>Math.abs(v-pixel[i])<=1);
+      if(!row.passed)failures.push(phase);
+    }
+    logs.push(row);document.querySelector('#result').textContent=JSON.stringify(logs,null,2);return row;
+  }
+  publish();record('initial');
+  async function cycle(edit) {
+    const extension=host.renderer.gl?.getExtension('WEBGL_lose_context');
+    if(!extension){record('unsupported');return;}
+    document.querySelectorAll('button').forEach(b=>b.disabled=true);
+    canvas.addEventListener('webglcontextrestored',()=>record('automatic-restored-frame',{},false),{once:true});
+    await new Promise(resolve=>{
+      canvas.addEventListener('webglcontextlost',event=>{
+        record('lost',{recoveryAllowed:event.defaultPrevented});
+        if(edit){revision=1;host.resize(480,220,1);publish();record('edit-while-lost');}
+        setTimeout(()=>{try{extension.restoreContext();}catch(e){record('restore-error',{error:String(e)});}resolve();},120);
+      },{once:true});
+      extension.loseContext();
+    });
+    await new Promise(resolve=>setTimeout(resolve,1000));
+    record('after-restore');
+    document.querySelectorAll('button').forEach(b=>b.disabled=false);
+  }
+  document.querySelector('#cycle').onclick=()=>cycle(false);
+  document.querySelector('#paint').onclick=()=>{revision=1;publish();record('paint-edit');};
+  document.querySelector('#edit').onclick=()=>cycle(true);
+  document.querySelector('#save').onclick=async()=>{
+    host.render();
+    const evidence={recordedAt:new Date().toISOString(),userAgent:navigator.userAgent,requestedRuntime:mock?'mock':'wasm',runtime:layer.dataset.engineRuntime,logs,failures,canvasPng:canvas.toDataURL('image/png')};
+    const response=await fetch('/evidence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(evidence)});
+    if(response.ok){document.querySelector('#save').textContent='Evidence saved';return;}
+    const url=URL.createObjectURL(new Blob([JSON.stringify(evidence,null,2)],{type:'application/json'}));
+    const link=document.createElement('a');link.href=url;link.download=`figmig-gpu-recovery-${mock?'mock':'wasm'}-${Date.now()}.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  };
+</script>

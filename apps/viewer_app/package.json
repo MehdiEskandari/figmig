@@ -1,0 +1,17 @@
+{
+  "type": "module",
+  "name": "@figmig/editor",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node ../../scripts/build-editor-react.mjs",
+    "dev": "node ../../scripts/build-editor-react.mjs --watch"
+  },
+  "dependencies": {
+    "@figmig/ui": "0.1.0",
+    "@figmig/design-tokens": "0.1.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "zustand": "5.0.15"
+  }
+}

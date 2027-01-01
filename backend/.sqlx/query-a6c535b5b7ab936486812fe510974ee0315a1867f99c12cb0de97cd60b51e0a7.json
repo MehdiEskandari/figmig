@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE workspace_invites\n        SET cancelled_at = now()\n        WHERE id = $1 AND workspace_id = $2\n          AND accepted_at IS NULL AND cancelled_at IS NULL\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a6c535b5b7ab936486812fe510974ee0315a1867f99c12cb0de97cd60b51e0a7"
+}

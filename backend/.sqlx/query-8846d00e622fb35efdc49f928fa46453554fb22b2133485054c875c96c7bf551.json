@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT l.workspace_id, l.role,\n               w.name AS workspace_name,\n               u.display_name AS invited_by_display_name\n        FROM workspace_invite_links l\n        JOIN workspaces w ON w.id = l.workspace_id\n        JOIN users u ON u.id = l.created_by\n        WHERE l.token_hash = $1\n          AND l.enabled = TRUE\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "workspace_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "role",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "workspace_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "invited_by_display_name",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "8846d00e622fb35efdc49f928fa46453554fb22b2133485054c875c96c7bf551"
+}

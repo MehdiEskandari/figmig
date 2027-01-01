@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE job_executions\n            SET status = 'completed', finished_at = now(), result = $2\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4632d9725a2b1f9e3fb3133cc1fe1884dc362f8f85e6a9738505403928e56d86"
+}

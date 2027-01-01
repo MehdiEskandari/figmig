@@ -1,0 +1,941 @@
+[
+  {
+    "case": "figma-all-coincident",
+    "input": [
+      {
+        "key": "Tidy-A",
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 100
+      },
+      {
+        "key": "Tidy-B",
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 100
+      },
+      {
+        "key": "Tidy-C",
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 100
+      }
+    ],
+    "settledFields": {},
+    "nativeResult": "figma-all-coincident-tidied.ax.txt",
+    "beforeFields": {},
+    "nativeBefore": "figma-all-coincident-before.ax.txt",
+    "positions": {}
+  },
+  {
+    "case": "figma-compact-rows",
+    "input": [
+      {
+        "key": "Tidy-A",
+        "x": 0,
+        "y": 0,
+        "width": 80,
+        "height": 50
+      },
+      {
+        "key": "Tidy-B",
+        "x": 180,
+        "y": 10,
+        "width": 100,
+        "height": 70
+      },
+      {
+        "key": "Tidy-C",
+        "x": 30,
+        "y": 80,
+        "width": 120,
+        "height": 90
+      },
+      {
+        "key": "Tidy-D",
+        "x": 210,
+        "y": 95,
+        "width": 60,
+        "height": 40
+      }
+    ],
+    "settledFields": {
+      "Horizontal spacing": "45",
+      "Vertical spacing": "22"
+    },
+    "nativeResult": "figma-compact-rows-tidied.ax.txt",
+    "beforeFields": {
+      "Horizontal spacing": "Mixed",
+      "Vertical spacing": "Mixed"
+    },
+    "nativeBefore": "figma-compact-rows-before.ax.txt",
+    "positions": {
+      "Tidy-C": {
+        "x": 15.0,
+        "y": 72.0,
+        "nativeResult": "figma-compact-rows-c.ax.txt"
+      },
+      "Tidy-D": {
+        "x": 200.0,
+        "y": 92.0,
+        "nativeResult": "figma-compact-rows-d.ax.txt"
+      }
+    }
+  },
+  {
+    "case": "figma-consistent-horizontal",
+    "input": [
+      {
+        "key": "Tidy-A",
+        "x": 0,
+        "y": 0,
+        "width": 80,
+        "height": 50
+      },
+      {
+        "key": "Tidy-B",
+        "x": 180,
+        "y": 20,
+        "width": 100,
+        "height": 70
+      },
+      {
+        "key": "Tidy-C",
+        "x": 30,
+        "y": 160,
+        "width": 120,
+        "height": 90
+      },
+      {
+        "key": "Tidy-D",
+        "x": 250,
+        "y": 190,
+        "width": 60,
+        "height": 40
+      }
+    ],
+    "settledFields": {
+      "Horizontal spacing": "100",
+      "Vertical spacing": "80"
+    },
+    "nativeResult": "figma-consistent-horizontal-tidied.ax.txt",
+    "beforeFields": {
+      "Horizontal spacing": "Mixed",
+      "Vertical spacing": "Mixed"
+    },
+    "nativeBefore": "figma-consistent-horizontal-before.ax.txt",
+    "positions": {
+      "Tidy-A": {
+        "x": 0.0,
+        "y": 20.0,
+        "nativeResult": "figma-consistent-horizontal-a.ax.txt"
+      },
+      "Tidy-C": {
+        "x": 0.0,
+        "y": 160.0,
+        "nativeResult": "figma-consistent-horizontal-c.ax.txt"
+      }
+    }
+  },
+  {
+    "case": "figma-equal-gap-variation",
+    "input": [
+      {
+        "key": "Tidy-A",
+        "x": 0,
+        "y": 0,
+        "width": 80,
+        "height": 50
+      },
+      {
+        "key": "Tidy-B",
+        "x": 180,
+        "y": 20,
+        "width": 100,
+        "height": 70
+      },
+      {
+        "key": "Tidy-C",
+        "x": 30,
+        "y": 160,
+        "width": 120,
+        "height": 90
+      },
+      {
+        "key": "Tidy-D",
+        "x": 240,
+        "y": 190,
+        "width": 60,
+        "height": 40
+      }
+    ],
+    "settledFields": {
+      "Horizontal spacing": "55",
+      "Vertical spacing": "105"
+    },
+    "nativeResult": "figma-equal-gap-variation-tidied.ax.txt",
+    "beforeFields": {
+      "Horizontal spacing": "Mixed",
+      "Vertical spacing": "Mixed"
+    },
+    "nativeBefore": "figma-equal-gap-variation-before.ax.txt",
+    "positions": {}
+  },
+  {
+    "case": "figma-equal-wide",
+    "input": [
+      {
+        "key": "Tidy-A",
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 90
+      },
+      {
+        "key": "Tidy-B",
+        "x": 180,
+        "y": 20,
+        "width": 100,
+        "height": 90
+      },
+      {
+        "key": "Tidy-C",
+        "x": 30,
+        "y": 160,
+        "width": 100,
+        "height": 90
+      },
+      {
+        "key": "Tidy-D",
+        "x": 210,
+        "y": 190,
+        "width": 100,
+        "height": 90
+      }
+    ],
+    "settledFields": {
+      "Horizontal spacing": "80",
+      "Vertical spacing": "75"
+    },
+    "nativeResult": "figma-equal-wide-tidied.ax.txt",
+    "beforeFields": {
+      "Horizontal spacing": "Mixed",
+      "Vertical spacing": "Mixed"
+    },
+    "nativeBefore": "figma-equal-wide-before.ax.txt",
+    "positions": {
+      "Tidy-A": {
+        "x": 0.0,
+        "y": 10.0,
+        "nativeResult": "figma-equal-wide-a.ax.txt"
+      },
+      "Tidy-C": {
+        "x": 0.0,
+        "y": 175.0,
+        "nativeResult": "figma-equal-wide-c.ax.txt"
+      }
+    }
+  },
+  {
+    "case": "figma-half-rounding",
+    "input": [
+      {
+        "key": "Tidy-A",
+        "x": 0,
+        "y": 0,
+        "width": 80,
+        "height": 50
+      },
+      {
+        "key": "Tidy-B",
+        "x": 180,
+        "y": 10,
+        "width": 100,
+        "height": 70
+      },
+      {
+        "key": "Tidy-C",
+        "x": 30,
+        "y": 80,
+        "width": 120,
+        "height": 90
+      },
+      {
+        "key": "Tidy-D",
+        "x": 210,
+        "y": 97,
+        "width": 60,
+        "height": 40
+      }
+    ],
+    "settledFields": {
+      "Horizontal spacing": "45",
+      "Vertical spacing": "23"
+    },
+    "nativeResult": "figma-half-rounding-tidied.ax.txt",
+    "beforeFields": {
+      "Horizontal spacing": "Mixed",
+      "Vertical spacing": "Mixed"
+    },
+    "nativeBefore": "figma-half-rounding-before.ax.txt",
+    "positions": {
+      "Tidy-C": {
+        "x": 15.0,
+        "y": 73.0,
+        "nativeResult": "figma-half-rounding-c.ax.txt"
+      }
+    }
+  },
+  {
+    "case": "figma-irregular-four",
+    "input": [
+      {
+        "key": "Tidy-A",
+        "x": 0,
+        "y": 0,
+        "width": 80,
+        "height": 50
+      },
+      {
+        "key": "Tidy-B",
+        "x": 180,
+        "y": 20,
+        "width": 100,
+        "height": 70
+      },
+      {
+        "key": "Tidy-C",
+        "x": 30,
+        "y": 160,
+        "width": 120,
+        "height": 90
+      },
+      {
+        "key": "Tidy-D",
+        "x": 210,
+        "y": 190,
+        "width": 60,
+        "height": 40
+      }
+    ],
+    "settledFields": {
+      "Horizontal spacing": "45",
+      "Vertical spacing": "105"
+    },
+    "nativeResult": "figma-irregular-four-tidied.ax.txt",
+    "beforeFields": {
+      "Horizontal spacing": "Mixed",
+      "Vertical spacing": "Mixed"
+    },
+    "nativeBefore": "figma-irregular-four-before.ax.txt",
+    "positions": {
+      "Tidy-A": {
+        "x": 35.0,
+        "y": 0.0,
+        "nativeResult": "figma-irregular-four-a-selected.ax.txt"
+      },
+      "Tidy-B": {
+        "x": 180.0,
+        "y": 0.0,
+        "nativeResult": "figma-irregular-four-b.ax.txt"
+      },
+      "Tidy-C": {
+        "x": 15.0,
+        "y": 155.0,
+        "nativeResult": "figma-irregular-four-c.ax.txt"
+      },
+      "Tidy-D": {
+        "x": 200.0,
+        "y": 175.0,
+        "nativeResult": "figma-irregular-four-d.ax.txt"
+      }
+    }
+  },
+  {
+    "case": "figma-mixed-columns",
+    "input": [
+      {
+        "key": "Tidy-A",
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 100
+      },
+      {
+        "key": "Tidy-B",
+        "x": 200,
+        "y": 0,
+        "width": 100,
+        "height": 100
+      },
+      {
+        "key": "Tidy-C",
+        "x": 0,
+        "y": 150,
+        "width": 100,
+        "height": 100
+      },
+      {
+        "key": "Tidy-D",
+        "x": 200,
+        "y": 180,
+        "width": 100,
+        "height": 100
+      }
+    ],
+    "settledFields": {
+      "Horizontal spacing": "100",
+      "Vertical spacing": "65"
+    },
+    "nativeResult": "figma-mixed-columns-tidied.ax.txt",
+    "beforeFields": {
+      "Horizontal spacing": "Mixed",
+      "Vertical spacing": "Mixed"
+    },
+    "nativeBefore": "figma-mixed-columns-before.ax.txt",
+    "positions": {
+      "Tidy-C": {
+        "x": 0.0,
+        "y": 165.0,
+        "nativeResult": "figma-mixed-columns-c.ax.txt"
+      },
+      "Tidy-D": {
+        "x": 200.0,
+        "y": 165.0,
+        "nativeResult": "figma-mixed-columns-d.ax.txt"
+      }
+    }
+  },
+  {
+    "case": "figma-modal-list",
+    "input": [
+      {
+        "key": "Tidy-A",
+        "x": 0,
+        "y": 0,
+        "width": 50,
+        "height": 50
+      },
+      {
+        "key": "Tidy-B",
+        "x": 0,
+        "y": 60,
+        "width": 50,
+        "height": 50
+      },
+      {
+        "key": "Tidy-C",
+        "x": 0,
+        "y": 120,
+        "width": 50,
+        "height": 50
+      },
+      {
+        "key": "Tidy-D",
+        "x": 0,
+        "y": 200,
+        "width": 50,
+        "height": 50
+      }
+    ],
+    "settledFields": {
+      "Vertical spacing": "10"
+    },
+    "nativeResult": "figma-modal-list-tidied.ax.txt",
+    "beforeFields": {
+      "Vertical spacing": "Mixed"
+    },
+    "nativeBefore": "figma-modal-list-before.ax.txt",
+    "positions": {
+      "Tidy-D": {
+        "x": 0.0,
+        "y": 180.0,
+        "nativeResult": "figma-modal-list-d.ax.txt"
+      }
+    }
+  },
+  {
+    "case": "figma-near-consistent-horizontal",
+    "input": [
+      {
+        "key": "Tidy-A",
+        "x": 0,
+        "y": 0,
+        "width": 80,
+        "height": 50
+      },
+      {
+        "key": "Tidy-B",
+        "x": 180,
+        "y": 20,
+        "width": 100,
+        "height": 70
+      },
+      {
+        "key": "Tidy-C",
+        "x": 30,
+        "y": 160,
+        "width": 120,
+        "height": 90
+      },
+      {
+        "key": "Tidy-D",
+        "x": 245,
+        "y": 190,
+        "width": 60,
+        "height": 40
+      }
+    ],
+    "settledFields": {
+      "Horizontal spacing": "97",
+      "Vertical spacing": "80"
+    },
+    "nativeResult": "figma-near-consistent-horizontal-tidied.ax.txt",
+    "beforeFields": {
+      "Horizontal spacing": "Mixed",
+      "Vertical spacing": "Mixed"
+    },
+    "nativeBefore": "figma-near-consistent-horizontal-before.ax.txt",
+    "positions": {
+      "Tidy-C": {
+        "x": 0.0,
+        "y": 160.0,
+        "nativeResult": "figma-near-consistent-horizontal-c.ax.txt"
+      }
+    }
+  },
+  {
+    "case": "figma-negative-settled",
+    "input": [
+      {
+        "key": "Tidy-A",
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 100
+      },
+      {
+        "key": "Tidy-B",
+        "x": 10,
+        "y": 0,
+        "width": 100,
+        "height": 100
+      },
+      {
+        "key": "Tidy-C",
+        "x": 0,
+        "y": 150,
+        "width": 100,
+        "height": 100
+      }
+    ],
+    "settledFields": {
+      "Horizontal spacing": "-90",
+      "Vertical spacing": "50"
+    },
+    "nativeResult": "figma-negative-settled-tidy.ax.txt",
+    "beforeFields": {
+      "Horizontal spacing": "-90",
+      "Vertical spacing": "50"
+    },
+    "nativeBefore": "figma-negative-settled-before.ax.txt",
+    "positions": {}
+  },
+  {
+    "case": "figma-reduced-column-overlap",
+    "input": [
+      {
+        "key": "Tidy-A",
+        "x": 0,
+        "y": 0,
+        "width": 80,
+        "height": 50
+      },
+      {
+        "key": "Tidy-B",
+        "x": 180,
+        "y": 20,
+        "width": 100,
+        "height": 70
+      },
+      {
+        "key": "Tidy-C",
+        "x": 60,
+        "y": 160,
+        "width": 120,
+        "height": 90
+      },
+      {
+        "key": "Tidy-D",
+        "x": 250,
+        "y": 190,
+        "width": 60,
+        "height": 40
+      }
+    ],
+    "settledFields": {
+      "Horizontal spacing": "45",
+      "Vertical spacing": "105"
+    },
+    "nativeResult": "figma-reduced-column-overlap-tidied.ax.txt",
+    "beforeFields": {
+      "Horizontal spacing": "Mixed",
+      "Vertical spacing": "Mixed"
+    },
+    "nativeBefore": "figma-reduced-column-overlap-before.ax.txt",
+    "positions": {
+      "Tidy-A": {
+        "x": 50.0,
+        "y": 0.0,
+        "nativeResult": "figma-reduced-column-overlap-a.ax.txt"
+      },
+      "Tidy-C": {
+        "x": 30.0,
+        "y": 155.0,
+        "nativeResult": "figma-reduced-column-overlap-c.ax.txt"
+      }
+    }
+  },
+  {
+    "case": "figma-square-grid",
+    "input": [
+      {
+        "key": "Tidy-A",
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 100
+      },
+      {
+        "key": "Tidy-B",
+        "x": 180,
+        "y": 20,
+        "width": 100,
+        "height": 100
+      },
+      {
+        "key": "Tidy-C",
+        "x": 30,
+        "y": 160,
+        "width": 100,
+        "height": 100
+      },
+      {
+        "key": "Tidy-D",
+        "x": 210,
+        "y": 190,
+        "width": 100,
+        "height": 100
+      }
+    ],
+    "settledFields": {
+      "Horizontal spacing": "80",
+      "Vertical spacing": "65"
+    },
+    "nativeResult": "figma-square-grid-tidied.ax.txt",
+    "beforeFields": {
+      "Horizontal spacing": "Mixed",
+      "Vertical spacing": "Mixed"
+    },
+    "nativeBefore": "figma-square-grid-before.ax.txt",
+    "positions": {
+      "Tidy-A": {
+        "x": 0.0,
+        "y": 10.0,
+        "nativeResult": "figma-square-grid-a.ax.txt"
+      },
+      "Tidy-C": {
+        "x": 0.0,
+        "y": 175.0,
+        "nativeResult": "figma-square-grid-c.ax.txt"
+      }
+    }
+  },
+  {
+    "case": "figma-tall-four",
+    "input": [
+      {
+        "key": "Tidy-A",
+        "x": 0,
+        "y": 0,
+        "width": 80,
+        "height": 50
+      },
+      {
+        "key": "Tidy-B",
+        "x": 180,
+        "y": 40,
+        "width": 100,
+        "height": 70
+      },
+      {
+        "key": "Tidy-C",
+        "x": 30,
+        "y": 320,
+        "width": 120,
+        "height": 90
+      },
+      {
+        "key": "Tidy-D",
+        "x": 210,
+        "y": 380,
+        "width": 60,
+        "height": 40
+      }
+    ],
+    "settledFields": {
+      "Horizontal spacing": "45",
+      "Vertical spacing": "270"
+    },
+    "nativeResult": "figma-tall-four-tidied.ax.txt",
+    "beforeFields": {
+      "Horizontal spacing": "Mixed",
+      "Vertical spacing": "Mixed"
+    },
+    "nativeBefore": "figma-tall-four-before.ax.txt",
+    "positions": {}
+  },
+  {
+    "case": "figma-transposed-coincident",
+    "input": [
+      {
+        "key": "Tidy-A",
+        "x": 0,
+        "y": 50,
+        "width": 100,
+        "height": 100
+      },
+      {
+        "key": "Tidy-B",
+        "x": 0,
+        "y": 50,
+        "width": 100,
+        "height": 100
+      },
+      {
+        "key": "Tidy-C",
+        "x": 150,
+        "y": 0,
+        "width": 100,
+        "height": 100
+      }
+    ],
+    "settledFields": {
+      "Horizontal spacing": "50",
+      "Vertical spacing": "-49"
+    },
+    "nativeResult": "figma-transposed-coincident-tidied.ax.txt",
+    "beforeFields": {
+      "Horizontal spacing": "Mixed",
+      "Vertical spacing": "Mixed"
+    },
+    "nativeBefore": "figma-transposed-coincident-before.ax.txt",
+    "positions": {
+      "Tidy-A": {
+        "x": 0.0,
+        "y": 25.0,
+        "nativeResult": "figma-transposed-coincident-a.ax.txt"
+      },
+      "Tidy-B": {
+        "x": 0.0,
+        "y": 76.0,
+        "nativeResult": "figma-transposed-coincident-b.ax.txt"
+      },
+      "Tidy-C": {
+        "x": 150.0,
+        "y": 25.0,
+        "nativeResult": "figma-transposed-coincident-c.ax.txt"
+      }
+    }
+  },
+  {
+    "case": "figma-transposed-four",
+    "input": [
+      {
+        "key": "Tidy-A",
+        "x": 0,
+        "y": 0,
+        "width": 50,
+        "height": 80
+      },
+      {
+        "key": "Tidy-B",
+        "x": 20,
+        "y": 180,
+        "width": 70,
+        "height": 100
+      },
+      {
+        "key": "Tidy-C",
+        "x": 160,
+        "y": 30,
+        "width": 90,
+        "height": 120
+      },
+      {
+        "key": "Tidy-D",
+        "x": 190,
+        "y": 210,
+        "width": 40,
+        "height": 60
+      }
+    ],
+    "settledFields": {
+      "Horizontal spacing": "105",
+      "Vertical spacing": "45"
+    },
+    "nativeResult": "figma-transposed-four-tidied.ax.txt",
+    "beforeFields": {
+      "Horizontal spacing": "Mixed",
+      "Vertical spacing": "Mixed"
+    },
+    "nativeBefore": "figma-transposed-four-before.ax.txt",
+    "positions": {}
+  },
+  {
+    "case": "figma-transposed-gap-variation",
+    "input": [
+      {
+        "key": "Tidy-A",
+        "x": 0,
+        "y": 0,
+        "width": 50,
+        "height": 80
+      },
+      {
+        "key": "Tidy-B",
+        "x": 20,
+        "y": 180,
+        "width": 70,
+        "height": 100
+      },
+      {
+        "key": "Tidy-C",
+        "x": 160,
+        "y": 30,
+        "width": 90,
+        "height": 120
+      },
+      {
+        "key": "Tidy-D",
+        "x": 190,
+        "y": 240,
+        "width": 40,
+        "height": 60
+      }
+    ],
+    "settledFields": {
+      "Horizontal spacing": "80",
+      "Vertical spacing": "95"
+    },
+    "nativeResult": "figma-transposed-gap-variation-tidied.ax.txt",
+    "beforeFields": {
+      "Horizontal spacing": "Mixed",
+      "Vertical spacing": "Mixed"
+    },
+    "nativeBefore": "figma-transposed-gap-variation-before.ax.txt",
+    "positions": {}
+  },
+  {
+    "case": "figma-coincident-100",
+    "input": [
+      {
+        "key": "Tidy-A",
+        "x": 50.0,
+        "y": 0.0,
+        "width": 100.0,
+        "height": 100.0
+      },
+      {
+        "key": "Tidy-B",
+        "x": 50.0,
+        "y": 0.0,
+        "width": 100.0,
+        "height": 100.0
+      },
+      {
+        "key": "Tidy-C",
+        "x": 0.0,
+        "y": 150.0,
+        "width": 100.0,
+        "height": 100.0
+      }
+    ],
+    "settledFields": {
+      "Horizontal spacing": "-49",
+      "Vertical spacing": "50"
+    },
+    "nativeResult": "figma-coincident-100-tidy.ax.txt",
+    "positions": {
+      "Tidy-A": {
+        "x": 25.0,
+        "y": 0.0,
+        "nativeResult": "figma-coincident-100-a.ax.txt"
+      },
+      "Tidy-B": {
+        "x": 76.0,
+        "y": 0.0,
+        "nativeResult": "figma-coincident-100-b.ax.txt"
+      },
+      "Tidy-C": {
+        "x": 25.0,
+        "y": 150.0,
+        "nativeResult": "figma-coincident-100-c.ax.txt"
+      }
+    }
+  },
+  {
+    "case": "figma-staggered-list",
+    "input": [
+      {
+        "key": "Tidy-A",
+        "x": 0.0,
+        "y": 0.0,
+        "width": 50.0,
+        "height": 50.0
+      },
+      {
+        "key": "Tidy-B",
+        "x": 100.0,
+        "y": 10.0,
+        "width": 50.0,
+        "height": 70.0
+      },
+      {
+        "key": "Tidy-C",
+        "x": 210.0,
+        "y": 20.0,
+        "width": 60.0,
+        "height": 40.0
+      }
+    ],
+    "settledFields": {
+      "Horizontal spacing": "55"
+    },
+    "nativeResult": "figma-staggered-list-tidied.ax.txt",
+    "beforeFields": {
+      "Horizontal spacing": "Mixed"
+    },
+    "nativeBefore": "figma-staggered-list-before.ax.txt",
+    "positions": {
+      "Tidy-A": {
+        "x": 0.0,
+        "y": 0.0,
+        "nativeResult": "figma-staggered-list-a.ax.txt"
+      },
+      "Tidy-B": {
+        "x": 105.0,
+        "y": 10.0,
+        "nativeResult": "figma-staggered-list-b.ax.txt"
+      },
+      "Tidy-C": {
+        "x": 210.0,
+        "y": 20.0,
+        "nativeResult": "figma-staggered-list-c.ax.txt"
+      }
+    }
+  }
+]

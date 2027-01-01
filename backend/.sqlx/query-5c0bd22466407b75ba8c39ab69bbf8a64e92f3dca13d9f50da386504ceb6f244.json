@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            gm.user_id      AS \"user_id!: Uuid\",\n            u.display_name  AS \"display_name!: String\",\n            u.email::text   AS \"email!: String\",\n            gm.added_at     AS \"added_at!: DateTime<Utc>\"\n        FROM workspace_group_members gm\n        JOIN users u ON u.id = gm.user_id\n        WHERE gm.group_id = $1\n        ORDER BY gm.added_at ASC\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id!: Uuid",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "display_name!: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "email!: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "added_at!: DateTime<Utc>",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      false
+    ]
+  },
+  "hash": "5c0bd22466407b75ba8c39ab69bbf8a64e92f3dca13d9f50da386504ceb6f244"
+}

@@ -1,0 +1,9 @@
+/target
+.env
+.env.local
+*.log
+/secrets/
+
+# Note: /.sqlx/ is intentionally tracked. It holds the sqlx-cli offline cache
+# regenerated via `cargo sqlx prepare --workspace` whenever queries change, so
+# CI and other developers can compile without a live database.

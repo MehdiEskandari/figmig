@@ -1,0 +1,51 @@
+[package]
+name = "figma-load"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "figma_load"
+path = "src/lib.rs"
+
+[[bin]]
+name = "figma-load"
+path = "src/main.rs"
+
+[dependencies]
+# Wire-format + auth match the realtime pod exactly so the harness
+# sends bytes a real client could send.
+figma-protocol = { workspace = true }
+figma-auth     = { workspace = true }
+figma-domain   = { workspace = true }
+
+# Async + WS + HTTP.
+tokio           = { workspace = true }
+tokio-tungstenite = { workspace = true, features = ["rustls-tls-webpki-roots"] }
+futures         = { workspace = true }
+reqwest         = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "charset"] }
+
+# CRDT — generate valid Yrs update payloads for SYNC_UPDATE frames
+# so the realtime pod doesn't reject them as garbage.
+yrs = { workspace = true }
+
+# Encoding + utilities.
+serde      = { workspace = true }
+serde_json = { workspace = true }
+uuid       = { workspace = true }
+chrono     = { workspace = true }
+anyhow     = { workspace = true }
+bytes      = { workspace = true }
+
+# CLI surface.
+clap = { workspace = true }
+
+# Logging (re-uses the figma-observability tracing setup for
+# consistency with the services it tests against).
+tracing = { workspace = true }
+figma-observability = { workspace = true }

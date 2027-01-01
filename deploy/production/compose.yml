@@ -1,0 +1,380 @@
+name: figmig-production-local
+
+x-backend-image: &backend-image
+  image: figmig-backend-production-local:${FIGMIG_IMAGE_TAG:-local}
+  build:
+    context: ../..
+    dockerfile: backend/Dockerfile
+
+x-runtime-environment: &runtime-environment
+  RUST_LOG: ${RUST_LOG:-info}
+  RUST_BACKTRACE: "0"
+
+x-database-environment: &database-environment
+  DATABASE_URL: postgres://figmig:${POSTGRES_PASSWORD}@postgres:5432/figmig
+
+x-redis-environment: &redis-environment
+  REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+
+x-nats-environment: &nats-environment
+  NATS_URL: nats://nats:4222
+  NATS_USERNAME: figmig
+  NATS_PASSWORD: ${NATS_PASSWORD}
+
+x-s3-environment: &s3-environment
+  S3_ENDPOINT: http://minio:9000
+  S3_PUBLIC_BASE: ${FIGMIG_PUBLIC_BASE_URL}/storage
+  S3_REGION: us-east-1
+  S3_FORCE_PATH_STYLE: "true"
+  AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
+  AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+  S3_BUCKET_DOCS: figmig-docs
+  S3_BUCKET_EXPORTS: figmig-exports
+  S3_BUCKET_IMPORTS: figmig-imports
+  S3_BUCKET_ASSETS: figmig-assets
+
+x-jwt-verifier-environment: &jwt-verifier-environment
+  JWT_PUBLIC_KEY_PATH: /app/secrets/jwt_public.pem
+  JWT_ISSUER: ${FIGMIG_JWT_ISSUER:-figmig-production-local}
+  JWT_AUDIENCE_API: figmig-api
+  JWT_AUDIENCE_REALTIME: figmig-realtime
+
+x-api-only-environment: &api-only-environment
+  JWT_PRIVATE_KEY_PATH: /app/secrets/jwt_private.pem
+  JWT_ACCESS_TTL_SEC: "900"
+  JWT_REALTIME_TTL_SEC: "60"
+  FIGMA_EXTERNAL_BASE_URL: ${FIGMIG_PUBLIC_BASE_URL}
+  FIGMA_FRONTEND_BASE_URL: ${FIGMIG_PUBLIC_BASE_URL}
+  FIGMIG_SECURE_SESSION_COOKIES: "true"
+  FIGMA_SETTINGS_MASTER_KEY: ${FIGMA_SETTINGS_MASTER_KEY}
+  PHONE_OTP_PEPPER: ${PHONE_OTP_PEPPER}
+  # Empty values deliberately defer to the encrypted owner settings stored in
+  # Postgres. Staging may instead set explicit SMSIR_* overrides in runtime.env.
+  SMSIR_ENABLED: ${SMSIR_ENABLED:-}
+  SMSIR_API_KEY: ${SMSIR_API_KEY:-}
+  SMSIR_TEMPLATE_ID: ${SMSIR_TEMPLATE_ID:-}
+  SMSIR_CODE_PARAMETER: ${SMSIR_CODE_PARAMETER:-}
+  SMSIR_BASE_URL: ${SMSIR_BASE_URL:-}
+  SMSIR_TIMEOUT_MS: ${SMSIR_TIMEOUT_MS:-}
+  PHONE_OTP_TTL_SECONDS: ${PHONE_OTP_TTL_SECONDS:-}
+  PHONE_OTP_RESEND_SECONDS: ${PHONE_OTP_RESEND_SECONDS:-}
+  PHONE_OTP_MAX_ATTEMPTS: ${PHONE_OTP_MAX_ATTEMPTS:-}
+  EMAIL_PROVIDER: ${EMAIL_PROVIDER:-log}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_CONNECT_HOST: ${SMTP_CONNECT_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_SECURITY: ${SMTP_SECURITY:-auto}
+  SMTP_CONNECT_ATTEMPTS: ${SMTP_CONNECT_ATTEMPTS:-3}
+  SMTP_TIMEOUT_MS: ${SMTP_TIMEOUT_MS:-10000}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM: ${SMTP_FROM:-}
+  SMTP_RETURN_PATH: ${SMTP_RETURN_PATH:-}
+  SENDGRID_API_KEY: ${SENDGRID_API_KEY:-}
+  SENDGRID_FROM: ${SENDGRID_FROM:-}
+  DEV_ALLOW_PLAN_OVERRIDE: "false"
+  DEV_RETURN_RESET_TOKEN: "false"
+  DEV_RETURN_PHONE_OTP: "false"
+
+x-app-security: &app-security
+  read_only: true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,size=128m
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  restart: unless-stopped
+  networks:
+    - application
+
+services:
+  postgres:
+    image: postgres@sha256:57c72fd2a128e416c7fcc499958864df5301e940bca0a56f58fddf30ffc07777
+    environment:
+      POSTGRES_DB: figmig
+      POSTGRES_USER: figmig
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U figmig -d figmig"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+    networks:
+      - application
+
+  redis:
+    image: redis@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - ${REDIS_PASSWORD}
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a '${REDIS_PASSWORD}' --no-auth-warning ping | grep -q PONG"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+    networks:
+      - application
+
+  nats:
+    image: nats@sha256:b83efabe3e7def1e0a4a31ec6e078999bb17c80363f881df35edc70fcb6bb927
+    command:
+      - --jetstream
+      - --store_dir=/data
+      - --http_port=8222
+      - --user=figmig
+      - --pass=${NATS_PASSWORD}
+    volumes:
+      - nats-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+    networks:
+      - application
+
+  minio:
+    image: minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+    networks:
+      - application
+
+  minio-bootstrap:
+    image: minio/mc@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        mc alias set local http://minio:9000 "${MINIO_ROOT_USER}" "${MINIO_ROOT_PASSWORD}"
+        for bucket in figmig-docs figmig-exports figmig-imports figmig-assets; do
+          mc mb --ignore-existing "local/$${bucket}"
+          mc anonymous set none "local/$${bucket}"
+        done
+    restart: "no"
+    networks:
+      - application
+
+  migrate:
+    <<: [*backend-image, *app-security]
+    command: ["figma-cli", "migrate"]
+    environment:
+      <<: [*runtime-environment, *database-environment]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  figma-api:
+    <<: [*backend-image, *app-security]
+    command: ["figma-api"]
+    environment:
+      <<: [*runtime-environment, *database-environment, *redis-environment, *nats-environment, *s3-environment, *jwt-verifier-environment, *api-only-environment]
+      FIGMA_API_BIND: 0.0.0.0:8080
+      FIGMA_REALTIME_WS_URL: ${FIGMA_REALTIME_WS_URL}
+      FIGMA_REALTIME_DEFAULT_NODE_ID: realtime-local
+      FIGMA_REALTIME_POOL: standard
+      FIGMIG_CONVERTER_INTERNAL_BASE_URL: http://figma-converter-web:8123
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      PUBLIC_SIGNUP_ENABLED: ${PUBLIC_SIGNUP_ENABLED}
+      EMAIL_VERIFICATION_ENABLED: ${EMAIL_VERIFICATION_ENABLED:-false}
+      FIGMIG_OPS_BEARER_TOKEN: ${FIGMIG_OPS_BEARER_TOKEN}
+    volumes:
+      - ${FIGMIG_PRODUCTION_ROOT:-../../.figmig-production}/secrets/jwt_private.pem:/app/secrets/jwt_private.pem:ro
+      - ${FIGMIG_PRODUCTION_ROOT:-../../.figmig-production}/secrets/jwt_public.pem:/app/secrets/jwt_public.pem:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+      minio-bootstrap:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "figma-healthcheck", "127.0.0.1:8080", "/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+
+  figma-realtime:
+    <<: [*backend-image, *app-security]
+    command: ["figma-realtime"]
+    environment:
+      <<: [*runtime-environment, *database-environment, *redis-environment, *nats-environment, *s3-environment, *jwt-verifier-environment]
+      FIGMA_REALTIME_BIND: 0.0.0.0:8081
+      FIGMA_REALTIME_NODE_ID: realtime-local
+      FIGMA_REALTIME_POOL: standard
+      FIGMA_REALTIME_PUBLIC_WS_URL: ${FIGMA_REALTIME_PUBLIC_WS_URL}
+      REALTIME_MAX_CONNECTIONS: "5000"
+    volumes:
+      - ${FIGMIG_PRODUCTION_ROOT:-../../.figmig-production}/secrets/jwt_public.pem:/app/secrets/jwt_public.pem:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "figma-healthcheck", "127.0.0.1:8081", "/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+
+  figma-worker:
+    <<: [*backend-image, *app-security]
+    command: ["figma-worker"]
+    environment:
+      <<: [*runtime-environment, *database-environment, *redis-environment, *nats-environment, *s3-environment]
+      FIGMA_WORKER_BIND: 0.0.0.0:8082
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+      minio-bootstrap:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "figma-healthcheck", "127.0.0.1:8082", "/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+
+  figma-converter-web:
+    image: figmig-converter-production-local:${FIGMIG_IMAGE_TAG:-local}
+    build:
+      context: ../..
+      dockerfile: deploy/production/converter.Dockerfile
+    read_only: true
+    environment:
+      FIGMIG_CONVERTER_PUBLIC_BASE_URL: ${FIGMIG_PUBLIC_BASE_URL}
+      FIGMIG_CONVERTER_ALLOWED_ORIGINS: ${FIGMIG_PUBLIC_BASE_URL}
+      FIGMA_API_BASE: http://figma-api:8080
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+    volumes:
+      - converter-jobs:/app/apps/converter_app/jobs
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8123/health', timeout=2).read()
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+    restart: unless-stopped
+    networks:
+      - application
+
+  prometheus:
+    image: prom/prometheus@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=120h
+      - --web.external-url=${FIGMIG_PUBLIC_BASE_URL}/ops/prometheus/
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    volumes:
+      - ${FIGMIG_PRODUCTION_ROOT:-../../.figmig-production}/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/ops/prometheus/-/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - application
+
+  web:
+    image: figmig-web-production-local:${FIGMIG_IMAGE_TAG:-local}
+    build:
+      context: ../..
+      dockerfile: deploy/production/web.Dockerfile
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+    volumes:
+      - ${FIGMIG_PRODUCTION_ROOT:-../../.figmig-production}/tls:/etc/nginx/tls:ro
+    ports:
+      - 127.0.0.1:${FIGMIG_HTTPS_PORT:-8443}:8443
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+    depends_on:
+      figma-api:
+        condition: service_healthy
+      figma-realtime:
+        condition: service_healthy
+      figma-converter-web:
+        condition: service_healthy
+      prometheus:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - application
+      - edge
+
+networks:
+  application:
+    internal: true
+  edge:
+
+volumes:
+  postgres-data:
+  redis-data:
+  nats-data:
+  minio-data:
+  converter-jobs:
+  prometheus-data:

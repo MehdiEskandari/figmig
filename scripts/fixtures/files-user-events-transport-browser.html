@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Files user-events transport browser contract</title>
+  </head>
+  <body>
+    <h1>Files user-events transport browser contract</h1>
+    <ol id="results"></ol>
+    <script src="../../apps/files_app/modules/infra/user-events-transport.js"></script>
+    <script>
+      const cases = [
+        ['dev API uses realtime port and ticket only', () => {
+          const url = new URL(window.FigmaUserEventsTransport.resolveWebSocketUrl({
+            ticket: 'opaque value',
+            apiBase: 'http://127.0.0.1:8080',
+            locationHref: window.location.href,
+          }));
+          return url.origin === 'ws://127.0.0.1:8081'
+            && url.pathname === '/ws/user-events'
+            && url.searchParams.get('ticket') === 'opaque value'
+            && !url.searchParams.has('token');
+        }],
+        ['production remains same-origin wss', () => {
+          const url = new URL(window.FigmaUserEventsTransport.resolveWebSocketUrl({
+            ticket: 'one-use',
+            apiBase: 'https://beta.figmig.test',
+            locationHref: 'https://beta.figmig.test/files/',
+          }));
+          return url.origin === 'wss://beta.figmig.test';
+        }],
+        ['explicit secure realtime base is not downgraded', () => {
+          const url = new URL(window.FigmaUserEventsTransport.resolveWebSocketUrl({
+            ticket: 'one-use',
+            realtimeBase: 'wss://realtime.beta.figmig.test:9443/socket',
+            apiBase: 'http://127.0.0.1:8080',
+            locationHref: window.location.href,
+          }));
+          return url.origin === 'wss://realtime.beta.figmig.test:9443'
+            && url.pathname === '/ws/user-events';
+        }],
+        ['missing ticket fails closed', () => {
+          try {
+            window.FigmaUserEventsTransport.resolveWebSocketUrl({
+              apiBase: 'http://127.0.0.1:8080',
+              locationHref: window.location.href,
+            });
+            return false;
+          } catch (error) {
+            return error instanceof Error && /ticket is required/.test(error.message);
+          }
+        }],
+      ];
+      let passed = 0;
+      for (const [label, check] of cases) {
+        const item = document.createElement('li');
+        const ok = check();
+        if (ok) passed += 1;
+        item.dataset.testStatus = ok ? 'pass' : 'fail';
+        item.textContent = `${ok ? 'PASS' : 'FAIL'}: ${label}`;
+        document.querySelector('#results').append(item);
+      }
+      document.body.dataset.passed = String(passed);
+      document.body.dataset.total = String(cases.length);
+    </script>
+  </body>
+</html>

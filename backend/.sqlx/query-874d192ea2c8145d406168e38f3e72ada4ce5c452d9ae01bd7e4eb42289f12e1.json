@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO user_notification_prefs (user_id, key, enabled, updated_at)\n            VALUES ($1, $2, $3, now())\n            ON CONFLICT (user_id, key) DO UPDATE\n              SET enabled    = EXCLUDED.enabled,\n                  updated_at = now()\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "874d192ea2c8145d406168e38f3e72ada4ce5c452d9ae01bd7e4eb42289f12e1"
+}

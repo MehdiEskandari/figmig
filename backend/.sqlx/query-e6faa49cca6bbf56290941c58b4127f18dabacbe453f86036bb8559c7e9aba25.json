@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT COUNT(*) AS \"n!: i64\"\n        FROM documents\n        WHERE workspace_id = $1\n          AND deleted_at IS NULL\n          AND project_id IS NOT NULL\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!: i64",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e6faa49cca6bbf56290941c58b4127f18dabacbe453f86036bb8559c7e9aba25"
+}

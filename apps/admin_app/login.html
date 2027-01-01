@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Admin Login · Figmig Viewer</title>
+    <link rel="stylesheet" href="/admin/admin.css" />
+  </head>
+  <body class="admin-login-body">
+    <main class="admin-login-shell">
+      <section class="admin-login-card admin-login-card--access">
+        <a class="admin-brand admin-login-brand" href="/admin/login/" aria-label="Admin login">
+          <span class="admin-brand-mark">A</span>
+          <span>
+            <strong>Product Admin</strong>
+            <small>Owner-only · Telegram protected</small>
+          </span>
+        </a>
+
+        <div class="admin-login-copy">
+          <p class="admin-eyebrow">Separate admin access</p>
+          <h1>Sign in to admin stage</h1>
+          <p>All five owner credentials must match before a one-time code is sent to the configured Telegram account.</p>
+        </div>
+
+        <div class="admin-login-stepper" aria-label="Admin sign-in progress">
+          <span id="credentialsStep" class="admin-login-step is-active">
+            <i>1</i>
+            Owner credentials
+          </span>
+          <span id="telegramStep" class="admin-login-step">
+            <i>2</i>
+            Telegram code
+          </span>
+        </div>
+
+        <form id="adminLoginForm" class="admin-login-form" autocomplete="off">
+          <div class="admin-login-field-grid">
+            <label class="admin-field">
+              <span>Username</span>
+              <input
+                id="adminLoginUsername"
+                class="admin-input"
+                type="text"
+                maxlength="128"
+                autocomplete="username"
+                required
+                autofocus
+              />
+            </label>
+            <label class="admin-field">
+              <span>Email</span>
+              <input
+                id="adminLoginEmail"
+                class="admin-input"
+                type="email"
+                maxlength="320"
+                autocomplete="email"
+                required
+              />
+            </label>
+          </div>
+          <label class="admin-field">
+            <span>Password · short</span>
+            <div class="admin-password-control">
+              <input
+                id="adminLoginPasswordShort"
+                class="admin-input"
+                type="password"
+                maxlength="512"
+                autocomplete="off"
+                required
+              />
+              <button class="admin-password-toggle" type="button" data-admin-password-toggle="adminLoginPasswordShort" aria-label="Show short password" aria-pressed="false"></button>
+            </div>
+          </label>
+          <label class="admin-field">
+            <span>Password · long</span>
+            <div class="admin-password-control">
+              <input
+                id="adminLoginPasswordLong"
+                class="admin-input"
+                type="password"
+                maxlength="512"
+                autocomplete="off"
+                required
+              />
+              <button class="admin-password-toggle" type="button" data-admin-password-toggle="adminLoginPasswordLong" aria-label="Show long password" aria-pressed="false"></button>
+            </div>
+          </label>
+          <label class="admin-field">
+            <span>Password · hash secret</span>
+            <div class="admin-password-control">
+              <input
+                id="adminLoginPasswordHash"
+                class="admin-input"
+                type="password"
+                maxlength="512"
+                autocomplete="off"
+                aria-describedby="adminHashSecretHelp"
+                required
+              />
+              <button class="admin-password-toggle" type="button" data-admin-password-toggle="adminLoginPasswordHash" aria-label="Show hash secret" aria-pressed="false"></button>
+            </div>
+            <small id="adminHashSecretHelp">Enter the private hash secret, not its server-side Argon2id value.</small>
+          </label>
+          <div class="admin-login-security">
+            <strong>Two-stage verification</strong>
+            <span>Primary secrets are never stored in the browser. A session is created only after the Telegram code succeeds.</span>
+          </div>
+          <button id="adminCredentialsSubmit" class="admin-button admin-button--primary" type="submit">
+            Send Telegram code
+          </button>
+        </form>
+
+        <form id="adminTelegramForm" class="admin-login-form admin-telegram-form" autocomplete="one-time-code" hidden>
+          <div class="admin-telegram-copy">
+            <span class="admin-telegram-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="m3.5 11 16-6-4.2 14-4.1-4-2.6 2.2.5-4.6L16.7 7l-9 4.8Z"></path>
+              </svg>
+            </span>
+            <div>
+              <strong>Check your Telegram account</strong>
+              <p>A six-digit code was sent by the configured admin bot. The code is single-use and expires shortly.</p>
+            </div>
+          </div>
+          <label class="admin-field">
+            <span>Telegram verification code</span>
+            <input
+              id="adminTelegramCode"
+              class="admin-input admin-otp-input"
+              type="text"
+              inputmode="numeric"
+              pattern="[0-9]{6}"
+              autocomplete="one-time-code"
+              placeholder="000000"
+              required
+            />
+          </label>
+          <div class="admin-login-actions">
+            <button id="adminTelegramSubmit" class="admin-button admin-button--primary" type="submit">
+              Verify and enter
+            </button>
+            <button id="adminLoginReset" class="admin-button admin-button--ghost" type="button">
+              Use different credentials
+            </button>
+          </div>
+          <p id="adminTelegramCountdown" class="admin-telegram-countdown">Waiting for code…</p>
+        </form>
+
+        <section id="loginStatus" class="admin-status" role="status" hidden></section>
+
+        <div class="admin-login-help">
+          <span>Local ignored credential configuration:</span>
+          <code>backend/.env or /tmp/figma-viewer-stack/state/admin.env</code>
+          <span>Configure or rotate it with:</span>
+          <code>./scripts/setup_admin_access.sh</code>
+        </div>
+      </section>
+    </main>
+    <script src="/admin/admin-icons.js"></script>
+    <script src="/admin/admin-login.js"></script>
+  </body>
+</html>

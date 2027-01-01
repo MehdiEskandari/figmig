@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT COUNT(*)                            AS \"n!: i64\",\n               COUNT(*) FILTER (WHERE enabled)     AS \"enabled!: i64\"\n        FROM workspace_invite_links\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "enabled!: i64",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "93dbcbcccfd5c434f9c2895af7f163d43fbb5a98fb3ad78498fdf4fff2a50577"
+}

@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO job_executions (id, kind, workspace_id, document_id, status, attempts)\n            VALUES ($1, $2, $3, $4, 'in_progress', 1)\n            ON CONFLICT (id) DO UPDATE\n              SET attempts = job_executions.attempts + 1\n              WHERE job_executions.status = 'in_progress'\n            RETURNING status, attempts\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "attempts",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "b538e22e0abc7eaf0f02468eb646f5fb24c19f9d935e917d93115346c3bae91f"
+}

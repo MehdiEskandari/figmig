@@ -1,0 +1,161 @@
+
+
+
+
+    :root {
+      --surface-primary: rgba(33, 33, 33);
+      --surface-secondary: #171717;
+      --text-primary: #ececec;
+      --text-secondary: #b8b8b8;
+      --text-tertiary: #8a8a8a;
+      --link-color: #3a88ff;
+      --border-light: rgba(255, 255, 255, 0.1);
+      --skeleton-base: rgba(255, 255, 255, 0.05);
+      --skeleton-shine: rgba(255, 255, 255, 0.13);
+    }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--surface-primary);
+      font-family: system-ui, -apple-system, sans-serif;
+      color: var(--text-primary);
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    .root {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 60px 24px;
+    }
+    .card {
+      width: 100%;
+      max-width: 480px;
+      background: var(--surface-secondary);
+      border-radius: 16px;
+      padding: 32px;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.1);
+      text-align: center;
+    }
+    .logo {
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.5px;
+      margin: 0 0 24px;
+    }
+    .invite-title {
+      font-size: 20px;
+      font-weight: 600;
+      margin: 8px 0 16px;
+      line-height: 1.5;
+      min-height: 1.5em;
+    }
+    .invite-meta {
+      color: var(--text-secondary);
+      font-size: 14px;
+      line-height: 1.7;
+      margin: 0 0 16px;
+    }
+    .invite-meta strong { color: var(--text-primary); }
+    .invited-by {
+      color: var(--text-secondary);
+      font-size: 13px;
+      margin: 0 0 16px;
+    }
+    .invited-by strong { color: var(--text-primary); }
+    .public-notice {
+      color: var(--text-tertiary);
+      font-size: 12px;
+      margin: 0 0 16px;
+      padding: 8px 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border-radius: 8px;
+      border: 1px solid var(--border-light);
+    }
+    .accept-hint {
+      color: var(--text-tertiary);
+      font-size: 12px;
+      line-height: 1.6;
+      margin: 0 0 16px;
+    }
+    .btn {
+      appearance: none;
+      border: 0;
+      border-radius: 12px;
+      padding: 12px 20px;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 500;
+      cursor: pointer;
+      width: 100%;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-primary {
+      background: #ffffff;
+      color: #000000;
+      margin-bottom: 12px;
+    }
+    .btn-primary:hover:not(:disabled) { transform: translateY(-1px); }
+    .btn-secondary {
+      background: transparent;
+      color: var(--text-primary);
+      border: 1px solid var(--border-light);
+    }
+    .btn-secondary:hover:not(:disabled) { background: rgba(255, 255, 255, 0.04); }
+    .msg-error {
+      color: #ff6b6b;
+      font-size: 14px;
+      margin-top: 12px;
+    }
+    .msg-info {
+      color: var(--text-secondary);
+      font-size: 14px;
+      margin-top: 12px;
+    }
+    .pill {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      background: rgba(58, 136, 255, 0.18);
+      color: #88b9ff;
+      margin: 0 4px;
+    }
+    .skeleton {
+      display: block;
+      background: linear-gradient(90deg, var(--skeleton-base), var(--skeleton-shine), var(--skeleton-base));
+      background-size: 200% 100%;
+      border-radius: 6px;
+      animation: shimmer 1.6s linear infinite;
+    }
+    .skeleton-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      margin: 8px 0 8px;
+    }
+    .skeleton-line-1 { width: 70%; height: 20px; }
+    .skeleton-line-2 { width: 40%; height: 14px; border-radius: 999px; }
+    .skeleton-line-3 { width: 100%; height: 44px; border-radius: 12px; margin-top: 6px; }
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(0, 0, 0, 0.2);
+      border-top-color: rgba(0, 0, 0, 0.85);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      display: inline-block;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }

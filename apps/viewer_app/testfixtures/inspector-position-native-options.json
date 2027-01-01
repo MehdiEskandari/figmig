@@ -1,0 +1,71 @@
+{
+  "source": "viewer-app/inspector-options-data.js before dead Position metadata retirement",
+  "sha256": "412193a58727761a84d059fbd8907d92af6f13f91115227a3f115f37bdd5c7f2",
+  "more": [
+    {
+      "value": "tidy-up",
+      "label": "Tidy up",
+      "shortcut": "⌃⌥T",
+      "keyShortcut": "Control+Alt+T",
+      "iconMarkup": "<svg class=\"design-position-more-menu-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path class=\"design-position-more-menu-icon-primary\" fill-rule=\"evenodd\" d=\"M8 8.75A.75.75 0 0 1 8.75 8h6.5a.75.75 0 0 1 .75.75v.5a.75.75 0 0 1-.75.75h-6.5A.75.75 0 0 1 8 9.25zm0 3a.75.75 0 0 1 .75-.75h6.5a.75.75 0 0 1 .75.75v.5a.75.75 0 0 1-.75.75h-6.5a.75.75 0 0 1-.75-.75zM8.75 14a.75.75 0 0 0-.75.75v.5c0 .414.336.75.75.75h6.5a.75.75 0 0 0 .75-.75v-.5a.75.75 0 0 0-.75-.75z\" clip-rule=\"evenodd\"></path><path class=\"design-position-more-menu-icon-tertiary\" fill-rule=\"evenodd\" d=\"M6.5 6h11a.5.5 0 0 1 .5.5v11a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5v-11a.5.5 0 0 1 .5-.5M5 6.5A1.5 1.5 0 0 1 6.5 5h11A1.5 1.5 0 0 1 19 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 17.5z\" clip-rule=\"evenodd\"></path></svg>"
+    },
+    {
+      "value": "distribute-vertical-spacing",
+      "label": "Distribute vertical spacing",
+      "shortcut": "⌃⌥V",
+      "keyShortcut": "Control+Alt+V",
+      "iconMarkup": "<svg class=\"design-position-more-menu-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path class=\"design-position-more-menu-icon-primary\" d=\"M9 12.25c0 .414.336.75.75.75h5.5a.75.75 0 0 0 .75-.75v-.5a.75.75 0 0 0-.75-.75h-5.5a.75.75 0 0 0-.75.75z\"></path><path class=\"design-position-more-menu-icon-tertiary\" d=\"M19 6.5a.5.5 0 0 0-.5-.5h-12a.5.5 0 0 0 0 1h12a.5.5 0 0 0 .5-.5m0 11a.5.5 0 0 0-.5-.5h-12a.5.5 0 0 0 0 1h12a.5.5 0 0 0 .5-.5\"></path></svg>"
+    },
+    {
+      "value": "distribute-horizontal-spacing",
+      "label": "Distribute horizontal spacing",
+      "shortcut": "⌃⌥H",
+      "keyShortcut": "Control+Alt+H",
+      "iconMarkup": "<svg class=\"design-position-more-menu-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path class=\"design-position-more-menu-icon-primary\" d=\"M12.25 15a.75.75 0 0 0 .75-.75v-5.5a.75.75 0 0 0-.75-.75h-.5a.75.75 0 0 0-.75.75v5.5c0 .414.336.75.75.75z\"></path><path class=\"design-position-more-menu-icon-tertiary\" d=\"M6.5 5a.5.5 0 0 0-.5.5v12a.5.5 0 0 0 1 0v-12a.5.5 0 0 0-.5-.5m11 0a.5.5 0 0 0-.5.5v12a.5.5 0 0 0 1 0v-12a.5.5 0 0 0-.5-.5\"></path></svg>"
+    }
+  ],
+  "horizontal": [
+    {
+      "value": "LEFT",
+      "label": "Left"
+    },
+    {
+      "value": "RIGHT",
+      "label": "Right"
+    },
+    {
+      "value": "LEFT_RIGHT",
+      "label": "Left + Right"
+    },
+    {
+      "value": "CENTER",
+      "label": "Center"
+    },
+    {
+      "value": "SCALE",
+      "label": "Scale"
+    }
+  ],
+  "vertical": [
+    {
+      "value": "TOP",
+      "label": "Top"
+    },
+    {
+      "value": "BOTTOM",
+      "label": "Bottom"
+    },
+    {
+      "value": "TOP_BOTTOM",
+      "label": "Top + Bottom"
+    },
+    {
+      "value": "CENTER",
+      "label": "Center"
+    },
+    {
+      "value": "SCALE",
+      "label": "Scale"
+    }
+  ]
+}

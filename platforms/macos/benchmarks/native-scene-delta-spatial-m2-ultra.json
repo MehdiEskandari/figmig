@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-08-11",
+  "machine": {
+    "modelIdentifier": "Mac14,14",
+    "chip": "Apple M2 Ultra",
+    "memoryBytes": 68719476736,
+    "os": "macOS 26.5.1"
+  },
+  "build": {
+    "profile": "release",
+    "command": "cargo test --release benchmark_spatial_refit_against_full_rebuild -- --ignored --nocapture"
+  },
+  "fixture": {
+    "kind": "deterministic synthetic analytic scene",
+    "logicalNodes": 100000,
+    "bvhLeafCapacity": 16,
+    "samplesPerBatch": 11
+  },
+  "results": [
+    {"batchItems":1,"uniqueLeaves":1,"refitMedianNs":209,"refitP95Ns":333,"rebuildMedianNs":2182959,"rebuildP95Ns":2654834},
+    {"batchItems":8,"uniqueLeaves":8,"refitMedianNs":959,"refitP95Ns":1666,"rebuildMedianNs":2166875,"rebuildP95Ns":2370458},
+    {"batchItems":32,"uniqueLeaves":32,"refitMedianNs":2958,"refitP95Ns":4458,"rebuildMedianNs":2143375,"rebuildP95Ns":2485291},
+    {"batchItems":128,"uniqueLeaves":128,"refitMedianNs":9708,"refitP95Ns":35083,"rebuildMedianNs":1984542,"rebuildP95Ns":2106625},
+    {"batchItems":512,"uniqueLeaves":512,"refitMedianNs":30625,"refitP95Ns":76417,"rebuildMedianNs":2054542,"rebuildP95Ns":2149333},
+    {"batchItems":2048,"uniqueLeaves":1715,"refitMedianNs":88375,"refitP95Ns":164334,"rebuildMedianNs":1943417,"rebuildP95Ns":2201750},
+    {"batchItems":8192,"uniqueLeaves":3914,"refitMedianNs":208417,"refitP95Ns":282583,"rebuildMedianNs":2042125,"rebuildP95Ns":2212667},
+    {"batchItems":32768,"uniqueLeaves":6250,"refitMedianNs":330333,"refitP95Ns":436333,"rebuildMedianNs":2151666,"rebuildP95Ns":2362209},
+    {"batchItems":65536,"uniqueLeaves":6250,"refitMedianNs":316875,"refitP95Ns":384667,"rebuildMedianNs":2094042,"rebuildP95Ns":2186292},
+    {"batchItems":100000,"uniqueLeaves":6250,"refitMedianNs":318750,"refitP95Ns":354542,"rebuildMedianNs":2095959,"rebuildP95Ns":2245917}
+  ],
+  "decision": {
+    "interactiveTransaction": "refit every affected leaf; do not synchronously rebuild from a guessed dirty-count threshold",
+    "maintenance": "recommend an idle rebuild after measured BVH-bound expansion or four accumulated leaf refits per leaf",
+    "reason": "no crossover was observed: refit remained 6.58x faster at the 100000-item batch median"
+  },
+  "claimBoundary": "This isolates spatial-index maintenance on a synthetic analytic scene. It is not an input-to-present, real-document, visual-correctness, or Figma comparison result."
+}

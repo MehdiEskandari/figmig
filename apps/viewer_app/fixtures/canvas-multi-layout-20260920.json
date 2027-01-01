@@ -1,0 +1,181 @@
+{
+  "schemaVersion": 1,
+  "name": "Multi-selection Auto Layout QA",
+  "pages": [
+    {
+      "id": "qa-crossed-orientation-20260920",
+      "name": "Multi-selection Auto Layout",
+      "nodeCount": 2,
+      "bounds": {
+        "x": -400,
+        "y": -450,
+        "w": 750,
+        "h": 600
+      },
+      "topLevelIds": [
+        "local-node-qa-legacy-crossing-rect",
+        "qa-context-rect"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "absoluteTransform": {
+        "m00": 1,
+        "m01": 0,
+        "m02": -225,
+        "m10": 0,
+        "m11": 1,
+        "m12": -355
+      },
+      "blendMode": "NORMAL",
+      "childCount": 0,
+      "constraints": {
+        "horizontal": "MIN",
+        "vertical": "MIN"
+      },
+      "cornerRadii": {
+        "topLeft": 0,
+        "topRight": 0,
+        "bottomRight": 0,
+        "bottomLeft": 0
+      },
+      "cornerRadius": 0,
+      "effects": [],
+      "exportSettings": [],
+      "fills": [
+        {
+          "blendMode": "NORMAL",
+          "color": "#D9D9D9",
+          "opacity": 1,
+          "type": "SOLID",
+          "visible": true
+        }
+      ],
+      "height": 52,
+      "id": "local-node-qa-legacy-crossing-rect",
+      "index": 0,
+      "isMask": false,
+      "kind": "SHAPE",
+      "layoutGrids": [],
+      "localHeight": 52,
+      "localTransform": null,
+      "localWidth": 300,
+      "locked": false,
+      "mask": false,
+      "name": "Legacy corner rectangle",
+      "nativeToolKind": "rectangle",
+      "opacity": 1,
+      "pageId": "qa-crossed-orientation-20260920",
+      "parentId": "qa-crossed-orientation-20260920",
+      "parentPosition": "idx:00000000",
+      "reactions": [],
+      "rotation": 0,
+      "shapeType": "RECTANGLE",
+      "strokeAlign": "INSIDE",
+      "strokeJoin": "MITER",
+      "strokeWeight": 0,
+      "strokes": [],
+      "type": "RECTANGLE",
+      "vectorPaths": [
+        {
+          "svgPath": "M 0 0 L 300 0 L 300 52 L 0 52 Z",
+          "windingRule": "NONZERO",
+          "styleID": 0,
+          "segmentCount": 6
+        }
+      ],
+      "vectorViewHeight": 52,
+      "vectorViewWidth": 300,
+      "visible": true,
+      "width": 300,
+      "x": -225,
+      "y": -355,
+      "affineTransformOwned": false,
+      "proportionsConstrained": false,
+      "preserveRatio": false,
+      "constrainProportions": false
+    },
+    {
+      "id": "qa-context-rect",
+      "name": "Context rectangle",
+      "type": "RECTANGLE",
+      "kind": "SHAPE",
+      "pageId": "qa-crossed-orientation-20260920",
+      "parentId": "qa-crossed-orientation-20260920",
+      "visible": true,
+      "locked": false,
+      "opacity": 1,
+      "blendMode": "NORMAL",
+      "x": -369,
+      "y": -216,
+      "width": 300,
+      "height": 220,
+      "localWidth": 300,
+      "localHeight": 220,
+      "vectorViewWidth": 300,
+      "vectorViewHeight": 220,
+      "rotation": 0,
+      "childCount": 0,
+      "mask": false,
+      "fills": [
+        {
+          "type": "SOLID",
+          "color": "#D9D9D9",
+          "opacity": 1,
+          "visible": true,
+          "blendMode": "NORMAL"
+        }
+      ],
+      "strokes": [],
+      "strokeWeight": 0,
+      "strokeAlign": "INSIDE",
+      "strokeJoin": "MITER",
+      "effects": [],
+      "constraints": {
+        "horizontal": "MIN",
+        "vertical": "MIN"
+      },
+      "localTransform": null,
+      "absoluteTransform": {
+        "m00": 1,
+        "m01": 0,
+        "m02": -369,
+        "m10": 0,
+        "m11": 1,
+        "m12": -216
+      },
+      "cornerRadius": 0,
+      "cornerRadii": {
+        "topLeft": 0,
+        "topRight": 0,
+        "bottomRight": 0,
+        "bottomLeft": 0
+      },
+      "shapeType": "RECTANGLE",
+      "nativeToolKind": "rectangle",
+      "vectorPaths": [
+        {
+          "svgPath": "M 0 0 L 300 0 L 300 220 L 0 220 Z",
+          "windingRule": "NONZERO",
+          "styleID": 0,
+          "segmentCount": 6
+        }
+      ],
+      "isMask": false,
+      "layoutGrids": [],
+      "exportSettings": [],
+      "reactions": [],
+      "index": 1,
+      "parentPosition": "idx:00000001",
+      "affineTransformOwned": true,
+      "proportionsConstrained": false,
+      "preserveRatio": false,
+      "constrainProportions": false
+    }
+  ],
+  "tree": null,
+  "imageMap": {},
+  "assetsBaseUrl": "",
+  "fontFaceCss": ""
+}

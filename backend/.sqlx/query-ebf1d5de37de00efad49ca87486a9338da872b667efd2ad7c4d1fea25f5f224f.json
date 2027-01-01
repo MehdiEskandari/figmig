@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT COUNT(*)                          AS \"n!: i64\",\n               COALESCE(SUM(byte_len), 0)::BIGINT AS \"bytes!: i64\"\n        FROM document_snapshots\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "bytes!: i64",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "ebf1d5de37de00efad49ca87486a9338da872b667efd2ad7c4d1fea25f5f224f"
+}

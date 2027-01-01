@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO workspace_invoices\n            (id, workspace_id, number, period_start, period_end,\n             issued_at, paid_at, amount_cents, currency, status)\n        SELECT\n            gen_random_uuid(),\n            $1,\n            'INV-' || to_char(month_start, 'YYYY-MM') || '-' || $2,\n            month_start,\n            month_start + interval '1 month',\n            month_start + interval '1 month' - interval '1 second',\n            month_start + interval '1 month' - interval '1 second',\n            0,\n            'USD',\n            'paid'\n        FROM generate_series(\n            date_trunc('month', $3::timestamptz),\n            date_trunc('month', now()) - interval '1 month',\n            interval '1 month'\n        ) AS month_start\n        ON CONFLICT (workspace_id, number) DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cdcf4527c09485beb764ade2625e6968b385267a57c947b5dd909573b5f3ca41"
+}

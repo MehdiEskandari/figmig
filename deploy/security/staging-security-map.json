@@ -1,0 +1,105 @@
+{
+  "schema": 1,
+  "environment": "staging",
+  "trustZones": [
+    {
+      "id": "internet",
+      "trust": "untrusted",
+      "assets": ["browser", "external test devices"]
+    },
+    {
+      "id": "edge",
+      "trust": "restricted",
+      "assets": ["Cloudflare Tunnel", "nginx HTTPS edge"]
+    },
+    {
+      "id": "application",
+      "trust": "private",
+      "assets": ["API", "realtime", "worker", "converter", "Prometheus"]
+    },
+    {
+      "id": "data",
+      "trust": "private-sensitive",
+      "assets": ["PostgreSQL", "Redis", "NATS JetStream", "MinIO"]
+    },
+    {
+      "id": "operator",
+      "trust": "privileged-local",
+      "assets": ["ignored runtime state", "deployment receipt", "tunnel credential"]
+    }
+  ],
+  "flows": [
+    {
+      "from": "internet",
+      "to": "edge",
+      "protocol": "HTTPS/WSS",
+      "allowed": true
+    },
+    {
+      "from": "edge",
+      "to": "application",
+      "protocol": "private Docker network",
+      "allowed": true
+    },
+    {
+      "from": "application",
+      "to": "data",
+      "protocol": "authenticated private service protocols",
+      "allowed": true
+    },
+    {
+      "from": "internet",
+      "to": "application",
+      "protocol": "any direct connection",
+      "allowed": false
+    },
+    {
+      "from": "internet",
+      "to": "data",
+      "protocol": "any direct connection",
+      "allowed": false
+    }
+  ],
+  "controls": [
+    {
+      "id": "SEC-INGRESS-01",
+      "purpose": "Expose only the Cloudflare Tunnel to the public domain; bind nginx to host loopback."
+    },
+    {
+      "id": "SEC-NETWORK-01",
+      "purpose": "Keep application and data services on an internal Docker network with no published ports."
+    },
+    {
+      "id": "SEC-ARTIFACT-01",
+      "purpose": "Ship only a minified production bundle and reject source maps, tests, declarations, docs, debug globals, and local paths."
+    },
+    {
+      "id": "SEC-SECRETS-01",
+      "purpose": "Keep generated credentials in ignored, owner-only runtime directories and keep enforcement logic server-side."
+    },
+    {
+      "id": "SEC-DEPLOY-01",
+      "purpose": "Keep the public gate closed until build, runtime, security-boundary, and public verification pass."
+    },
+    {
+      "id": "SEC-KILL-01",
+      "purpose": "Stop public ingress first, then stop staging services without deleting persistent volumes."
+    },
+    {
+      "id": "SEC-AUTH-01",
+      "purpose": "Disable public signup and enforce authentication and authorization in the backend."
+    },
+    {
+      "id": "SEC-BROWSER-01",
+      "purpose": "Treat browser JavaScript and WASM as inspectable and never place credentials or authoritative decisions in them."
+    },
+    {
+      "id": "SEC-CONVERTER-01",
+      "purpose": "Require a backend-validated access token for conversion, rate-limit expensive uploads, strip the bearer before proxying, and use high-entropy capability URLs for generated assets."
+    },
+    {
+      "id": "SEC-OBSERVABILITY-01",
+      "purpose": "Keep Prometheus and NATS private, expose only rate-limited operator routes, validate one generated bearer through the API, and strip that bearer before proxying to monitoring services."
+    }
+  ]
+}

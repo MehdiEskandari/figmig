@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 4,
+  "generatedAt": "2026-08-11",
+  "machine": {
+    "model": "Mac14,14",
+    "architecture": "arm64",
+    "physicalMemoryBytes": 68719476736,
+    "operatingSystem": "macOS 26.5.1"
+  },
+  "build": {
+    "configuration": "release",
+    "rustCompiler": "rustc 1.97.0 (2d8144b78 2026-07-07)",
+    "representation": "typed document graph plus retained text/vector records and globally ordered paint items"
+  },
+  "comparisonFixture": {
+    "manifestBytes": 64217118,
+    "sha256": "ea8eaa9ed3950cf62b3d0d4bab13dbf5e7a7f9a1b4849425ae0d2bf09e5eee9f",
+    "logicalNodes": 20738,
+    "typedRetainedGraphBytes": 7785860,
+    "typedIngest": [
+      {"loadMilliseconds": 81.681, "maximumResidentBytes": 102547456},
+      {"loadMilliseconds": 78.433, "maximumResidentBytes": 102612992},
+      {"loadMilliseconds": 77.485, "maximumResidentBytes": 102498304}
+    ],
+    "serdeJsonValueBaseline": [
+      {"loadMilliseconds": 246.460, "maximumResidentBytes": 462405632},
+      {"loadMilliseconds": 229.431, "maximumResidentBytes": 462323712},
+      {"loadMilliseconds": 230.705, "maximumResidentBytes": 462307328}
+    ],
+    "median": {
+      "typedLoadMilliseconds": 78.433,
+      "typedMaximumResidentBytes": 102547456,
+      "valueLoadMilliseconds": 230.705,
+      "valueMaximumResidentBytes": 462323712,
+      "typedSpeedup": 2.941,
+      "typedResidentReductionFraction": 0.7782
+    },
+    "largestPageTextLayoutItems": 0,
+    "largestPageTextLayoutItemBytes": 0
+  },
+  "largeFixtureProbe": {
+    "manifestBytes": 540244796,
+    "sha256": "93e4d3a7f6d8ff49a0b03e57ed8d4fb48e47d0393210850ee3a1c3a525bef371",
+    "runs": [
+      {"loadMilliseconds": 1031.044, "largestPageActivationMilliseconds": 3.915, "maximumResidentBytesIncludingReadBuffer": 1338540032},
+      {"loadMilliseconds": 1012.822, "largestPageActivationMilliseconds": 3.756, "maximumResidentBytesIncludingReadBuffer": 1340309504},
+      {"loadMilliseconds": 1011.950, "largestPageActivationMilliseconds": 4.501, "maximumResidentBytesIncludingReadBuffer": 1434779648}
+    ],
+    "medianLoadMilliseconds": 1012.822,
+    "medianLargestPageActivationMilliseconds": 3.915,
+    "logicalNodes": 426165,
+    "pageCount": 5,
+    "largestPageNodes": 251882,
+    "currentAnalyticRenderItems": 1803,
+    "currentTextLayoutItems": 595,
+    "currentPaintItems": 28617,
+    "currentUnsupportedVisibleNodes": 64119,
+    "typedRetainedGraphBytes": 156470288,
+    "renderItemBytes": 72120,
+    "textLayoutItemBytes": 61880,
+    "spatialIndexBytes": 984792,
+    "medianMaximumResidentBytesIncludingReadBuffer": 1340309504
+  }
+}

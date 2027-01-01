@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id,\n                   user_id,\n                   COALESCE(scopes, ARRAY[]::text[]) AS \"scopes!: Vec<String>\"\n            FROM personal_access_tokens\n            WHERE token_hash = $1\n              AND revoked_at IS NULL\n              AND (expires_at IS NULL OR expires_at > now())\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "scopes!: Vec<String>",
+        "type_info": "TextArray"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "88991079d8c92ff646b27f592b9e0a945bfb999622b70f3c287fb71b2a2e2628"
+}

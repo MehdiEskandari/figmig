@@ -1,0 +1,382 @@
+{
+  "schemaVersion": 1,
+  "name": "Paint creation QA",
+  "pages": [
+    {
+      "id": "qa-paint-creation-20260921",
+      "name": "Style and variable creation",
+      "nodeCount": 5,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "w": 520,
+        "h": 120
+      },
+      "topLevelIds": [
+        "qa-paint-creation-20260921-frame"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "absoluteTransform": {
+        "m00": 1,
+        "m01": 0,
+        "m02": 0,
+        "m10": 0,
+        "m11": 1,
+        "m12": 0
+      },
+      "blendMode": "NORMAL",
+      "childCount": 4,
+      "constraints": {
+        "horizontal": "MIN",
+        "vertical": "MIN"
+      },
+      "cornerRadii": {
+        "topLeft": 0,
+        "topRight": 0,
+        "bottomRight": 0,
+        "bottomLeft": 0
+      },
+      "cornerRadius": 0,
+      "effects": [],
+      "exportSettings": [],
+      "fills": [
+        {
+          "type": "SOLID",
+          "color": "#FFFFFF",
+          "opacity": 1,
+          "visible": false,
+          "blendMode": "NORMAL"
+        }
+      ],
+      "height": 120,
+      "id": "qa-paint-creation-20260921-frame",
+      "index": 0,
+      "isMask": false,
+      "kind": "FRAME",
+      "layoutGrids": [],
+      "localHeight": 120,
+      "localTransform": null,
+      "localWidth": 520,
+      "locked": false,
+      "mask": false,
+      "name": "Frame",
+      "opacity": 1,
+      "pageId": "qa-paint-creation-20260921",
+      "parentId": "qa-paint-creation-20260921",
+      "parentPosition": "idx:00000000",
+      "reactions": [],
+      "rotation": 0,
+      "strokeAlign": "INSIDE",
+      "strokeJoin": "MITER",
+      "strokeWeight": 0,
+      "strokes": [],
+      "type": "FRAME",
+      "visible": true,
+      "width": 520,
+      "x": 0,
+      "y": 0,
+      "affineTransformOwned": true,
+      "proportionsConstrained": false,
+      "preserveRatio": false,
+      "constrainProportions": false,
+      "clipsContent": true
+    },
+    {
+      "absoluteTransform": {
+        "m00": 1,
+        "m01": 0,
+        "m02": 0,
+        "m10": 0,
+        "m11": 1,
+        "m12": 0
+      },
+      "blendMode": "NORMAL",
+      "childCount": 0,
+      "constraints": {
+        "horizontal": "MIN",
+        "vertical": "MIN"
+      },
+      "cornerRadii": {
+        "topLeft": 0,
+        "topRight": 0,
+        "bottomRight": 0,
+        "bottomLeft": 0
+      },
+      "cornerRadius": 0,
+      "effects": [],
+      "exportSettings": [],
+      "fills": [
+        {
+          "blendMode": "NORMAL",
+          "color": "#FF0000",
+          "opacity": 1,
+          "type": "SOLID",
+          "visible": true
+        }
+      ],
+      "height": 100,
+      "id": "qa-paint-creation-20260921-a",
+      "index": 0,
+      "isMask": false,
+      "kind": "SHAPE",
+      "layoutGrids": [],
+      "localHeight": 100,
+      "localTransform": null,
+      "localWidth": 100,
+      "locked": false,
+      "mask": false,
+      "name": "A",
+      "opacity": 1,
+      "pageId": "qa-paint-creation-20260921",
+      "parentId": "qa-paint-creation-20260921-frame",
+      "parentPosition": "idx:00000000",
+      "reactions": [],
+      "rotation": 0,
+      "strokeAlign": "INSIDE",
+      "strokeJoin": "MITER",
+      "strokeWeight": 0,
+      "strokes": [],
+      "type": "VECTOR",
+      "vectorPaths": [
+        {
+          "svgPath": "M 0 0 L 100 0 L 100 100 L 0 100 Z",
+          "windingRule": "NONZERO"
+        }
+      ],
+      "vectorViewHeight": 100,
+      "vectorViewWidth": 100,
+      "visible": true,
+      "width": 100,
+      "x": 0,
+      "y": 0,
+      "affineTransformOwned": true,
+      "proportionsConstrained": false,
+      "preserveRatio": false,
+      "constrainProportions": false
+    },
+    {
+      "absoluteTransform": {
+        "m00": 1,
+        "m01": 0,
+        "m02": 140,
+        "m10": 0,
+        "m11": 1,
+        "m12": 0
+      },
+      "blendMode": "NORMAL",
+      "childCount": 0,
+      "constraints": {
+        "horizontal": "MIN",
+        "vertical": "MIN"
+      },
+      "cornerRadii": {
+        "topLeft": 0,
+        "topRight": 0,
+        "bottomRight": 0,
+        "bottomLeft": 0
+      },
+      "cornerRadius": 0,
+      "effects": [],
+      "exportSettings": [],
+      "fills": [
+        {
+          "blendMode": "NORMAL",
+          "color": "#00FF00",
+          "opacity": 1,
+          "type": "SOLID",
+          "visible": true
+        }
+      ],
+      "height": 100,
+      "id": "qa-paint-creation-20260921-b",
+      "index": 1,
+      "isMask": false,
+      "kind": "SHAPE",
+      "layoutGrids": [],
+      "localHeight": 100,
+      "localTransform": null,
+      "localWidth": 100,
+      "locked": false,
+      "mask": false,
+      "name": "B",
+      "opacity": 1,
+      "pageId": "qa-paint-creation-20260921",
+      "parentId": "qa-paint-creation-20260921-frame",
+      "parentPosition": "idx:00000001",
+      "reactions": [],
+      "rotation": 0,
+      "strokeAlign": "INSIDE",
+      "strokeJoin": "MITER",
+      "strokeWeight": 0,
+      "strokes": [],
+      "type": "VECTOR",
+      "vectorPaths": [
+        {
+          "svgPath": "M 0 0 L 100 0 L 100 100 L 0 100 Z",
+          "windingRule": "NONZERO"
+        }
+      ],
+      "vectorViewHeight": 100,
+      "vectorViewWidth": 100,
+      "visible": true,
+      "width": 100,
+      "x": 140,
+      "y": 0,
+      "affineTransformOwned": true,
+      "proportionsConstrained": false,
+      "preserveRatio": false,
+      "constrainProportions": false
+    },
+    {
+      "absoluteTransform": {
+        "m00": 1,
+        "m01": 0,
+        "m02": 280,
+        "m10": 0,
+        "m11": 1,
+        "m12": 0
+      },
+      "blendMode": "NORMAL",
+      "childCount": 0,
+      "constraints": {
+        "horizontal": "MIN",
+        "vertical": "MIN"
+      },
+      "cornerRadii": {
+        "topLeft": 0,
+        "topRight": 0,
+        "bottomRight": 0,
+        "bottomLeft": 0
+      },
+      "cornerRadius": 0,
+      "effects": [],
+      "exportSettings": [],
+      "fills": [
+        {
+          "blendMode": "NORMAL",
+          "color": "#00FF00",
+          "opacity": 1,
+          "type": "SOLID",
+          "visible": true
+        }
+      ],
+      "height": 100,
+      "id": "qa-paint-creation-20260921-c",
+      "index": 2,
+      "isMask": false,
+      "kind": "SHAPE",
+      "layoutGrids": [],
+      "localHeight": 100,
+      "localTransform": null,
+      "localWidth": 100,
+      "locked": false,
+      "mask": false,
+      "name": "C",
+      "opacity": 1,
+      "pageId": "qa-paint-creation-20260921",
+      "parentId": "qa-paint-creation-20260921-frame",
+      "parentPosition": "idx:00000002",
+      "reactions": [],
+      "rotation": 0,
+      "strokeAlign": "INSIDE",
+      "strokeJoin": "MITER",
+      "strokeWeight": 0,
+      "strokes": [],
+      "type": "VECTOR",
+      "vectorPaths": [
+        {
+          "svgPath": "M 0 0 L 100 0 L 100 100 L 0 100 Z",
+          "windingRule": "NONZERO"
+        }
+      ],
+      "vectorViewHeight": 100,
+      "vectorViewWidth": 100,
+      "visible": true,
+      "width": 100,
+      "x": 280,
+      "y": 0,
+      "affineTransformOwned": true,
+      "proportionsConstrained": false,
+      "preserveRatio": false,
+      "constrainProportions": false
+    },
+    {
+      "absoluteTransform": {
+        "m00": 1,
+        "m01": 0,
+        "m02": 420,
+        "m10": 0,
+        "m11": 1,
+        "m12": 0
+      },
+      "blendMode": "NORMAL",
+      "childCount": 0,
+      "constraints": {
+        "horizontal": "MIN",
+        "vertical": "MIN"
+      },
+      "cornerRadii": {
+        "topLeft": 0,
+        "topRight": 0,
+        "bottomRight": 0,
+        "bottomLeft": 0
+      },
+      "cornerRadius": 0,
+      "effects": [],
+      "exportSettings": [],
+      "fills": [
+        {
+          "blendMode": "NORMAL",
+          "color": "#0000FF",
+          "opacity": 1,
+          "type": "SOLID",
+          "visible": true
+        }
+      ],
+      "height": 100,
+      "id": "qa-paint-creation-20260921-d",
+      "index": 3,
+      "isMask": false,
+      "kind": "SHAPE",
+      "layoutGrids": [],
+      "localHeight": 100,
+      "localTransform": null,
+      "localWidth": 100,
+      "locked": false,
+      "mask": false,
+      "name": "D",
+      "opacity": 1,
+      "pageId": "qa-paint-creation-20260921",
+      "parentId": "qa-paint-creation-20260921-frame",
+      "parentPosition": "idx:00000003",
+      "reactions": [],
+      "rotation": 0,
+      "strokeAlign": "INSIDE",
+      "strokeJoin": "MITER",
+      "strokeWeight": 0,
+      "strokes": [],
+      "type": "VECTOR",
+      "vectorPaths": [
+        {
+          "svgPath": "M 0 0 L 100 0 L 100 100 L 0 100 Z",
+          "windingRule": "NONZERO"
+        }
+      ],
+      "vectorViewHeight": 100,
+      "vectorViewWidth": 100,
+      "visible": true,
+      "width": 100,
+      "x": 420,
+      "y": 0,
+      "affineTransformOwned": true,
+      "proportionsConstrained": false,
+      "preserveRatio": false,
+      "constrainProportions": false
+    }
+  ],
+  "variables": [],
+  "variableCollections": []
+}

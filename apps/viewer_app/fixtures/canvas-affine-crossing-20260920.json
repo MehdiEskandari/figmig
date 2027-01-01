@@ -1,0 +1,175 @@
+{
+  "schemaVersion": 1,
+  "name": "Affine edge crossing QA",
+  "pages": [
+    {
+      "id": "qa-canvas-20260920",
+      "name": "Affine edge crossing",
+      "nodeCount": 2,
+      "bounds": {
+        "x": -400,
+        "y": -450,
+        "w": 750,
+        "h": 600
+      },
+      "topLevelIds": [
+        "local-node-mu95ov6c-ugqm5",
+        "local-node-mu9bp9nz-9oe2j"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "absoluteTransform": {
+        "m00": 1,
+        "m01": 0,
+        "m02": -369,
+        "m10": 0,
+        "m11": 1,
+        "m12": -216
+      },
+      "blendMode": "NORMAL",
+      "childCount": 0,
+      "constraints": {
+        "horizontal": "MIN",
+        "vertical": "MIN"
+      },
+      "cornerRadii": {
+        "topLeft": 0,
+        "topRight": 0,
+        "bottomRight": 0,
+        "bottomLeft": 0
+      },
+      "cornerRadius": 0,
+      "effects": [],
+      "exportSettings": [],
+      "fills": [
+        {
+          "blendMode": "NORMAL",
+          "color": "#D9D9D9",
+          "opacity": 1,
+          "type": "SOLID",
+          "visible": true
+        }
+      ],
+      "height": 220,
+      "id": "local-node-mu95ov6c-ugqm5",
+      "index": 0,
+      "isMask": false,
+      "kind": "SHAPE",
+      "layoutGrids": [],
+      "localHeight": 220,
+      "localTransform": null,
+      "localWidth": 300,
+      "locked": false,
+      "mask": false,
+      "name": "Rectangle 1",
+      "nativeToolKind": "rectangle",
+      "opacity": 1,
+      "pageId": "qa-canvas-20260920",
+      "parentId": "qa-canvas-20260920",
+      "parentPosition": "idx:00000000",
+      "reactions": [],
+      "rotation": 0,
+      "shapeType": "RECTANGLE",
+      "strokeAlign": "INSIDE",
+      "strokeJoin": "MITER",
+      "strokeWeight": 0,
+      "strokes": [],
+      "type": "RECTANGLE",
+      "vectorPaths": [
+        {
+          "svgPath": "M 0 0 L 300 0 L 300 220 L 0 220 Z",
+          "windingRule": "NONZERO",
+          "styleID": 0,
+          "segmentCount": 6
+        }
+      ],
+      "vectorViewHeight": 220,
+      "vectorViewWidth": 300,
+      "visible": true,
+      "width": 300,
+      "x": -369,
+      "y": -216,
+      "affineTransformOwned": true
+    },
+    {
+      "id": "local-node-mu9bp9nz-9oe2j",
+      "name": "Rectangle 2",
+      "type": "RECTANGLE",
+      "kind": "SHAPE",
+      "pageId": "qa-canvas-20260920",
+      "parentId": "qa-canvas-20260920",
+      "visible": true,
+      "locked": false,
+      "opacity": 1,
+      "blendMode": "NORMAL",
+      "x": -226.61816911602577,
+      "y": -392.9369282488939,
+      "width": 300,
+      "height": 52,
+      "localWidth": 300,
+      "localHeight": 52,
+      "vectorViewWidth": 300,
+      "vectorViewHeight": 52,
+      "rotation": 345,
+      "childCount": 0,
+      "mask": false,
+      "fills": [
+        {
+          "type": "SOLID",
+          "color": "#D9D9D9",
+          "opacity": 1,
+          "visible": true,
+          "blendMode": "NORMAL"
+        }
+      ],
+      "strokes": [],
+      "strokeWeight": 0,
+      "strokeAlign": "INSIDE",
+      "strokeJoin": "MITER",
+      "effects": [],
+      "constraints": {
+        "horizontal": "MIN",
+        "vertical": "MIN"
+      },
+      "localTransform": null,
+      "absoluteTransform": {
+        "m00": 0.9659258262890683,
+        "m01": 0.25881904510252074,
+        "m02": -226.61816911602577,
+        "m10": -0.25881904510252074,
+        "m11": 0.9659258262890683,
+        "m12": -315.29121471813767
+      },
+      "cornerRadius": 0,
+      "cornerRadii": {
+        "topLeft": 0,
+        "topRight": 0,
+        "bottomRight": 0,
+        "bottomLeft": 0
+      },
+      "shapeType": "RECTANGLE",
+      "nativeToolKind": "rectangle",
+      "vectorPaths": [
+        {
+          "svgPath": "M 0 0 L 300 0 L 300 52 L 0 52 Z",
+          "windingRule": "NONZERO",
+          "styleID": 0,
+          "segmentCount": 6
+        }
+      ],
+      "isMask": false,
+      "layoutGrids": [],
+      "exportSettings": [],
+      "reactions": [],
+      "index": 1,
+      "parentPosition": "idx:00000001",
+      "affineTransformOwned": true
+    }
+  ],
+  "tree": null,
+  "imageMap": {},
+  "assetsBaseUrl": "",
+  "fontFaceCss": ""
+}

@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT i.workspace_id, i.email, i.role, i.expires_at,\n               w.name AS workspace_name,\n               u.display_name AS invited_by_display_name\n        FROM workspace_invites i\n        JOIN workspaces w ON w.id = i.workspace_id\n        JOIN users u ON u.id = i.invited_by\n        WHERE i.token_hash = $1\n          AND i.accepted_at IS NULL\n          AND i.cancelled_at IS NULL\n          AND i.expires_at > now()\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "workspace_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "email",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "role",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "expires_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "workspace_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "invited_by_display_name",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "0b6990fc696caa030173ebdae2aee6ed2a3f5b7bef4a48b30419ed6d5e99a4cc"
+}

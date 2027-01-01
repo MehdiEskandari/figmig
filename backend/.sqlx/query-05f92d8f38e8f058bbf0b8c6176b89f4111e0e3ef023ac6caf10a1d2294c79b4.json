@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT COUNT(*) AS \"document_count!: i64\"\n        FROM documents d\n        JOIN workspaces w ON w.id = d.workspace_id\n        WHERE w.organization_id = $1\n          AND w.deleted_at IS NULL\n          AND d.deleted_at IS NULL\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "document_count!: i64",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "05f92d8f38e8f058bbf0b8c6176b89f4111e0e3ef023ac6caf10a1d2294c79b4"
+}

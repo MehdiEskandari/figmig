@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO workspace_members (workspace_id, user_id, role)\n            SELECT $1, m.user_id, m.role\n            FROM workspace_members m\n            WHERE m.workspace_id = $2\n              AND m.role <> 'owner'\n              AND m.user_id <> $3\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2343f80645133154150917570539ecb681203551e817d66a71e88c9e3fb0ab59"
+}

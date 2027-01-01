@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE comments\n            SET node_id = $2,\n                page_id = $3,\n                position_x = $4,\n                position_y = $5,\n                anchor_offset_x = $6,\n                anchor_offset_y = $7,\n                region_width = $8,\n                region_height = $9,\n                updated_at = now()\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Float8",
+        "Float8",
+        "Float8",
+        "Float8",
+        "Float8",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d4eab84c9ed683508bfdbe3ea793a471029b61a5c5cd5d914d8eaaa7ae5c99f2"
+}

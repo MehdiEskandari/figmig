@@ -1,0 +1,205 @@
+{
+  "sourceFile": "AntDesignsystem.fig",
+  "sourceJobId": "10bc16d23023",
+  "sourceSha256": "805eeab587a90fcd1c778b1e169aaf4b12cbeda85a373151c2b0fb2773a098d0",
+  "sourceByteLength": 7152555,
+  "sourceOnPressCount": 81,
+  "sourcePressToMouseUpCount": 25,
+  "nodes": [
+    {
+      "id": "4006:71524",
+      "parentId": "0:0",
+      "type": "CANVAS",
+      "kind": "PAGE",
+      "name": "table🔒"
+    },
+    {
+      "id": "4009:74657",
+      "parentId": "4006:71524",
+      "pageId": "4006:71524",
+      "type": "FRAME",
+      "kind": "FRAME",
+      "name": "table",
+      "x": -998,
+      "y": -912,
+      "width": 2214,
+      "height": 2932
+    },
+    {
+      "id": "161:4976",
+      "parentId": "4009:74657",
+      "pageId": "4006:71524",
+      "type": "FRAME",
+      "kind": "COMPONENT_SET",
+      "name": "item",
+      "x": -816,
+      "y": -627,
+      "width": 136,
+      "height": 476
+    },
+    {
+      "id": "161:4974",
+      "parentId": "161:4976",
+      "pageId": "4006:71524",
+      "type": "SYMBOL",
+      "kind": "VARIANT",
+      "name": "Property 1=Switch",
+      "x": -732,
+      "y": -519,
+      "width": 32,
+      "height": 20
+    },
+    {
+      "id": "123:4506",
+      "parentId": "161:4974",
+      "pageId": "4006:71524",
+      "type": "INSTANCE",
+      "kind": "INSTANCE",
+      "name": "Switch",
+      "symbolId": "90:4488",
+      "x": -732,
+      "y": -519,
+      "width": 32,
+      "height": 20,
+      "prototypeInteractions": [
+        {
+          "id": "120125:171255",
+          "event": {
+            "interactionType": "ON_PRESS"
+          },
+          "actions": [
+            {
+              "destinationId": "90:4490",
+              "navigationType": "SWAP_STATE",
+              "connectionType": "INTERNAL_NODE",
+              "transitionType": "SMART_ANIMATE",
+              "transitionDuration": 0.18,
+              "easingType": "OUT_CUBIC",
+              "preserveScroll": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "90:4395",
+      "parentId": "4009:74616",
+      "pageId": "4006:71522",
+      "type": "FRAME",
+      "kind": "COMPONENT_SET",
+      "name": "Switch"
+    },
+    {
+      "id": "90:4480",
+      "parentId": "90:4395",
+      "pageId": "4006:71522",
+      "type": "SYMBOL",
+      "kind": "VARIANT",
+      "name": "Checked=false, Loading=false, Disabled=false, Animation=false",
+      "prototypeInteractions": [
+        {
+          "id": "120125:171256",
+          "event": {
+            "interactionType": "ON_PRESS"
+          },
+          "actions": [
+            {
+              "destinationId": "90:4482",
+              "navigationType": "SWAP_STATE",
+              "connectionType": "INTERNAL_NODE",
+              "transitionType": "SMART_ANIMATE",
+              "transitionDuration": 0.18,
+              "easingType": "OUT_CUBIC",
+              "preserveScroll": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "90:4482",
+      "parentId": "90:4395",
+      "pageId": "4006:71522",
+      "type": "SYMBOL",
+      "kind": "VARIANT",
+      "name": "Checked=false, Loading=false, Disabled=false, Animation=true",
+      "prototypeInteractions": [
+        {
+          "id": "120125:171258",
+          "event": {
+            "interactionType": "MOUSE_UP",
+            "interactionMaintained": false,
+            "interactionDuration": 0
+          },
+          "actions": [
+            {
+              "destinationId": "90:4488",
+              "navigationType": "SWAP_STATE",
+              "connectionType": "INTERNAL_NODE",
+              "transitionType": "SMART_ANIMATE",
+              "transitionDuration": 0.15,
+              "easingType": "OUT_CUBIC",
+              "preserveScroll": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "90:4488",
+      "parentId": "90:4395",
+      "pageId": "4006:71522",
+      "type": "SYMBOL",
+      "kind": "VARIANT",
+      "name": "Checked=true, Loading=false, Disabled=false, Animation=false",
+      "prototypeInteractions": [
+        {
+          "id": "120125:171255",
+          "event": {
+            "interactionType": "ON_PRESS"
+          },
+          "actions": [
+            {
+              "destinationId": "90:4490",
+              "navigationType": "SWAP_STATE",
+              "connectionType": "INTERNAL_NODE",
+              "transitionType": "SMART_ANIMATE",
+              "transitionDuration": 0.18,
+              "easingType": "OUT_CUBIC",
+              "preserveScroll": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "90:4490",
+      "parentId": "90:4395",
+      "pageId": "4006:71522",
+      "type": "SYMBOL",
+      "kind": "VARIANT",
+      "name": "Checked=true, Loading=false, Disabled=false, Animation=true",
+      "prototypeInteractions": [
+        {
+          "id": "120125:171257",
+          "event": {
+            "interactionType": "MOUSE_UP",
+            "interactionMaintained": false,
+            "interactionDuration": 0
+          },
+          "actions": [
+            {
+              "destinationId": "90:4480",
+              "navigationType": "SWAP_STATE",
+              "connectionType": "INTERNAL_NODE",
+              "transitionType": "SMART_ANIMATE",
+              "transitionDuration": 0.15,
+              "easingType": "OUT_CUBIC",
+              "preserveScroll": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

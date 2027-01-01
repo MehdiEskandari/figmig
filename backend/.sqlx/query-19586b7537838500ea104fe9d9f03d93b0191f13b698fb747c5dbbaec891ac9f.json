@@ -1,0 +1,67 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                m.workspace_id,\n                m.user_id,\n                m.role,\n                u.display_name,\n                u.email::text AS \"email!: String\",\n                m.added_at,\n                (SELECT max(s.created_at) FROM sessions s\n                 WHERE s.user_id = m.user_id)\n                    AS \"last_active_at?: chrono::DateTime<chrono::Utc>\",\n                u.last_seen_at AS \"last_seen_at?: chrono::DateTime<chrono::Utc>\"\n            FROM workspace_members m\n            JOIN users u ON u.id = m.user_id\n            WHERE m.workspace_id = $1\n              AND ($3::timestamptz IS NULL OR (m.added_at, m.user_id) > ($3, $4))\n            ORDER BY m.added_at ASC, m.user_id ASC\n            LIMIT $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "workspace_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "role",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "display_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "email!: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "added_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "last_active_at?: chrono::DateTime<chrono::Utc>",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 7,
+        "name": "last_seen_at?: chrono::DateTime<chrono::Utc>",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "Timestamptz",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null,
+      false,
+      null,
+      true
+    ]
+  },
+  "hash": "19586b7537838500ea104fe9d9f03d93b0191f13b698fb747c5dbbaec891ac9f"
+}

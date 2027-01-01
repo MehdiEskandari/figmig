@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM document_acl WHERE principal_type = 'user' AND principal_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "69226dd5647888ea21986637282c97f85e7535ec4760d53b3b68923260cbbda9"
+}

@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            COUNT(*)                                                        AS \"total_members!: i64\",\n            COUNT(*) FILTER (WHERE u.last_seen_at > now() - interval '60 seconds')  AS \"online_now!: i64\",\n            COUNT(*) FILTER (WHERE u.last_seen_at > now() - interval '24 hours')    AS \"active_today!: i64\",\n            COUNT(*) FILTER (WHERE u.last_seen_at > now() - interval '7 days')      AS \"active_week!: i64\"\n        FROM workspace_members m\n        JOIN users u ON u.id = m.user_id\n        WHERE m.workspace_id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "total_members!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "online_now!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "active_today!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "active_week!: i64",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "230a9b4350b3743dbfd924eead492f973079f7ac75afd7c309ccd43b644dc600"
+}

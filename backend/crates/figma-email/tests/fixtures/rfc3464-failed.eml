@@ -1,0 +1,29 @@
+From: Mail Delivery Subsystem <mailer-daemon@example.net>
+Date: Sun, 19 Jul 2026 00:10:00 +0000
+Content-Type: multipart/report; report-type=delivery-status; boundary=dsn-boundary
+
+--dsn-boundary
+Content-Type: text/plain; charset=utf-8
+
+Delivery failed.
+--dsn-boundary
+Content-Type: message/delivery-status
+Content-Transfer-Encoding: 7bit
+
+Reporting-MTA: dns; smtp.example.net
+Arrival-Date: Sun, 19 Jul 2026 00:09:55 +0000
+
+Original-Recipient: rfc822; private-local@example.org
+Final-Recipient: rfc822; transformed-local@example.org
+Action: failed
+Status: 5.1.1
+Diagnostic-Code: smtp; 550 private-local@example.org unknown
+Last-Attempt-Date: Sun, 19 Jul 2026 00:09:58 +0000
+
+--dsn-boundary
+Content-Type: message/rfc822
+
+Message-ID: <private-message@example.org>
+
+private body
+--dsn-boundary--

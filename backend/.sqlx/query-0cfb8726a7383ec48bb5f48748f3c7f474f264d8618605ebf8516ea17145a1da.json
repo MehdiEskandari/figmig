@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                DELETE FROM document_snapshots\n                WHERE document_id = $1 AND page_id = $2 AND snapshot_seq < $3\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0cfb8726a7383ec48bb5f48748f3c7f474f264d8618605ebf8516ea17145a1da"
+}

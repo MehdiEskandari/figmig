@@ -1,0 +1,111 @@
+import { captureAccountFixture, restoreAccountFixture } from './files-react-account-fixture.mjs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { dashboardData } from './files-react-dashboard-checks.mjs';
+export function billingData(id) {
+  const data=dashboardData(id);
+  return { ...data.overview, workspace_name:'Billing workspace', billing:{plan:'professional',plan_label:'Professional',renews_at:'2030-06-19T12:00:00Z',next_invoice_amount_cents:12500,next_invoice_currency:'USD',next_invoice_due_at:'2030-02-19T12:00:00Z'}, ai_credits:{people_using:3,people_at_limit:1,reset_at:'2030-02-19T12:00:00Z',paid_credits_purchased:false} };
+}
+export function billingInvoices() {
+  return ['paid','open','void','uncollectible'].map((status,index)=>({id:`invoice-${index}`,number:`INV-2030-0${index+1}`,period_start:'2030-01-01T12:00:00Z',period_end:'2030-02-01T12:00:00Z',issued_at:`2030-01-${15-index}T12:00:00Z`,paid_at:status==='paid'?'2030-01-16T12:00:00Z':null,amount_cents:index===2?0:12500+index,currency:'USD',status}));
+}
+export function createBillingFixture() {
+  const state={enabled:false,fail:'',hold:'',mode:'normal',limitsMissing:false,portalStatus:200,portalUrl:'https://billing.stripe.com/p/session/fixture-billing',pending:new Map()},requests=[];
+  return {state,requests,release(){for(const resolve of state.pending.values())resolve();state.pending.clear();state.hold='';},
+    async response(url,method,body){
+      if(!state.enabled)return null;
+      const match=/^\/v1\/workspaces\/([^/]+)\/admin\/(overview|plan-limits|invoices)$/.exec(url.pathname),portal=url.pathname==='/v1/billing/customer-portal';
+      if(method==='GET'&&/^\/v1\/workspaces\/[^/]+\/members$/.test(url.pathname))return{data:{members:[{workspace_id:decodeURIComponent(url.pathname.split('/')[3]),user_id:'billing-owner',display_name:'Billing owner',email:'owner@example.test',role:'owner',seat_type:'full',billing_cycle:'annual',last_active_at:null}]}};
+      if(!match&&!portal)return null;
+      const id=portal?body.workspace_id:decodeURIComponent(match[1]),endpoint=portal?'portal':match[2],mode=state.mode;
+      requests.push({id,endpoint,method,body});
+      if(state.hold===`${id}/${endpoint}`||state.hold===endpoint)await new Promise(resolve=>state.pending.set(`${id}/${endpoint}`,resolve));
+      if(mode==='denied'||state.fail===endpoint){state.fail='';return{status:mode==='denied'?403:503,data:{message:'Fixture billing unavailable'}};}
+      if(portal)return{status:state.portalStatus,data:{portal_url:state.portalUrl,message:'Portal fixture failure'}};
+      if(endpoint==='plan-limits')return state.limitsMissing?{status:404,data:{}}:{data:dashboardData(id).plan_limits};
+      if(endpoint==='invoices')return{data:{invoices:mode==='empty'?[]:billingInvoices().map(row=>mode==='hostile'?{...row,number:'<img src=x> Invoice'}:row)}};
+      const data=billingData(id);if(mode==='undated'){data.billing.renews_at=null;data.billing.next_invoice_due_at=null;data.ai_credits.reset_at=null;}
+      return{data};
+    },
+  };
+}
+export async function captureBilling({page,fixture,artifactDir}) {
+  fixture.state.enabled=true;const original=await page.evaluate(()=>apiWorkspaceId),viewport=page.viewportSize();await page.setViewportSize({width:1280,height:1800});
+  for(const theme of ['dark','light']) {
+    await page.evaluate(theme=>{applyThemeMode(theme);window.FigmigFilesReact.restoreFilesWorkspaceContext({ workspaceId: `react-billing-${theme}` });if(window.FigmigFilesReact.resetBillingNavigation)window.FigmigFilesReact.resetBillingNavigation();else{activeAdminBillingTab='overview';activeAdminBillingSubpage='';openAdminBillingPanels.clear();}setAdminPage('billing');},theme);
+    await page.locator('.admin-billing-overview').waitFor();await page.waitForLoadState('networkidle');
+    await page.locator('#files-grid').screenshot({path:path.join(artifactDir,`billing-overview-${theme}.png`),animations:'disabled'});
+    for(const panel of ['annual','monthly','billed'])await page.locator(`[data-admin-billing-panel="${panel}"]`).click();
+    await page.locator('#files-grid').screenshot({path:path.join(artifactDir,`billing-expanded-${theme}.png`),animations:'disabled'});
+    await page.locator('[data-admin-billing-tab="invoices"]').first().click();await page.locator('.admin-billing-invoice-status--paid').waitFor();await page.waitForLoadState('networkidle');
+    await page.locator('#files-grid').screenshot({path:path.join(artifactDir,`billing-invoices-${theme}.png`),animations:'disabled'});
+    await page.locator('[data-admin-billing-tab="overview"]').click();await page.locator('[data-admin-billing-subpage="ai-credits"]').click();await page.locator('.admin-billing-ai-credits').waitFor();
+    await page.locator('#files-grid').screenshot({path:path.join(artifactDir,`billing-ai-${theme}.png`),animations:'disabled'});
+  }
+  await page.evaluate(id=>{window.FigmigFilesReact.restoreFilesWorkspaceContext({ workspaceId: id });setPageRoute('recents');applyThemeMode('dark');},original);await page.setViewportSize(viewport);fixture.state.enabled=false;
+}
+
+export async function checkBilling({page,context,origin,fixture,artifactDir,record}) {
+  fixture.state.enabled=true;fixture.state.mode='normal';
+  const original=await page.evaluate(()=>apiWorkspaceId),grid=page.locator('#files-grid');
+  const originalPlan=await page.evaluate(()=>apiWorkspaces.find(row=>row.id===apiWorkspaceId).plan);
+  const calls=(endpoint,id=original)=>fixture.requests.filter(row=>row.id===id&&row.endpoint===endpoint);
+  await page.evaluate(()=>{window.FigmigFilesReact.updateFilesWorkspace({ id: apiWorkspaces.find(row=>row.id===apiWorkspaceId).id, plan: 'professional' });window.FigmigFilesReact.invalidateWorkspacePeople(apiWorkspaceId);syncWorkspaceRow();});
+  await page.locator('[data-sidebar-route="admin"]').click();await page.locator('[data-admin-page="billing"]').click();await grid.locator('.admin-billing-overview').waitFor();await page.waitForLoadState('networkidle');
+  assert.equal(await grid.getAttribute('data-surface'),'workspace-billing');assert.equal(calls('overview').length,1);assert.equal(calls('plan-limits').length,1);assert.equal(calls('invoices').length,0);
+  await grid.locator('[data-admin-billing-panel="annual"]').click();await grid.locator('[data-admin-billing-panel="monthly"]').click();
+  assert.deepEqual(await grid.locator('#admin-billing-annual-seats-panel [role="cell"]').allTextContents(),['Full','8','Shared workspace pool']);
+  assert.deepEqual(await grid.locator('#admin-billing-monthly-seats-panel [role="cell"]').allTextContents(),['Full','0','Shared workspace pool']);
+  await grid.locator('.admin-billing-plan-card').evaluate(node=>{window.__billingCard=node;});
+  fixture.state.hold='overview';const refresh=page.waitForRequest(req=>req.url().endsWith('/admin/overview'));await grid.locator('[data-billing-refresh]').click();await refresh;await grid.locator('[data-billing-refresh]').evaluate(node=>node.click());
+  assert.equal(await grid.locator('[data-billing-refresh]').getAttribute('aria-disabled'),'true');assert.equal(await grid.locator('.admin-billing-plan-card').evaluate(node=>node===window.__billingCard),true);assert.equal(await grid.locator('[data-billing-refresh]').evaluate(node=>node===document.activeElement),true);
+  fixture.release();await page.waitForFunction(()=>document.querySelector('[data-billing-refresh]')?.getAttribute('aria-disabled')==='false');assert.equal(calls('overview').length,2);assert.equal(calls('plan-limits').length,2);
+  await grid.locator('[data-admin-billing-panel="billed"]').click();assert.equal(await grid.locator('#admin-billing-billed-panel').isVisible(),true);
+  record('Billing opens through real admin navigation, loads independent quotas and overview, replaces fixed seat counts, and refreshes once without replacing panels or losing focus');
+
+  await grid.getByRole('tab',{name:'Overview',exact:true}).focus();await page.keyboard.press('ArrowRight');await grid.locator('[data-billing-invoice="invoice-0"]').waitFor();
+  assert.equal(await grid.getByRole('tab',{name:'Invoices',exact:true}).getAttribute('aria-selected'),'true');assert.equal(await grid.getByRole('tabpanel',{name:'Invoices',exact:true}).getAttribute('id'),'billing-panel-invoices');assert.equal(calls('invoices').length,1);
+  await grid.locator('[data-billing-invoice="invoice-0"]').evaluate(node=>{window.__billingInvoiceRow=node;});await grid.locator('[data-billing-open-invoice="invoice-0"]').click();
+  const dialog=page.getByRole('dialog',{name:'Invoice details',exact:true});await dialog.waitFor();assert.equal(await dialog.getByText('INV-2030-01',{exact:true}).count(),1);assert.equal(await dialog.getByText('$125.00',{exact:true}).count(),1);assert.equal(await page.locator('.files-app').evaluate(node=>node.inert),true);assert.equal(await page.locator('body').evaluate(node=>node.classList.contains('has-files-modal')),true);
+  await page.keyboard.press('Shift+Tab');assert.equal(await dialog.getByRole('button',{name:'Manage billing on Stripe'}).evaluate(node=>node===document.activeElement),true);await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});assert.equal(await grid.locator('[data-billing-open-invoice="invoice-0"]').evaluate(node=>node===document.activeElement),true);
+  fixture.state.hold='invoices';const history=page.waitForRequest(req=>req.url().endsWith('/admin/invoices'));await grid.locator('[data-billing-refresh]').click();await history;assert.equal(await grid.locator('[data-billing-invoice="invoice-0"]').evaluate(node=>node===window.__billingInvoiceRow),true);fixture.release();await page.waitForFunction(()=>document.querySelector('[data-billing-refresh]')?.getAttribute('aria-disabled')==='false');
+  await grid.getByRole('tab',{name:'Invoices',exact:true}).focus();await page.keyboard.press('Home');assert.equal(await grid.getByRole('tab',{name:'Overview',exact:true}).getAttribute('aria-selected'),'true');
+  await grid.locator('[data-admin-billing-subpage="ai-credits"]').click();assert.equal(await grid.locator('.admin-ai-credit-card--wide strong').textContent(),'3');assert.equal(await grid.locator('.admin-ai-credit-card-grid .admin-ai-credit-card').first().locator('strong').textContent(),'1');assert.equal(await grid.getByRole('button',{name:'Add credits',exact:true}).count(),0);assert.equal(await grid.locator('[data-admin-open-customer-portal]').evaluate(node=>node.scrollWidth<=node.clientWidth),true);assert.equal(await grid.locator('[data-admin-billing-subpage=""]').evaluate(node=>node===document.activeElement),true);await grid.locator('[data-admin-billing-subpage=""]').click();
+  record('Billing tabs support keyboard navigation; keyed invoice details show API records, trap and return focus, while AI uses API summary values and no fabricated period or inactive purchase controls');
+
+  await grid.locator('[data-open-upgrade-modal]').click();await page.locator('#files-upgrade-modal-layer').waitFor();await page.keyboard.press('Escape');assert.equal(await grid.locator('[data-open-upgrade-modal]').evaluate(node=>node===document.activeElement),true);
+  await grid.getByRole('button',{name:'Manage annual seats',exact:true}).click();await page.waitForFunction(()=>activeAdminPage==='people');await grid.locator('.admin-person-copy strong').filter({hasText:/^Billing owner/}).waitFor();await page.locator('[data-admin-page="billing"]').click();await grid.locator('.admin-billing-overview').waitFor();assert.equal(await grid.locator('[data-admin-billing-panel="annual"]').getAttribute('aria-expanded'),'false');
+  record('Billing View plans keeps the upgrade handoff and focus; Manage seats reaches the real People page and returning resets billing navigation');
+
+  fixture.state.fail='overview';await page.evaluate(()=>{window.FigmigFilesReact.restoreFilesWorkspaceContext({ workspaceId: 'react-billing-retry' });setAdminPage('billing');});await grid.locator('[data-admin-retry="billing-overview"]').waitFor();assert.equal(await grid.locator('.admin-billing-plan-card').count(),0);await grid.locator('[data-admin-retry="billing-overview"]').click();await grid.locator('.admin-billing-overview').waitFor();
+  fixture.state.fail='invoices';await grid.getByRole('tab',{name:'Invoices',exact:true}).click();await grid.locator('[data-admin-retry="billing-invoices"]').waitFor();assert.equal(await grid.getByText('No recorded invoices yet.',{exact:true}).count(),0);await grid.locator('[data-admin-retry="billing-invoices"]').click();await grid.locator('[data-billing-invoice="invoice-0"]').waitFor();
+  fixture.state.limitsMissing=true;fixture.state.mode='undated';await page.evaluate(()=>{window.FigmigFilesReact.restoreFilesWorkspaceContext({ workspaceId: 'react-billing-undated' });setAdminPage('billing');});await grid.getByText('Renewal date not available',{exact:false}).waitFor();assert.equal(await grid.locator('.plan-limit-badge').count(),0);await grid.getByRole('tab',{name:'Invoices',exact:true}).click();await grid.locator('[data-billing-invoice="invoice-0"]').waitFor();assert.equal(await grid.locator('[data-billing-upcoming]').count(),0);
+  await grid.getByRole('tab',{name:'Overview',exact:true}).click();fixture.state.limitsMissing=false;fixture.state.fail='plan-limits';await grid.locator('[data-billing-refresh]').click();await grid.locator('[data-billing-limits-retry]').waitFor();assert.equal(await grid.locator('.admin-billing-plan-card').count(),1);await grid.locator('[data-billing-limits-retry]').click();await grid.locator('.plan-limit-badge').first().waitFor();
+  fixture.state.mode='denied';await page.evaluate(()=>{window.FigmigFilesReact.restoreFilesWorkspaceContext({ workspaceId: 'react-billing-denied' });setAdminPage('billing');});await grid.getByText('You don’t have access',{exact:true}).waitFor();assert.equal(await grid.locator('.admin-content-spinner').count(),0);assert.equal(await grid.locator('.admin-billing-invoice-row').count(),0);
+  fixture.state.mode='empty';await page.evaluate(()=>{window.FigmigFilesReact.restoreFilesWorkspaceContext({ workspaceId: 'react-billing-empty' });setAdminPage('billing');});await grid.locator('.admin-billing-overview').waitFor();await grid.getByRole('tab',{name:'Invoices',exact:true}).click();await grid.getByText('No recorded invoices yet.',{exact:true}).waitFor();
+  record('Overview, invoice and limit failures have independent retries; 403 removes private data, missing dates/optional limits stay unknown, and only a successful empty history shows an empty state');
+
+  fixture.state.mode='hostile';await page.evaluate(id=>{window.FigmigFilesReact.restoreFilesWorkspaceContext({ workspaceId: id });setAdminPage('billing');},original);await grid.locator('.admin-billing-overview').waitFor();await grid.getByRole('tab',{name:'Invoices',exact:true}).click();await grid.locator('[data-billing-open-invoice="invoice-0"]').click();await dialog.getByText('<img src=x> Invoice',{exact:true}).waitFor();assert.equal(await dialog.locator('img[src="x"]').count(),0);await page.keyboard.press('Escape');fixture.state.mode='normal';
+  for(const [status,message] of [[503,'Billing not configured on this server.'],[400,'No active Stripe subscription — upgrade first.'],[403,'Admin access required.']]){fixture.state.portalStatus=status;await grid.locator('[data-admin-open-customer-portal]').click();await grid.getByRole('alert').filter({hasText:message}).waitFor();}
+  fixture.state.portalStatus=200;fixture.state.portalUrl='javascript:alert(1)';await grid.locator('[data-admin-open-customer-portal]').click();await grid.getByText('Stripe portal response contains an unsafe URL',{exact:true}).waitFor();assert.ok(page.url().startsWith(origin));
+  fixture.state.portalUrl='https://billing.stripe.com/p/session/fixture-billing';fixture.state.hold='portal';const portalPending=page.waitForRequest(req=>req.url().endsWith('/billing/customer-portal'));await grid.locator('[data-billing-open-invoice="invoice-0"]').click();await dialog.getByRole('button',{name:'Manage billing on Stripe'}).click();await portalPending;const previousPortalCount=calls('portal').length;await dialog.getByRole('button',{name:'Opening portal…'}).evaluate(node=>node.click());assert.equal(calls('portal').length,previousPortalCount);await page.keyboard.press('Escape');fixture.release();await page.waitForLoadState('networkidle');assert.ok(page.url().startsWith(origin));assert.equal(await grid.locator('[data-admin-open-customer-portal]').getAttribute('aria-disabled'),'false');
+  record('Invoice metadata is safe text; portal errors retain the page, executable redirects are rejected, and closing a pending invoice portal cancels late navigation');
+
+  const portalUrl=fixture.state.portalUrl;
+  await context.route(portalUrl,route=>route.fulfill({contentType:'text/html',body:`<!doctype html><title>Fixture billing portal</title><h1>Fixture billing portal</h1><a href="${origin}/files/?billing=managed#admin/billing">Return to billing</a>`}));
+  const hosted=await context.newPage();hosted.setDefaultTimeout(10000);const hostedErrors=[];hosted.on('pageerror',error=>hostedErrors.push(error.message));await hosted.goto(`${origin}/files/#admin/billing`);await hosted.locator('.admin-billing-overview').waitFor();await hosted.locator('[data-admin-open-customer-portal]').click();await hosted.waitForURL(portalUrl);await hosted.getByRole('heading',{name:'Fixture billing portal'}).waitFor();
+  assert.deepEqual(calls('portal').at(-1).body,{workspace_id:original,return_url:`${origin}/files/?billing=managed#admin/billing`});await hosted.getByRole('link',{name:'Return to billing'}).click();await hosted.locator('.admin-billing-overview').waitFor();assert.equal(hosted.url(),`${origin}/files/#admin/billing`);await hosted.reload();await hosted.locator('.admin-billing-overview').waitFor();assert.deepEqual(hostedErrors,[]);await hosted.close();await context.unroute(portalUrl);
+  await page.locator('[data-admin-page="settings"]').click();const settingsPortal=grid.getByRole('button',{name:/^Manage subscription/});await settingsPortal.waitFor();fixture.state.portalStatus=503;await settingsPortal.click();await page.locator('#files-toast').getByText('Billing not configured on this server.',{exact:true}).waitFor();fixture.state.portalStatus=200;
+  record('The hosted portal receives the exact workspace and return URL; returning and reloading preserve the Billing hash, and the existing Settings command uses the same typed portal lifecycle');
+
+  fixture.state.hold='overview';const first=page.waitForRequest(req=>req.url().includes('/react-billing-late/admin/overview'));await page.evaluate(()=>{window.FigmigFilesReact.restoreFilesWorkspaceContext({ workspaceId: 'react-billing-late' });setAdminPage('billing');});await first;await page.evaluate(()=>{window.FigmigFilesReact.restoreFilesWorkspaceContext({ workspaceId: 'react-billing-next' });setAdminPage('billing');});fixture.release();await grid.locator('.admin-billing-overview').waitFor();assert.ok(page.url().includes('#admin/billing'));
+  fixture.state.hold='invoices';const secret=page.waitForRequest(req=>req.url().endsWith('/admin/invoices'));await grid.getByRole('tab',{name:'Invoices',exact:true}).click();await secret;const accountFixture = await captureAccountFixture(page);
+  await page.evaluate(() => { saveAccounts([{user_id:'other-billing-account',active:true,access_token:'react-fixture-token',expires_at:Date.now()+3600000}]);});fixture.release();await grid.getByText('Select a workspace to view billing.',{exact:true}).waitFor();assert.equal(await grid.locator('[data-billing-invoice]').count(),0);
+  await restoreAccountFixture(page, accountFixture, { workspaceId: original });
+  await page.evaluate(() => setAdminPage('billing'));await grid.locator('.admin-billing-overview').waitFor();fixture.state.hold='portal';const abandoned=page.waitForRequest(req=>req.url().endsWith('/billing/customer-portal'));await grid.locator('[data-admin-open-customer-portal]').click();await abandoned;await page.locator('[data-admin-back]').click();fixture.release();await page.locator('article.file-card').first().waitFor();assert.equal(await page.locator('article.file-card').count(),3);assert.ok(page.url().startsWith(origin));
+  record('Workspace and account changes fence delayed billing data, while leaving Billing cancels a pending portal and prevents cross-route navigation');
+
+  await page.evaluate(()=>setAdminPage('billing'));await grid.locator('.admin-billing-overview').waitFor();const viewport=page.viewportSize();await page.setViewportSize({width:400,height:900});await grid.locator('[data-admin-billing-subpage="ai-credits"]').click();assert.equal(await grid.locator('[data-admin-open-customer-portal]').evaluate(node=>node.scrollWidth<=node.clientWidth&&node.getBoundingClientRect().right<=innerWidth),true);await grid.locator('[data-admin-billing-subpage=""]').click();assert.equal(await grid.locator('.workspace-billing-page').evaluate(node=>node.getBoundingClientRect().right<=innerWidth),true);await grid.getByRole('tab',{name:'Invoices',exact:true}).click();await grid.locator('[data-billing-invoice="invoice-0"]').waitFor();const table=grid.locator('.billing-table-scroll');assert.equal(await table.evaluate(node=>node.scrollWidth>node.clientWidth),true);await table.focus();await page.keyboard.press('End');await grid.locator('[data-billing-open-invoice="invoice-0"]').scrollIntoViewIfNeeded();await grid.locator('[data-billing-open-invoice="invoice-0"]').click();await dialog.waitFor();assert.equal(await dialog.evaluate(node=>node.getBoundingClientRect().right<=innerWidth),true);await page.screenshot({path:path.join(artifactDir,'billing-invoice-narrow.png'),animations:'disabled'});await page.keyboard.press('Escape');await page.setViewportSize(viewport);
+  await page.evaluate(({id,plan})=>{window.FigmigFilesReact.restoreFilesWorkspaceContext({ workspaceId: id });window.FigmigFilesReact.updateFilesWorkspace({ id: apiWorkspaces.find(row=>row.id===id).id, plan: plan });setPageRoute('recents');syncWorkspaceRow();},{id:original,plan:originalPlan});fixture.state.enabled=false;
+  record('Billing and invoice details fit narrow screens, retain reachable horizontally scrollable invoice actions, and release modal isolation when closed');
+}

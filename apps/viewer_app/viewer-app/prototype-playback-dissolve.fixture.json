@@ -1,0 +1,88 @@
+{
+  "sourceFile": "Videos in prototypes playground (Community).fig",
+  "sourceJobId": "1f0f7e9c9d20417a80896ff80c4d9f9c",
+  "sourceSha256": "3bcc60accb9ece291791d0baee641f0815de6dbd86495c1d26d8f5139493424e",
+  "sourceByteLength": 693366,
+  "pageId": "1313:2612",
+  "pageName": "🕹 Video player controls ",
+  "frameId": "1329:2603",
+  "frameName": "Example - Video player controls",
+  "componentSetId": "1499:2673",
+  "instanceId": "1499:2732",
+  "instanceName": "play toggle",
+  "initialSymbolId": "1499:2674",
+  "pairs": [
+    {
+      "sourceId": "1499:2674",
+      "sourceName": "Play toggle=Pause",
+      "interactionId": "1499:2729",
+      "destinationId": "1499:2672",
+      "destinationName": "Play toggle=Play"
+    },
+    {
+      "sourceId": "1499:2672",
+      "sourceName": "Play toggle=Play",
+      "interactionId": "1499:2728",
+      "destinationId": "1499:2674",
+      "destinationName": "Play toggle=Pause"
+    }
+  ],
+  "action": {
+    "navigationType": "SWAP_STATE",
+    "connectionType": "INTERNAL_NODE",
+    "transitionType": "DISSOLVE",
+    "transitionDuration": 0.25,
+    "easingType": "CUSTOM_CUBIC",
+    "easingFunction": [
+      0.7,
+      0,
+      0.3,
+      1
+    ],
+    "preserveScroll": false,
+    "resetVideoPosition": false
+  },
+  "coexistingAction": {
+    "interactionId": "1499:2805",
+    "connectionType": "UPDATE_MEDIA_RUNTIME",
+    "destinationId": "1426:2603",
+    "mediaAction": "TOGGLE_PLAY_PAUSE"
+  },
+  "overlayCases": [
+    {
+      "sourceId": "1507:2638",
+      "sourceName": "video",
+      "interactionId": "1507:2764",
+      "destinationId": "1507:2757",
+      "duration": 0.45,
+      "easingType": "LINEAR",
+      "easingFunction": [
+        0,
+        0,
+        1,
+        1
+      ]
+    },
+    {
+      "sourceId": "1516:2844",
+      "sourceName": "pancake video",
+      "interactionId": "1516:2873",
+      "destinationId": "1516:2867",
+      "duration": 0.5,
+      "easingType": "LINEAR",
+      "easingFunction": [
+        0,
+        0,
+        1,
+        1
+      ]
+    }
+  ],
+  "corpusDissolveCounts": {
+    "total": 38,
+    "swapState": 16,
+    "overlay": 2,
+    "mediaRuntime": 20,
+    "navigate": 0
+  }
+}

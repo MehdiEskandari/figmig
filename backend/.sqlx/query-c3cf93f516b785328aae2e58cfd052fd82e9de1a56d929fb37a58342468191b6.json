@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE documents\n        SET latest_snapshot_seq = GREATEST(latest_snapshot_seq, $2),\n            updated_at = now()\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c3cf93f516b785328aae2e58cfd052fd82e9de1a56d929fb37a58342468191b6"
+}

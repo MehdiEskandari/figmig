@@ -1,0 +1,27 @@
+{
+  "name": "figmig-codex",
+  "version": "0.1.0+codex.20260722222320",
+  "description": "Connect Codex to live Figmig context, rendered evidence, and bounded canvas edits.",
+  "author": {
+    "name": "Figmig"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Figmig Codex",
+    "shortDescription": "Inspect and edit the live Figmig canvas",
+    "longDescription": "Read the current Figmig file, page, and selection, inspect bounded rendered evidence, apply history-backed structured canvas edits, and verify the pixels after every task.",
+    "developerName": "Figmig",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Review the current Figmig selection.",
+      "Implement the design change I describe.",
+      "Check this screen against the design system."
+    ]
+  },
+  "mcpServers": "./.mcp.json"
+}

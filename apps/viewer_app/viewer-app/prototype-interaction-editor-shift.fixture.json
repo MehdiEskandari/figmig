@@ -1,0 +1,36 @@
+{
+  "pageId": "32:1261",
+  "source": {
+    "id": "1045:2262",
+    "name": "video",
+    "parentId": "1045:2261",
+    "prototypeInteractions": [
+      {
+        "id": "628:1578",
+        "event": {
+          "interactionType": "ON_CLICK"
+        },
+        "actions": [
+          {
+            "destinationId": "1045:2265",
+            "navigationType": "NAVIGATE",
+            "connectionType": "INTERNAL_NODE",
+            "transitionType": "SMART_ANIMATE",
+            "transitionDuration": 0.3,
+            "easingType": "CUSTOM_CUBIC",
+            "easingFunction": [
+              0.8,
+              0,
+              0.2,
+              1
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "destination": {
+    "id": "1045:2265",
+    "name": "Pause"
+  }
+}

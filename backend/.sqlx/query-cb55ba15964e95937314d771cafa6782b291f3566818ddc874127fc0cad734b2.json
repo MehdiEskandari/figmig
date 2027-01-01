@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO document_tags (document_id, tag, created_by)\n        VALUES ($1, $2, $3)\n        ON CONFLICT (document_id, tag) DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cb55ba15964e95937314d771cafa6782b291f3566818ddc874127fc0cad734b2"
+}

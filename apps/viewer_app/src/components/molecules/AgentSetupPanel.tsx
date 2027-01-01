@@ -1,0 +1,12 @@
+import {useStore} from 'zustand';
+import {agentsWorkspaceStore as store} from '../../features/agents-workspace/store';
+import {SETUP_TABS,setupCommand} from '../../features/agents-workspace/policy';
+import {AgentsWorkspaceIcon as Icon} from '../atoms/AgentsWorkspaceIcon';
+export function AgentSetupPanel(){const {setupTab,setupStatus,setupMessage,refreshSetup,openAgentsFromSetup,copy}=useStore(store),definition=SETUP_TABS.find(item=>item.id===setupTab)!,command=setupCommand(setupTab),ready=setupStatus==='ready',checking=setupStatus==='checking';
+  const message=ready?'The local agent service is running and this viewer is connected.':checking?'Checking the local Figmig agent service…':setupMessage||'Start the local service with npm run start:agents, then retry.';
+  const code=<div className="agent-setup-code-well"><code>{command}</code><button type="button" aria-label="Copy" title="Copy" data-agent-setup-copy={command} onClick={()=>void copy(command)}/></div>;
+  return <><div className="agent-setup-provider-tile">{setupTab==='codex'?<Icon name="codex"/>:<span className={`agent-setup-provider-glyph agent-setup-provider-glyph--${setupTab}`} aria-hidden="true">{definition.shortLabel.slice(0,2)}</span>}<strong>{definition.label}</strong></div>
+    {setupTab==='codex'?<div className="agent-setup-panel-copy"><strong>Add via a Codex plugin:</strong><span>1. Open your terminal and run codex</span><span>2. Then run /plugins</span>{code}<span>3. Search for Figmig Codex</span><span>4. Press enter to install</span></div>:<div className="agent-setup-panel-copy"><strong>{setupTab==='other'?'Add the Figmig MCP server to any tool that supports a local stdio server.':`Add Figmig to ${definition.label} as a local MCP server:`}</strong><span>1. Start from the Figmig project directory</span><span>2. Configure a local stdio MCP server named figmig</span>{code}<span>3. Keep Figmig open while the agent reads or edits the active selection</span></div>}
+    <section className={`agent-setup-connection ${ready?'is-ready':checking?'is-checking':'is-offline'}`} aria-live="polite"><div className="agent-setup-connection-copy"><strong><span className="agent-setup-status-dot" aria-hidden="true"/>Figmig local bridge</strong><span>{message}</span></div><button type="button" className="agent-setup-secondary-button" data-agent-setup-action={ready?'open-agents':'retry'} disabled={checking} onClick={()=>ready?openAgentsFromSetup():void refreshSetup()}>{ready?'Open Agents':checking?'Checking…':'Retry'}</button></section>
+  </>;
+}

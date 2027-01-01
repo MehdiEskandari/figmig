@@ -1,0 +1,49 @@
+# Workspace-local cargo configuration.
+# `target-dir` and other settings can be overridden by ~/.cargo/config.toml,
+# but defaults here keep every developer on the same build layout.
+
+[build]
+# Keep build artifacts inside the workspace so they're easy to clean
+# and stay isolated from the project's WASM `engine/` crate.
+target-dir = "target"
+
+# Opt-in: install `sccache` (`cargo install sccache`) and uncomment the line
+# below to share a build cache across worktrees.
+#   rustc-wrapper = "sccache"
+# Per-developer override: set `RUSTC_WRAPPER=sccache` in your `.env` / shell.
+
+
+# --- Linker tuning ------------------------------------------------------------
+# Faster link times can shave 30-60 % off incremental rebuilds. Both linkers
+# are opt-in: install them, then uncomment the matching block.
+#
+# Linux + `mold` (`apt install mold` / `cargo binstall mold`):
+# [target.x86_64-unknown-linux-gnu]
+# linker = "clang"
+# rustflags = ["-C", "link-arg=-fuse-ld=mold"]
+#
+# macOS + `lld` (ships with recent Xcode):
+# [target.aarch64-apple-darwin]
+# rustflags = ["-C", "link-arg=-fuse-ld=lld"]
+# [target.x86_64-apple-darwin]
+# rustflags = ["-C", "link-arg=-fuse-ld=lld"]
+
+
+# --- Network ------------------------------------------------------------------
+# Use the system `git` for crate index fetches. Helps in corporate-firewall
+# environments where libgit2's bundled TLS doesn't pick up the system CA bundle.
+[net]
+git-fetch-with-cli = true
+
+
+# --- Test output --------------------------------------------------------------
+# Default to readable test output when run interactively. Override in CI with
+# `cargo test -- --quiet`.
+[term]
+verbose = false
+
+[alias]
+# `cargo ck` -> fast type-check across the workspace (same as `make check`).
+ck = "check --workspace --all-targets"
+# `cargo lt` -> lint+test pipeline matching CI gates.
+lt = ["clippy", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"]

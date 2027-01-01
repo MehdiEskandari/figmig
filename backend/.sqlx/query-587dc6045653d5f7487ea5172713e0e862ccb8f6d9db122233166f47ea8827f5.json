@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT r.id,\n                   r.body,\n                   r.edited_by,\n                   u.display_name AS \"edited_by_display_name?: String\",\n                   r.edited_at\n            FROM comment_revisions r\n            LEFT JOIN users u ON u.id = r.edited_by\n            WHERE r.comment_id = $1\n            ORDER BY r.edited_at ASC, r.id ASC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "body",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "edited_by",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "edited_by_display_name?: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "edited_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "587dc6045653d5f7487ea5172713e0e862ccb8f6d9db122233166f47ea8827f5"
+}

@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT COUNT(*)                                            AS \"n!: i64\",\n               COUNT(*) FILTER (WHERE status = 'completed')        AS \"completed!: i64\",\n               COUNT(*) FILTER (WHERE status = 'failed')           AS \"failed!: i64\",\n               COUNT(*) FILTER (WHERE status = 'in_progress')      AS \"in_progress!: i64\"\n        FROM job_executions\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "completed!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "failed!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "in_progress!: i64",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "d30af55d73748f84b2ccfedd7d3069d4f85aa14010db8ba84183f21d2ad4372f"
+}

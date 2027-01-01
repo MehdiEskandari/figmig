@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE workspace_webhooks\n            SET last_fired_at = now(),\n                last_status   = $1,\n                fail_count    = 0\n            WHERE id = $2 AND workspace_id = $3\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c37a654afa490ad8cfda8c513cff0c6afa5d37f4b3ae8c09fffcec18305f2856"
+}

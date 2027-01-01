@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT t.id AS token_id, a.user_id\n            FROM oauth_access_tokens t\n            JOIN oauth_authorizations a ON a.id = t.authorization_id\n            WHERE t.token_hash = $1\n              AND t.expires_at > now()\n              AND a.revoked_at IS NULL\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "token_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "a487434de3f85e08dca858972bbc3be06de4e67980a8762a5420c37aa7325b50"
+}

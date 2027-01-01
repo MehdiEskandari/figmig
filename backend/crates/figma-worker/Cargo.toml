@@ -1,0 +1,52 @@
+[package]
+name = "figma-worker"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "figma_worker"
+path = "src/lib.rs"
+
+[[bin]]
+name = "figma-worker"
+path = "src/main.rs"
+
+[dependencies]
+figma-domain = { workspace = true }
+figma-protocol = { workspace = true }
+figma-storage = { workspace = true }
+figma-crdt = { path = "../figma-crdt" }
+figma-converter = { path = "../figma-converter" }
+figma-observability = { workspace = true }
+tokio = { workspace = true }
+axum = { workspace = true }
+tower-http = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
+async-trait = "0.1"
+uuid = { workspace = true }
+async-nats = { workspace = true }
+deadpool-redis = { workspace = true }
+redis = { workspace = true }
+metrics = { workspace = true }
+chrono = { workspace = true }
+sqlx = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
+sqlx = { workspace = true }
+async-trait = "0.1"
+figma-domain = { workspace = true }
+figma-storage = { workspace = true }
+figma-crdt = { path = "../figma-crdt" }
+figma-converter = { path = "../figma-converter" }
+uuid = { workspace = true }
+yrs = { workspace = true }

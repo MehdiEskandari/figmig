@@ -1,0 +1,13 @@
+export { connectFileSelection } from '../features/selection/file-selection-controller';
+import { fileSelectionStore } from '../features/selection/file-selection-controller';
+export const syncFileSelection = () => fileSelectionStore.getState().sync();
+export const selectedFileIds = () => fileSelectionStore.getState().ids;
+export const fileSelectionAnchor = () => fileSelectionStore.getState().anchor;
+export const fileSelectionModifier = () => fileSelectionStore.getState().modifierHeld;
+export const clearFileSelection = (notify = true) => fileSelectionStore.getState().clear(notify);
+export const removeFileSelection = (ids: readonly string[], notify = true) => fileSelectionStore.getState().remove(ids, notify);
+export const replaceFileSelection = (ids: readonly string[], notify = true) => fileSelectionStore.getState().replace(ids, notify);
+export const toggleFileSelection = (id: string, selected?: boolean) => fileSelectionStore.getState().toggle(id, selected);
+export const rangeFileSelection = (id: string) => fileSelectionStore.getState().range(id);
+export const selectAllFiles = () => fileSelectionStore.getState().all();
+export const setFileSelectionModifier = (held: boolean) => fileSelectionStore.getState().modifier(held);

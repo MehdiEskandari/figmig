@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT m.role\n        FROM workspace_members m\n        JOIN workspaces w ON w.id = m.workspace_id\n        WHERE m.workspace_id = $1\n          AND m.user_id = $2\n          AND w.deleted_at IS NULL\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "role",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "416b87c091b584bfab981c4fd9ad6f60c9dab22ea90af1fe0f4268dd46b43dfa"
+}

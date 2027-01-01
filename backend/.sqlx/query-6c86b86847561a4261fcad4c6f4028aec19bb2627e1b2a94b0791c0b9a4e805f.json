@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO project_members (project_id, user_id, role)\n        VALUES ($1, $2, $3)\n        ON CONFLICT (project_id, user_id) DO UPDATE\n          SET role = EXCLUDED.role\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6c86b86847561a4261fcad4c6f4028aec19bb2627e1b2a94b0791c0b9a4e805f"
+}

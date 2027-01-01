@@ -1,0 +1,58 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            c.id              AS \"id!: Uuid\",\n            c.document_id     AS \"document_id!: Uuid\",\n            d.name            AS \"document_name!: String\",\n            d.workspace_id    AS \"workspace_id!: Uuid\",\n            c.body            AS \"body!: String\",\n            c.created_at      AS \"created_at!: chrono::DateTime<chrono::Utc>\",\n            c.updated_at      AS \"updated_at!: chrono::DateTime<chrono::Utc>\"\n        FROM comments c\n        JOIN documents d ON d.id = c.document_id\n        WHERE c.author_user_id = $1\n          AND d.deleted_at IS NULL\n        ORDER BY c.created_at DESC\n        LIMIT 50\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!: Uuid",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "document_id!: Uuid",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "document_name!: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "workspace_id!: Uuid",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "body!: String",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at!: chrono::DateTime<chrono::Utc>",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "updated_at!: chrono::DateTime<chrono::Utc>",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "fb51639476c9fc22512a3087db7785cff88717bda9d49299eeff35f65aee2a2c"
+}

@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT COUNT(*)                                       AS \"n!: i64\",\n               COUNT(*) FILTER (WHERE deleted_at IS NULL)     AS \"live!: i64\",\n               COUNT(*) FILTER (WHERE deleted_at IS NOT NULL) AS \"deleted!: i64\"\n        FROM workspaces\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "live!: i64",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "deleted!: i64",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "c4301892f18766b0e49f0f35416a58703f80789c540c3c5b9dd7de85933fbf3e"
+}
