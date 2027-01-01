@@ -117344,6 +117344,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       flashToolHint,
       canArrangeSelectionMode,
       sidebarPositionRootCount,
+      sidebarObjectCommands,
       canApplyBooleanOperation,
       canJoinVectorSelection,
       canDeleteAndHealVectorSelection,
@@ -117356,13 +117357,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
       canPasteOverSelection: () => !!selectedNode(),
       canEditSelectedText,
       canPlaceMedia: () => viewerSessionAllowsMutation() && state.activeToolbarMode !== 'handoff',
-      canEditSelection: () => {
-        if (!viewerSessionAllowsMutation() || state.activeToolbarMode === 'handoff') return false;
-        const local = state.activeLocalObjectId && localObjectForId(state.activeLocalObjectId);
-        if (local) return !localObjectEffectivelyLocked(local);
-        const selected = selectedNode();
-        return !!selected && selected.type !== 'PAGE' && !nodeEffectivelyLocked(selected);
-      },
+      canEditSelection: canEditSidebarSelection,
+      sidebarSelectionCommand,
       canUndoHistory: () => (
         viewerSessionAllowsMutation()
         && (
@@ -117931,6 +117927,28 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return state.showRulers;
     }
 
+    function canEditSidebarSelection() {
+      if (!viewerSessionAllowsMutation() || state.activeToolbarMode === 'handoff'
+        || document.body.classList.contains('viewer-mode-public-role-viewer')) return false;
+      const local = !!state.activeLocalObjectId;
+      const target = local ? localObjectForId(state.activeLocalObjectId) : selectedNode();
+      return !!target && target.pageId === state.pageId && target.type !== 'PAGE'
+        && !(local ? localObjectEffectivelyLocked(target) : nodeEffectivelyLocked(target));
+    }
+
+    function sidebarSelectionCommand(action) {
+      if (!canEditSidebarSelection()) return '';
+      const vectorId = state.localVectorEditObjectId || state.vectorEditNodeId;
+      if (!vectorId && !state.strokeWidthProfileEditTargetId) return action;
+      if (action !== 'selection.delete' || !vectorId || (state.vectorEditNodeId && state.localVectorEditObjectId)) return '';
+      if (state.localVectorEditObjectId ? vectorId !== state.activeLocalObjectId
+        : state.activeLocalObjectId || vectorId !== state.selectedId) return '';
+      if (isStrokeWidthProfileEditMode() && state.vectorWidthSelectedControl) {
+        return state.vectorWidthSelectedControl.objectId === vectorId ? 'vector.delete-width-control' : '';
+      }
+      return state.selectedVectorPointIndices?.length ? 'vector.delete-points' : '';
+    }
+
     function canEditSelectedText() {
       if (!viewerSessionAllowsMutation() || document.body.classList.contains('viewer-mode-public-role-viewer')
         || state.activeToolbarMode === 'handoff' || state.localTextEditor
@@ -117979,6 +117997,37 @@ async function bootstrapViewer(data, viewerContext = {}) {
         }
       }
       return ids.size;
+    }
+
+    // Limit document-only shortcuts to real selected records. Mapping a
+    // mixed or virtual row to its nearest document layer can edit its owner.
+    function sidebarObjectCommands() {
+      const allowed = new Set();
+      if (!viewerSessionAllowsMutation() || state.activeToolbarMode === 'handoff'
+        || document.body.classList.contains('viewer-mode-public-role-viewer')
+        || state.localTextEditor || state.vectorEditNodeId || state.localVectorEditObjectId
+        || state.activeLocalObjectId || !state.selectedId) return allowed;
+      const ids = state.selectedLayerTreeIds?.length
+        ? state.selectedLayerTreeIds : [state.selectedLayerTreeId || state.selectedId];
+      if (!ids.includes(state.selectedId)) return allowed;
+      const nodes = ids.map(id => nodeById.get(id));
+      if (nodes.some(node => !node?.parentId || node.pageId !== state.pageId || node.type === 'PAGE'
+        || documentNodeNestedInComponentInstance(node))) return allowed;
+      if (nodes.every(node => node.locked || !nodeEffectivelyLocked(node))) allowed.add('selection.toggle-lock');
+      if (nodes.some(node => nodeEffectivelyLocked(node))) return allowed;
+      allowed.add('selection.toggle-visibility');
+      allowed.add('selection.group');
+      allowed.add('selection.frame');
+      // The shortcut itself validates the structural plan and explains any
+      // incompatible geometry. Avoid rebuilding the page tree on menu ticks.
+      if (nodes.every(node => node.type !== 'SECTION' && !autoLayoutInfo(node))) allowed.add('layout.add-auto');
+      if (nodes.every(node => ungroupTargetNode(node.id)?.id === node.id)) allowed.add('selection.ungroup');
+      if (nodes.every(node => canUseNodeAsMask(node))) allowed.add('selection.toggle-mask');
+      if (nodes.length === 1) {
+        if (nodes[0].fills?.length) allowed.add('selection.remove-fill');
+        if (nodes[0].strokes?.length) allowed.add('selection.remove-stroke');
+      }
+      return allowed;
     }
 
     function runSidebarMainItemAction(action) {
@@ -118190,9 +118239,15 @@ async function bootstrapViewer(data, viewerContext = {}) {
         case 'selection.deselect':
           return clearEditorSelectionCommand();
         case 'selection.delete':
-          // Edit > Delete acts on layers even if a comment is still active.
-          return viewerSessionAllowsMutation() && state.activeToolbarMode !== 'handoff' && deleteMixedSelectionCommand();
+        case 'vector.delete-points':
+        case 'vector.delete-width-control': {
+          const command = sidebarSelectionCommand('selection.delete');
+          // A stale vector menu item must never fall back to deleting a layer.
+          if (!command || (action !== 'selection.delete' && command !== action)) return false;
+          return command === 'selection.delete' ? deleteMixedSelectionCommand() : runEditorShortcutCommand(command);
+        }
         case 'selection.duplicate':
+          return sidebarSelectionCommand(action) === action && runEditorShortcutCommand(action);
         case 'selection.paste-properties':
         case 'tool.pick-color':
           if (!viewerSessionAllowsMutation()) return false;
@@ -118276,7 +118331,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
           setInspectorTab('prototype');
           return true;
         default:
-          return false;
+          // Object actions have a single owner in the shortcut dispatcher.
+          // Recheck the live allowlist in case the menu outlived its selection.
+          return sidebarObjectCommands().has(action) && runEditorShortcutCommand(action);
       }
     }
 

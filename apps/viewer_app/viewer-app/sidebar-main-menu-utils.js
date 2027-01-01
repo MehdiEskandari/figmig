@@ -9,6 +9,7 @@ export function createSidebarMainMenuUtils({
   SIDEBAR_MAIN_MENU_READONLY_HINT = 'This mirrored menu is read-only in the local viewer for now.',
   canArrangeSelectionMode,
   sidebarPositionRootCount,
+  sidebarObjectCommands,
   canApplyBooleanOperation,
   canJoinVectorSelection,
   canDeleteAndHealVectorSelection,
@@ -17,6 +18,7 @@ export function createSidebarMainMenuUtils({
   canOffsetVectorSelection,
   canPasteOverSelection,
   canEditSelection,
+  sidebarSelectionCommand,
   canEditSelectedText,
   canPlaceMedia,
   canUndoHistory,
@@ -121,8 +123,6 @@ export function createSidebarMainMenuUtils({
         return !canPlaceMedia?.();
       case 'tool.pick-color':
         return !!state.activeLocalObjectId || !canEditSelection?.();
-      case 'selection.duplicate':
-      case 'selection.delete':
       case 'selection.paste-properties':
         return !canEditSelection?.();
       case 'copy-as-code-css':
@@ -153,9 +153,16 @@ export function createSidebarMainMenuUtils({
     }
   }
 
-  function resolvedSidebarMainMenuItem(item, textEditable, positionRoots) {
+  function resolvedSidebarMainMenuItem(item, textEditable, positionRoots, objectCommands) {
     if (!item || item === 'separator') {
       return item;
+    }
+    if (item.objectSelection) {
+      return { ...item, disabled: !objectCommands?.has(item.action) };
+    }
+    if (item.action === 'selection.delete' || item.action === 'selection.duplicate') {
+      const command = sidebarSelectionCommand?.(item.action);
+      return { ...item, action: command || item.action, disabled: !command };
     }
     const resolved = { ...item };
     const checked = resolved.action ? sidebarMainMenuActionCheckedState(resolved.action) : null;
@@ -171,11 +178,11 @@ export function createSidebarMainMenuUtils({
     return resolved;
   }
 
-  function resolvedMenus(source, textEditable, positionRoots) {
+  function resolvedMenus(source, textEditable, positionRoots, objectCommands) {
     return Object.fromEntries(Object.entries(source).map(([key, config]) => [key, {
       label: config.label,
       width: config.width,
-      items: config.items.map(item => resolvedSidebarMainMenuItem(item, textEditable, positionRoots)),
+      items: config.items.map(item => resolvedSidebarMainMenuItem(item, textEditable, positionRoots, objectCommands)),
     }]));
   }
 
@@ -183,9 +190,10 @@ export function createSidebarMainMenuUtils({
     snapshot() {
       const textEditable = canEditSelectedText?.() === true;
       const positionRoots = sidebarPositionRootCount?.() ?? 0;
+      const objectCommands = sidebarObjectCommands?.();
       return {
-        submenus: resolvedMenus(SIDEBAR_MAIN_SUBMENUS, textEditable, positionRoots),
-        nestedSubmenus: resolvedMenus(SIDEBAR_MAIN_NESTED_SUBMENUS, textEditable, positionRoots),
+        submenus: resolvedMenus(SIDEBAR_MAIN_SUBMENUS, textEditable, positionRoots, objectCommands),
+        nestedSubmenus: resolvedMenus(SIDEBAR_MAIN_NESTED_SUBMENUS, textEditable, positionRoots, objectCommands),
       };
     },
     resolveAnchor(preferred) {

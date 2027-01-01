@@ -10,6 +10,7 @@ function harness(canEditSelectedText) {
     state, el, canEditSelectedText, SIDEBAR_MAIN_SUBMENUS, SIDEBAR_MAIN_NESTED_SUBMENUS, SIDEBAR_MAIN_MENU_HINTS,
     canArrangeSelectionMode: mode => mode === 'bring-forward', canApplyBooleanOperation: operation => operation === 'union',
     canJoinVectorSelection: () => vector, canDeleteAndHealVectorSelection: () => vector, canSplitVectorSelection: () => vector, canSimplifyVectorSelection: () => vector, canOffsetVectorSelection: () => vector,
+    sidebarSelectionCommand: action => selected && !selected.locked ? action : '',
     canEditSelection: () => !!selected && !selected.locked, canPlaceMedia: () => true,
     canPasteOverSelection: () => !!selected, canUndoHistory: () => undo, canRedoHistory: () => redo,
     userVisiblePages: () => [{ id: 'first' }, { id: 'last' }], selectedNode: () => selected,
@@ -233,4 +234,116 @@ test('finishing an eyedropper pick cannot edit another layer or bypass a changed
     await Promise.resolve();
     assert.deepEqual(writes, outcome === 'commit' ? ['#123ABC'] : [], outcome);
   }
+});
+
+test('Object routes eligible layer edits to their keyboard commands, rechecking ownership after the menu opens', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { viewerFunctionSource } = await import('./viewer-function-test-support.mjs');
+  const source = readFileSync(new URL('../viewer-app.js', import.meta.url), 'utf8');
+  const state = { pageId: 'p', selectedId: 'a', selectedLayerTreeIds: ['a'] };
+  const a = { id: 'a', type: 'GROUP', parentId: 'p', pageId: 'p', fills: [{}], strokes: [{}] };
+  const b = { ...a, id: 'b', type: 'RECTANGLE' };
+  const calls = [];
+  let engine;
+  const env = {
+    state, nodeById: new Map([['a', a], ['b', b]]),
+    document: { body: { classList: { contains: () => false } } },
+    viewerSessionAllowsMutation: () => true, documentNodeNestedInComponentInstance: n => n.nested,
+    canUseNodeAsMask: () => true, nodeEffectivelyLocked: n => n.locked,
+    autoLayoutInfo: n => n.layoutMode, ungroupTargetNode: () => a,
+    runEditorShortcutCommand: action => calls.push(action),
+  };
+  const api = Function(...Object.keys(env), ['sidebarObjectCommands', 'runSidebarMainItemAction']
+    .map(name => viewerFunctionSource(source, name)).join('\n')
+    + '\nreturn {sidebarObjectCommands,runSidebarMainItemAction};')(...Object.values(env));
+  createSidebarMainMenuUtils({ state, el: {}, ...api, SIDEBAR_MAIN_NESTED_SUBMENUS: {},
+    SIDEBAR_MAIN_SUBMENUS: { object: { items: SIDEBAR_MAIN_SUBMENUS.object.items.filter(row => row.objectSelection) } },
+    editorUi: { connectMainMenu: value => { engine = value; } },
+  });
+  const commands = () => engine.snapshot().submenus.object.items.filter(row => !row.disabled).map(row => row.action);
+  const items = commands();
+  assert.equal(items.length, 9);
+  for (const action of items) engine.dispatch({scope: 'item', action});
+  assert.deepEqual(calls, items);
+  a.locked = true;
+  assert.deepEqual(commands(), ['selection.toggle-lock']);
+  a.locked = false;
+  a.layoutMode = 'HORIZONTAL';
+  assert.ok(!commands().includes('layout.add-auto'));
+  state.selectedLayerTreeIds = ['a', 'b'];
+  assert.ok(commands().includes('selection.frame'));
+  assert.ok(!commands().includes('selection.remove-fill'));
+  assert.ok(!commands().includes('selection.ungroup'));
+  b.nested = true;
+  assert.deepEqual(commands(), []);
+  b.nested = false;
+  for (const block of [{ pageId: 'other' }, { selectedLayerTreeIds: ['a', 'local:unknown'] },
+    { activeLocalObjectId: 'l' }, { vectorEditNodeId: 'a' }, { activeToolbarMode: 'handoff' }]) {
+    const saved = { ...state };
+    Object.assign(state, block);
+    assert.deepEqual(commands(), []);
+    for (const action of items) engine.dispatch({scope: 'item', action});
+    assert.deepEqual(calls, items);
+    for (const key of Object.keys(block)) state[key] = saved[key];
+  }
+});
+
+test('Edit Delete stays scoped to the current vector target and never falls back to deleting a layer', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { viewerFunctionSource } = await import('./viewer-function-test-support.mjs');
+  const source = readFileSync(new URL('../viewer-app.js', import.meta.url), 'utf8');
+  const state = { pageId: 'p', selectedId: 'path', activeCommentId: 'comment' };
+  const path = { id: 'path', pageId: 'p' };
+  let menu, writable = true;
+  const calls = [];
+  const env = {
+    state, document: { body: { classList: { contains: () => false } } },
+    viewerSessionAllowsMutation: () => writable, selectedNode: () => path,
+    localObjectForId: id => id === path.id ? path : null,
+    localObjectEffectivelyLocked: item => !!item.locked, nodeEffectivelyLocked: item => !!item.locked,
+    isStrokeWidthProfileEditMode: () => !!state.strokeWidthProfileEditTargetId,
+    deleteMixedSelectionCommand: () => { calls.push('layer'); return true; },
+    deleteSelectedVectorPointsCommand: () => { calls.push('point'); return false; },
+    deleteSelectedVectorWidthControl: () => { calls.push('width'); return true; },
+    duplicateDocumentSelectionCommand: () => { calls.push('duplicate'); return true; },
+  };
+  const names = ['canEditSidebarSelection', 'sidebarSelectionCommand', 'runSidebarMainItemAction', 'runEditorShortcutCommand'];
+  const api = Function(...Object.keys(env), names.map(name => viewerFunctionSource(source, name)).join('\n')
+    + '\nreturn {sidebarSelectionCommand, runSidebarMainItemAction};')(...Object.values(env));
+  const items = SIDEBAR_MAIN_SUBMENUS.edit.items.filter(row => ['selection.delete', 'selection.duplicate'].includes(row.action));
+  createSidebarMainMenuUtils({ ...api, state, el: {}, SIDEBAR_MAIN_SUBMENUS: { edit: { items } },
+    SIDEBAR_MAIN_NESTED_SUBMENUS: {}, editorUi: { connectMainMenu: value => { menu = value; } } });
+  const item = label => menu.snapshot().submenus.edit.items.find(row => row.label === label);
+  const act = row => menu.dispatch({ scope: 'item', action: row.action });
+  const layerDelete = item('Delete'), duplicate = item('Duplicate');
+  for (const local of [false, true]) {
+    state.activeLocalObjectId = local ? path.id : '';
+    const editKey = local ? 'localVectorEditObjectId' : 'vectorEditNodeId';
+    state[editKey] = path.id;
+    state.selectedVectorPointIndices = [];
+    assert.equal(item('Duplicate').disabled, true);
+    assert.equal(item('Delete').disabled, true);
+    act(duplicate); act(layerDelete);
+    assert.deepEqual(calls, []);
+    state.selectedVectorPointIndices = [0];
+    const pointDelete = item('Delete');
+    assert.equal(pointDelete.disabled, false);
+    act(layerDelete); act(pointDelete);
+    assert.deepEqual(calls.splice(0), ['point', 'point']);
+    state.strokeWidthProfileEditTargetId = (local ? 'local:' : 'document:') + path.id;
+    state.vectorWidthSelectedControl = { objectId: path.id, controlIndex: 0 };
+    const widthDelete = item('Delete');
+    act(pointDelete); act(widthDelete);
+    assert.deepEqual(calls.splice(0), ['width']);
+    path.locked = true; act(widthDelete); path.locked = false;
+    writable = false; act(widthDelete); writable = true;
+    state.activeToolbarMode = 'handoff'; act(widthDelete); state.activeToolbarMode = 'design';
+    state[editKey] = 'other'; act(layerDelete);
+    state[editKey] = ''; state.strokeWidthProfileEditTargetId = ''; state.vectorWidthSelectedControl = null;
+    act(pointDelete); act(widthDelete);
+    assert.deepEqual(calls, []);
+  }
+  state.activeLocalObjectId = '';
+  act(layerDelete); act(duplicate);
+  assert.deepEqual(calls, ['layer', 'duplicate']);
 });
