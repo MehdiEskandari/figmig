@@ -45216,12 +45216,12 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if ((state.documentTextPathStartDrag || state.documentRadiusDrag || state.localRadiusDrag) && buttons !== 0) {
         return;
       }
-      const documentHandle = documentHovered && radiusHandleAtClientPoint(
+      const documentHandle = documentHovered ? radiusHandleAtClientPoint(
         selectionFrame,
         '[data-document-radius-handle]',
         clientX,
         clientY,
-      );
+      ) : null;
       if (documentHandle?.dataset.documentRadiusHandle && documentNode) {
         syncRadiusDragTooltip(
           selectionFrame,
@@ -45231,12 +45231,12 @@ async function bootstrapViewer(data, viewerContext = {}) {
         );
         return;
       }
-      const localHandle = localHovered && radiusHandleAtClientPoint(
+      const localHandle = localHovered ? radiusHandleAtClientPoint(
         localObjectEl,
         '[data-local-radius-handle]',
         clientX,
         clientY,
-      );
+      ) : null;
       if (localHandle?.dataset.localRadiusHandle && localObject) {
         syncRadiusDragTooltip(
           localObjectEl,
@@ -123465,6 +123465,25 @@ async function bootstrapViewer(data, viewerContext = {}) {
       } else if (bottomDistance < threshold) {
         deltaY = interactionEdgeAutoPanVelocity(bottomDistance, deltaMs);
       }
+      if (deltaX || deltaY) {
+        // A grip can start inside the edge band on either axis. Only scroll
+        // towards an edge the pointer has actually approached since press.
+        const resize = state.nodeResize || state.localResize;
+        const move = state.nodeDrag || state.localDrag;
+        const drag = resize || move || state.nodeRotate || state.moveMarquee || state.draftObject;
+        if (drag && Number.isFinite(drag.startClientX) && Number.isFinite(drag.startClientY)) {
+          const motion = constrainMoveDeltaWithEvent(
+            clientX - drag.startClientX, clientY - drag.startClientY,
+            move ? state.interactionEdgeAutoPan : null,
+          );
+          const axes = resize && !resize.grip?.projected && !['start', 'end'].includes(resize.handle)
+            ? resizeSnapAxesForHandle(resize.handle)
+            : null;
+          const thresholdPx = CONST.MOVE_MARQUEE_DRAG_THRESHOLD_PX;
+          if (axes?.x === false || motion.dx * Math.sign(deltaX) < thresholdPx) deltaX = 0;
+          if (axes?.y === false || motion.dy * Math.sign(deltaY) < thresholdPx) deltaY = 0;
+        }
+      }
       return (Math.abs(deltaX) > 0.01 || Math.abs(deltaY) > 0.01)
         ? { deltaX, deltaY }
         : null;
@@ -123590,6 +123609,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
         clientX: event.clientX,
         clientY: event.clientY,
         shiftKey: !!event.shiftKey,
+        ctrlKey: !!event.ctrlKey,
+        metaKey: !!event.metaKey,
         altKey: !!event.altKey,
         rafId: state.interactionEdgeAutoPan?.rafId || 0,
         lastTimestamp: state.interactionEdgeAutoPan?.lastTimestamp || 0,

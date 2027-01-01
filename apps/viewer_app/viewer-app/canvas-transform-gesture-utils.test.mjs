@@ -115,3 +115,27 @@ test('resize projects from the press without reading a moving root, then follows
   assert.deepEqual(resizePointerPosition(drag, move, camera, (x, y) => point((x-camera.panX)/2, (y-camera.panY)/2)),
     point(130.5, 72));
 });
+
+test('dragging a corner horizontally inside the top edge band cannot auto-pan vertically', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { viewerFunctionSource } = await import('./viewer-function-test-support.mjs');
+  const source = readFileSync(new URL('../viewer-app.js', import.meta.url), 'utf8');
+  const state = { nodeResize: { startClientX: 1143, startClientY: 47, handle: 'ne' } };
+  const rect = { left: 240, top: 0, right: 1630, bottom: 820, width: 1390, height: 820 };
+  const functions = ['interactionEdgeAutoPanDeltaForClientPoint', 'interactionEdgeAutoPanRequiresViewportExit',
+    'interactionEdgeAutoPanDisabledForCurrentInteraction', 'constrainMoveDeltaWithEvent', 'resizeSnapAxesForHandle'];
+  const delta = Function('state', 'el', 'CONST', 'interactionEdgeAutoPanVelocity',
+    functions.map(name => viewerFunctionSource(source, name)).join('\n') + '\nreturn interactionEdgeAutoPanDeltaForClientPoint;')(
+    state, { sceneStage: { getBoundingClientRect: () => rect } },
+    { INTERACTION_EDGE_AUTOPAN_MARGIN_PX: 56, MOVE_MARQUEE_DRAG_THRESHOLD_PX: 4 }, () => 1,
+  );
+  for (const y of [47, 46, 50]) assert.equal(delta(1111, y, 16), null);
+  assert.deepEqual(delta(1111, 38, 16), { deltaX: 0, deltaY: -1 });
+  state.nodeResize.handle = 'e';
+  assert.equal(delta(1111, 38, 16), null);
+  assert.deepEqual(delta(1625, 38, 16), { deltaX: 1, deltaY: 0 });
+  state.nodeDrag = state.nodeResize;
+  state.nodeResize = null;
+  state.interactionEdgeAutoPan = { shiftKey: true };
+  assert.equal(delta(1111, 38, 16), null);
+});
