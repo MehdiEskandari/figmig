@@ -19,9 +19,16 @@ The editor supplies the live document. A local agent service relays commands to 
 }
 ```
 
-If you use the [Figmig Codex plugin](../../plugins/figmig-codex), it already declares this server. Update the installed copy from this checkout and restart the MCP client. Register Figmig only once.
+The [Figmig Codex plugin](../../plugins/figmig-codex) already declares this server. For Codex, skip the JSON configuration and run the following from the repository root.
 
-4. Ask the client to call `figmig_get_capabilities`, then `figmig_list_viewers`. Version 0.3.0 has twelve tools. Capabilities work offline. For a first live check, select a frame and try this prompt.
+```sh
+codex plugin marketplace add "$PWD"
+codex plugin add figmig-codex@figmig
+```
+
+Restart the MCP client after installation. Keep only one Figmig registration enabled. If updating an older local copy, check the version reported by the running server after restarting.
+
+4. Ask the client to call `figmig_get_capabilities`, then `figmig_list_viewers`. Version 0.4.0 has twelve tools. Capabilities work offline. For a first live check, select a frame and try this prompt.
 
 > Inspect my selected frame in Figmig. Find the text layers, show their type styles and bound variables, and render the frame as a PNG. Leave the canvas unchanged.
 
@@ -76,6 +83,26 @@ Submit this to `figmig_apply_operations`. Inspect the receipt and image. Read co
 - For structural edits use `patch_node`, `create_node`, `duplicate_node`, `reparent_node` or `delete_node`. Use unique references such as `new:card` for creates and duplicates. Only later operations can use that reference. Select the containing frame before moving or deleting a child. Coordinates are in document space.
 - For a blank page, use `figmig_create_on_empty_page` with the same fields except `expectedSelectionId`. Start with `create_node`, set `parentId` to the page id and specify a `ref`. Add children under that root by reference. The editor verifies emptiness and selects the new root.
 - A batch accepts up to 96 operations and a 1 MiB request. The editor validates fields and rejects locked, invalid or out-of-scope targets. The bridge does not accept arbitrary code.
+
+## Add photos to a design
+
+Use `create_node` or `patch_node` with a rectangle or frame. For example, replace the placeholder below with the base64 data from a local JPEG.
+
+```json
+{
+  "type": "create_node",
+  "ref": "new:cover",
+  "parentId": "<selected frame id>",
+  "payload": {
+    "type": "RECTANGLE", "name": "Cover", "width": 720, "height": 420,
+    "fill": { "type": "IMAGE", "dataUrl": "data:image/jpeg;base64,<encoded bytes>", "scaleMode": "FILL" }
+  }
+}
+```
+
+Use `FILL` to cover the rectangle or `FIT` to show the entire image. Only still JPEG, PNG and WebP data URLs are accepted. Each batch supports eight photos, up to 700 KiB of combined file data before base64 encoding and 16,777,216 combined pixels. Each side is limited to 8192 pixels. The editor decodes the images before changing the canvas. The photo travels with the layer in local copies. Replacing a linked fill, stroke or effect detaches just the edited style.
+
+Use numeric dimensions for a fixed size. Set the corresponding layout sizing to `FILL` or `HUG` explicitly to keep that behavior. A text layer with a width and no height wraps and grows vertically. Change the parent's padding or spacing to position children in Auto Layout.
 
 ## Recover from interruptions
 

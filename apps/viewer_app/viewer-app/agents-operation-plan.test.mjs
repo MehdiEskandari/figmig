@@ -2,7 +2,18 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as utils from '../core/utils.js';
-import { documentRecordsEquivalent } from '../core/document-records.js';
+import { cloneNodeRecord, documentRecordsEquivalent } from '../core/document-records.js';
+import { layoutVariableFieldsForProperty } from '../inspector/layout-variable-binding-utils.js';
+import { nodeWithoutTypographyVariableBindings } from '../inspector/typography-variable-binding-utils.js';
+import { nodeWithDetachedPaintStyle } from './paint-style-binding-utils.js';
+import { nodeWithTypographyMetricValue } from './typography-mutation-utils.js';
+import * as textTools from './native-text-tool-utils.js';
+import * as childSizing from './auto-layout-child-utils.js';
+import { inferLegacyAutoLayoutAlignment } from './auto-layout-alignment-utils.js';
+import { computeAutoLayoutReflow } from './auto-layout-reflow-utils.js';
+import { createLiveSceneHierarchyView, createSceneHierarchyModel, sceneNodeKey } from './scene-hierarchy-model.js';
+import { layerTreeSceneOrderFromPageRoots } from './layer-tree-order-utils.js';
+import { prepareAgentImageFills, agentImagePaint } from './agent-image-paint.js';
 import { prepareAgentsOperations } from './agents-operation-plan.js';
 import { documentRecordReparentedToParent, translatedDocumentDuplicateRecord } from './document-duplicate-placement.js';
 import { resizeAffineRecordDimensions } from './multi-selection-transform-utils.js';
@@ -15,7 +26,14 @@ const native = [
   'agentsProfessionalCreateNode', 'agentsProfessionalPatchedNode', 'agentsProfessionalPlaceNode', 'applyAgentsProfessionalPlan',
   'normalizeSiblingOrder', 'moveNodeRecord', 'transformWithTranslatedOrigin', 'addNodeToPageIndex', 'withLocalHistorySuppressed',
   'duplicatedDocumentBranchDraftMap', 'rewriteDuplicatedDocumentBranchReferences', 'duplicateNodeBranch', 'deleteNodeBranch',
-  'assertAgentsCaptureContext',
+  'assertAgentsCaptureContext', 'withRealtimeNodeMirrorSuppressed',
+  'nodeWithoutLayoutVariableBindings', 'nodeWithDetachedLayoutNumericValue', 'setNodeLayoutSizing',
+  'inspectorAutoLayoutParentNode', 'normalizedLayoutSizingMode', 'effectiveLayoutSizingModeForAxis',
+  'isHugSizingToken', 'isFillSizingToken', 'importedAutoLayoutAxisMatchesHugSize', 'autoLayoutVisibleChildren',
+  'autoLayoutInfo', 'autoLayoutReflowEntriesForDraft', 'createAutoLayoutReflowHierarchyModel',
+  'currentAutoLayoutReflowHierarchyView', 'applyMixedAutoLayoutEntries',
+  'textNodeWithInspectorMutationAutoSize', 'textNodeWithTypographyAutoSize', 'nativeDocumentTextResizeMetrics',
+  'textContentForNode', 'lineHeightCss', 'letterSpacingCss', 'textFontWeight', 'textFontStyle',
 ].map(name => viewerFunctionSource(source, name)).join('\n');
 const install = Function('env', `with(env) {
   const duplicatedDocumentBranchDrafts = new WeakMap();
@@ -43,14 +61,20 @@ function canvas(empty = false) {
   const env = {
     state, localHistory, utils, nodeById, childrenById, pageNodeIds, pageById: new Map([[page.id, page]]), window: {}, instancesByMasterId: new Map(),
     documentRecordsEquivalent, documentRecordReparentedToParent, translatedDocumentDuplicateRecord, resizeAffineRecordDimensions,
-    prepareAgentsOperations, roundMetric: utils.roundMetric, nodeEffectivelyLocked: n => n.locked,
+    prepareAgentsOperations, prepareAgentImageFills, agentImagePaint, nodeWithDetachedPaintStyle, roundMetric: utils.roundMetric, nodeEffectivelyLocked: n => n.locked,
     currentPage: () => page, selectedNode: () => nodeById.get(state.selectedId), viewerSessionAllowsMutation: () => true,
     getAgentsContext: () => ({ available: true, pageId: page.id, scopeKey: 'file' }),
     agentsDocumentIdentity: () => ({ fileId: 'file', revision: '1' }), branchingDisplayFileName: () => 'Document',
     prepareInspectorSessionMutation: () => true, createLocalNodeId: () => 'generated-' + ++serial,
     isTextDesignSelection: node => node.type === 'TEXT', isFigmaConnectorNode: () => false,
     normalizedNativeToolGeometryNode: node => node, nodeWithGeneratedRoundedRectPath: node => node,
-    autoLayoutInfo: () => null, isComponentMasterNode: () => false, defaultPaintForType: type => ({ type }),
+    ...textTools, ...childSizing, layoutVariableFieldsForProperty, nodeWithoutTypographyVariableBindings, nodeWithTypographyMetricValue,
+    cloneNodeRecord, inferLegacyAutoLayoutAlignment, computeAutoLayoutReflow, createLiveSceneHierarchyView, createSceneHierarchyModel,
+    sceneNodeKey, layerTreeSceneOrderFromPageRoots, nodeEffectivelyVisible: node => node.visible !== false,
+    initialNodeById: new Map(), sceneTextMetricCalibrationCurrent: () => false, sceneFontFamilyCssValue: value => value,
+    sceneTextMetricScaleX: () => 1, sceneTextMetricLetterSpacingAdjustmentPx: () => 0,
+    sceneDocumentTextMeasureContext: null, applyTextCase: value => value,
+    isComponentMasterNode: () => false, defaultPaintForType: type => ({ type }),
     layerTreeSceneIndexForStoredSibling: i => i, layersUi: { changeLayerDisclosure() {} },
     rewriteClipboardNodeReferences: record => record,
     collectBranchNodeIds(id, ids) {
@@ -74,8 +98,10 @@ function canvas(empty = false) {
       if (node) nodeById.set(id, node); else nodeById.delete(id);
       return true;
     },
-    withRealtimeNodeMirrorSuppressed: run => run(),
-    mirrorNodeMutationBatchToRealtime: changes => events.push(['mirror', changes.length]),
+    suppressRealtimeNodeMirrorDepth: 0,
+    mirrorNodeMutationBatchToRealtime(changes) {
+      if (!env.suppressRealtimeNodeMirrorDepth) events.push(['mirror', changes.length]);
+    },
     structuralMutationFinalize(id) { state.selectedId = id; events.push(['finalize', id]); },
     settleAgentsRenderedDesign: async () => {},
     captureAgentsVisualReview: async selectionId => ({ selectionId, imageDataUrl: 'data:image/jpeg;base64,abc' }),
@@ -220,4 +246,160 @@ test('inconsistent subtree links cannot redirect a branch move into a sibling', 
   assert.deepEqual(h.nodeById.get('sibling'), layer('sibling', 'page'));
   assert.equal(h.nodeById.get('frame').x, 10);
   assert.equal(h.events.length, 0);
+});
+
+test('manual sizes release Fill and Stretch on just the edited axes, explicit Fill takes priority', () => {
+  const h = canvas();
+  Object.assign(h.nodeById.get('frame'), { layoutMode: 'HORIZONTAL', width: 360, height: 180 });
+  Object.assign(h.nodeById.get('child'), { layoutGrow: 1, layoutAlign: 'STRETCH', width: 360, height: 180,
+    variableBindings: [{ field: 'WIDTH' }, { field: 'HEIGHT' }] });
+  assert.equal(h.apply([patch('child', { width: 85 })]).error, '');
+  const child = h.nodeById.get('child');
+  assert.equal(child.width, 85);
+  assert.equal(child.layoutSizingHorizontal, 'FIXED');
+  assert.equal(child.layoutGrow, undefined);
+  assert.equal(child.layoutAlign, 'STRETCH');
+  assert.deepEqual(child.variableBindings, [{ field: 'HEIGHT' }]);
+  assert.equal(h.apply([patch('child', { width: 75, height: 40, layoutSizingHorizontal: 'FILL' })]).error, '');
+  const next = h.nodeById.get('child');
+  assert.deepEqual([next.width, next.height, next.layoutGrow, next.layoutAlign], [360, 40, 1, undefined]);
+  assert.equal(h.localHistory.undo.length, 2);
+});
+
+test('native measurement sizes created text and refreshes font-only edits without changing a fixed box', () => {
+  const h = canvas();
+  const result = h.apply([{ type: 'create_node', parentId: 'frame', ref: 'new:title',
+    payload: JSON.stringify({ type: 'TEXT', text: 'Orbit', textAutoResize: 'WIDTH_AND_HEIGHT', fontSize: 24, lineHeight: 30 }) }]);
+  assert.equal(result.error, '');
+  const id = result.created[0].id;
+  const title = h.nodeById.get(id);
+  assert.deepEqual([title.width, title.height, title.localWidth, title.localHeight], [61, 30, 61, 30]);
+  Object.assign(title, { letterSpacingUnit: 'PERCENT', variableBindings: [{ field: 'FONT_SIZE' }, { field: 'LETTER_SPACING' }] });
+  assert.equal(h.apply([patch(id, { fontSize: 40, letterSpacing: 2, lineHeight: 50 })]).error, '');
+  const bigger = h.nodeById.get(id);
+  assert.deepEqual([bigger.width, bigger.height, bigger.letterSpacingUnit], [109, 50, 'PIXELS']);
+  assert.equal(bigger.variableBindings?.length || 0, 0);
+  assert.equal(h.apply([patch(id, { width: 160, height: 70, text: 'Type' })]).error, '');
+  assert.deepEqual([h.nodeById.get(id).width, h.nodeById.get(id).height, h.nodeById.get(id).textAutoResize], [160, 70, 'NONE']);
+});
+
+test('paint and clipping leave authored child positions alone and avoid a layout pass', () => {
+  const h = canvas();
+  Object.assign(h.nodeById.get('frame'), { layoutMode: 'HORIZONTAL', primaryAxisAlignItems: 'MIN' });
+  let calls = 0;
+  h.env.computeAutoLayoutReflow = options => { calls++; return computeAutoLayoutReflow(options); };
+  assert.equal(h.apply([patch('frame', { clipsContent: true }), patch('child', { fill: '#ffaa55' })]).error, '');
+  assert.equal(calls, 0);
+  assert.equal(h.nodeById.get('child').x, 38);
+  assert.equal(h.nodeById.get('frame').clipsContent, true);
+});
+
+test('nested Hug layout resolves inside out with one hierarchy snapshot and one undo', () => {
+  const h = canvas();
+  for (const id of ['frame', 'child']) Object.assign(h.nodeById.get(id), {
+    layoutMode: 'HORIZONTAL', layoutSizingHorizontal: 'HUG', paddingLeft: 4, paddingRight: 4,
+    primaryAxisAlignItems: 'MIN', counterAxisAlignItems: 'MIN',
+  });
+  let snapshots = 0;
+  h.env.createSceneHierarchyModel = options => { snapshots++; return createSceneHierarchyModel(options); };
+  const result = h.apply([{ type: 'create_node', parentId: 'child', ref: 'new:button',
+    payload: JSON.stringify({ type: 'RECTANGLE', width: 40, height: 16 }) }]);
+  assert.equal(result.error, '');
+  assert.equal(h.nodeById.get('child').width, 48);
+  assert.equal(h.nodeById.get('frame').width, 56);
+  assert.equal(snapshots, 1);
+  assert.equal(h.localHistory.undo.length, 1);
+});
+
+test('flow conflicts roll back the batch, while absolute children and new flow layers can be placed', () => {
+  const h = canvas();
+  Object.assign(h.nodeById.get('frame'), { layoutMode: 'HORIZONTAL', primaryAxisAlignItems: 'MIN' });
+  const result = h.apply([patch('frame', { name: 'changed' }), patch('child', { x: 150 })]);
+  assert.match(result.error, /Operation 2: Auto layout controls child.x/);
+  assert.equal(h.nodeById.get('frame').name, 'frame');
+  assert.equal(h.nodeById.get('child').x, 38);
+  assert.equal(h.localHistory.undo.length, 0);
+  assert.deepEqual(h.events, []);
+  h.nodeById.get('child').layoutPositioning = 'ABSOLUTE';
+  const next = h.apply([patch('child', { x: 150 }), create('new:flow', 'frame')]);
+  assert.equal(next.error, '');
+  assert.equal(h.nodeById.get('child').x, 150);
+  assert.equal(h.nodeById.get(next.created[0].id).x, 10);
+});
+
+test('native numeric spacing replaces automatic distribution and all spacing aliases', () => {
+  const h = canvas();
+  Object.assign(h.nodeById.get('frame'), { layoutMode: 'HORIZONTAL', width: 600, primaryAxisAlignItems: 'SPACE_BETWEEN',
+    primaryAxisAlignment: 'SPACE_BETWEEN', stackSpacing: 30, variableBindings: [{ field: 'STACK_SPACING' }] });
+  const result = h.apply([patch('frame', { itemSpacing: 12 }), create('new:flow', 'frame')]);
+  assert.equal(result.error, '');
+  const parent = h.nodeById.get('frame');
+  assert.deepEqual([parent.itemSpacing, parent.primaryAxisSpacing, parent.stackSpacing], [12, 12, 12]);
+  assert.equal(parent.primaryAxisAlignItems, 'MIN');
+  assert.equal(parent.variableBindings, undefined);
+  assert.equal(h.nodeById.get(result.created[0].id).x, 142);
+});
+
+test('unconstrained new text hugs content, width-only creation wraps and equal spacing remains a no-op', () => {
+  const h = canvas();
+  h.nodeById.get('frame').itemSpacing = 8;
+  assert.equal(h.apply([patch('frame', { itemSpacing: 8 })]).unchanged, 1);
+  const title = { type: 'TEXT', text: 'Orbit', fontSize: 24 };
+  const result = h.apply([title, { ...title, width: 65, text: 'Orbit Orbit' }].map((payload, i) => ({
+    type: 'create_node', ref: 'new:title' + i, parentId: 'frame', payload: JSON.stringify(payload),
+  })));
+  assert.equal(result.error, '');
+  const [unconstrained, wrapped] = result.created.map(({ id }) => h.nodeById.get(id));
+  assert.deepEqual([unconstrained.width, unconstrained.height, unconstrained.textAutoResize], [61, 30, 'WIDTH_AND_HEIGHT']);
+  assert.deepEqual([wrapped.width, wrapped.height, wrapped.textAutoResize], [65, 60, 'HEIGHT']);
+  assert.equal(h.localHistory.undo.length, 1);
+});
+
+test('image replacement still publishes in an auto-layout frame without reflowing siblings', async () => {
+  const h = canvas();
+  h.nodeById.get('frame').layoutMode = 'HORIZONTAL';
+  Object.assign(h.nodeById.get('child'), {
+    fills: [{ type: 'SOLID', color: '#ccc' }], fillStyleRef: { nodeId: 'surface' }, fillStyleName: 'Surface',
+  });
+  const fill = { type: 'IMAGE', dataUrl: 'data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==' };
+  const actions = [patch('child', { fill })];
+  const imageFills = await prepareAgentImageFills(actions, async () => ({ width: 1, height: 1 }));
+  const result = h.api.applyOperations(actions, h.expectedContext, { imageFills });
+  assert.equal(result.error, '');
+  assert.equal(h.nodeById.get('child').fills[0].imageUrl, fill.dataUrl);
+  assert.equal(h.nodeById.get('child').fillStyleRef, null);
+  assert.equal(h.nodeById.get('child').fillStyleName, '');
+  assert.equal(h.nodeById.get('child').x, 38);
+  assert.deepEqual(h.events, [['mirror', 1], ['finalize', 'frame']]);
+});
+
+test('paint and effect overrides survive style rehydration, untouched links and undo remain intact', () => {
+  const rehydrate = Function('styleNodeByRef', [
+    'clonePaint', 'clonePaintList', 'cloneEffectList', 'styleRefLookupKey', 'resolveStyleNode',
+    'resolvePaintStyleRef', 'resolveEffectStyleRef', 'applyNodeStyleRefs',
+  ].map(name => viewerFunctionSource(source, name)).join('\n') + '\nreturn applyNodeStyleRefs;')(new Map([
+    ['surface', { name: 'Surface', fills: [{ type: 'SOLID', color: '#000' }] }],
+    ['border', { name: 'Border', strokes: [{ type: 'SOLID', color: '#abc' }] }],
+    ['depth', { name: 'Depth', effects: [{ type: 'LAYER_BLUR', radius: 2 }] }],
+  ]));
+  for (const [field, value] of [
+    ['fill', '#aabbcc'], ['fills', ['#fff', '#111']], ['stroke', '#eeddcc'], ['strokes', []],
+    ['effects', [{ type: 'DROP_SHADOW', radius: 4 }]], ['effects', []],
+  ]) {
+    const h = canvas();
+    const linked = rehydrate(Object.assign(h.nodeById.get('child'), {
+      fillStyleRef: { nodeId: 'surface' }, strokeStyleRef: { nodeId: 'border' }, effectStyleRef: { nodeId: 'depth' },
+    }));
+    assert.equal(h.apply([patch('child', { [field]: value })]).error, '');
+    const next = h.nodeById.get('child');
+    const restored = rehydrate(cloneNodeRecord(next));
+    for (const key of ['fill', 'stroke', 'effect']) {
+      const changed = field.startsWith(key);
+      assert.deepEqual(restored[key + 'StyleRef'], changed ? null : linked[key + 'StyleRef']);
+      assert.equal(restored[key + 'StyleName'], changed ? '' : linked[key + 'StyleName']);
+      assert.deepEqual(restored[key + 's'], next[key + 's']);
+    }
+    h.restoreLocalHistorySnapshot(h.localHistory.undo[0]);
+    assert.deepEqual(h.nodeById.get('child'), linked);
+  }
 });

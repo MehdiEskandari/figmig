@@ -25,6 +25,16 @@ function harness() {
   return { c, assets, background, icon };
 }
 
+test('inline image fills never get a second pass over foreground text or buttons', () => {
+  const { c } = harness();
+  c.sceneDocumentAssetRecord = () => assert.fail('an inline photo should not allocate an asset record');
+  for (const format of ['jpeg', 'png', 'webp', 'gif']) {
+    const photo = { fills: [{ type: 'IMAGE', href: `data:image/${format};base64,AAAA` }] };
+    assert.equal(c.sceneDocumentEntryNeedsSupplementalImage(photo), false);
+    assert.equal(c.sceneDocumentSupplementalImageEntriesForRaster([photo]).length, 0);
+  }
+});
+
 test('a stale snapshot list cannot repaint an embedded background over later SVG layers', () => {
   const { c, assets, background } = harness();
   const snapshotEntries = [background];

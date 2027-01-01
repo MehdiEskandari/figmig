@@ -5,6 +5,18 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
 import { createFigmigMcpServer } from './mcp-server.mjs';
+import { normalizeMcpOperations } from './mcp-operations.mjs';
+
+test('only embedded raster fills get the extra wire budget, shared by the batch', () => {
+  const patch = fields => ({ type: 'patch_node', targetId: 'item', payload: JSON.stringify(fields) });
+  const image = bytes => patch({ fill: { type: 'IMAGE', dataUrl: 'data:image/jpeg;base64,' + Buffer.alloc(bytes).toString('base64') } });
+  const valid = [image(700 * 1024)];
+  assert.deepEqual(normalizeMcpOperations(valid, 'item'), valid);
+  assert.throws(() => normalizeMcpOperations([image(350 * 1024), image(350 * 1024 + 1)], 'item'), /700 KiB/);
+  assert.throws(() => normalizeMcpOperations(Array(9).fill(image(3)), 'item'), /eight images/);
+  assert.throws(() => normalizeMcpOperations([patch({ fill: { type: 'IMAGE', dataUrl: 'https:\/\/example.org/a.png' } })], 'item'), /base64/);
+  assert.throws(() => normalizeMcpOperations([patch({ name: 'x'.repeat(100001) })], 'item'), /100,000/);
+});
 
 test('Figmig MCP exposes context, rendered evidence, and bounded write tools', async (t) => {
   const fetchImpl = async () => ({

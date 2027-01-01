@@ -1,3 +1,5 @@
+import { isAgentImageFill, MAX_AGENT_IMAGE_PAYLOAD, preparedImageFill } from './agent-image-paint.js';
+
 // Validate the entire wire batch before asking the native editor for a history
 // snapshot. Selection context may contain siblings for reference, never access.
 const containers = new Set(['FRAME', 'GROUP', 'SECTION', 'SYMBOL', 'COMPONENT', 'COMPONENT_SET']);
@@ -47,6 +49,7 @@ function paint(value) {
     && optional(value.opacity, n => within(n, 0, 1)) && optional(value.visible, v => typeof v === 'boolean')
     && optional(value.blendMode, mode);
 }
+function fill(value) { return paint(value) || isAgentImageFill(value); }
 function effect(value) {
   if (!object(value) || !['DROP_SHADOW', 'INNER_SHADOW', 'LAYER_BLUR', 'BACKGROUND_BLUR'].includes(String(value.type).toUpperCase())) return false;
   if (!Object.keys(value).every(key => ['type', 'radius', 'spread', 'offsetX', 'offsetY', 'offset', 'color', 'visible', 'blendMode'].includes(key))) return false;
@@ -65,9 +68,10 @@ function valid(key, value) {
     case 'fontWeight': return string(value, 100) || within(value, 1, 1000);
     case 'visible': case 'locked': case 'clipsContent': return typeof value === 'boolean';
     case 'blendMode': return mode(value);
-    case 'fill': case 'stroke': return paint(value);
+    case 'fill': return fill(value);
+    case 'stroke': return paint(value);
     case 'fills': case 'strokes': case 'effects':
-      return Array.isArray(value) && value.length <= 8 && value.every(key === 'effects' ? effect : paint);
+      return Array.isArray(value) && value.length <= 8 && value.every(key === 'effects' ? effect : key === 'fills' ? fill : paint);
     default: return false;
   }
 }
@@ -94,15 +98,17 @@ function readPayload(action) {
   if (simple.has(action.type)) return shorthand(action);
   const raw = action.payload;
   if (raw === undefined || raw === '') return {};
-  if (typeof raw !== 'string' || raw.length > 100000) throw new Error('Expected a bounded JSON object as payload.');
-  try {
-    const value = JSON.parse(raw);
-    if (object(value)) return value;
-  } catch { /* Report the operation index instead of echoing arbitrary data. */ }
-  throw new Error('Malformed payload. Supply a JSON object.');
+  if (typeof raw !== 'string' || raw.length > MAX_AGENT_IMAGE_PAYLOAD) throw new Error('Expected a bounded JSON object as payload.');
+  let value;
+  try { value = JSON.parse(raw); } catch { /* Do not echo raw image or layer contents. */ }
+  if (!object(value)) throw new Error('Malformed payload. Supply a JSON object.');
+  const fills = Array.isArray(value.fills) ? value.fills.slice(0, 8) : [value.fill];
+  const imageChars = fills.reduce((n, item) => n + (isAgentImageFill(item) ? item.dataUrl.length : 0), 0);
+  if (raw.length - imageChars > 100_000) throw new Error('Layer properties exceed 100,000 characters.');
+  return value;
 }
 
-export function prepareAgentsOperations(actions, { rootId, pageId, nodeById, isLocked, createOnEmptyPage = false }) {
+export function prepareAgentsOperations(actions, { rootId, pageId, nodeById, isLocked, createOnEmptyPage = false, imageFills }) {
   if (!Array.isArray(actions) || !actions.length || actions.length > 96)
     throw new Error('Supply between 1 and 96 operations.');
   const staged = new Map(), writes = new Map(), deleted = new Set();
@@ -156,6 +162,8 @@ export function prepareAgentsOperations(actions, { rootId, pageId, nodeById, isL
       for (const [key, value] of Object.entries(payload)) {
         if (key === 'type' && create && typeof value === 'string') continue;
         if (!valid(key, value)) throw new Error('Unsupported or invalid field: ' + key);
+        if (key === 'fill') payload.fill = preparedImageFill(value, action.type, nodeType, imageFills);
+        if (key === 'fills') payload.fills = value.map(item => preparedImageFill(item, action.type, nodeType, imageFills));
         if (textFields.has(key) && nodeType !== 'TEXT') throw new Error(key + ' requires a text layer.');
         const field = key === 'fill' || key === 'stroke' ? key + 's' : key;
         if (type === 'patch_node' && fields.has(field)) throw new Error('Repeated patch for ' + targetId + '.' + field);

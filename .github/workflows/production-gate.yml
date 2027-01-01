@@ -1,9 +1,6 @@
 name: Production gate
 
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -79,13 +76,15 @@ jobs:
             -e MINIO_ROOT_USER="$AWS_ACCESS_KEY_ID" \
             -e MINIO_ROOT_PASSWORD="$AWS_SECRET_ACCESS_KEY" \
             -p 127.0.0.1:9000:9000 \
-            minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e \
+            --health-cmd 'mc ready local' --health-interval 2s --health-timeout 3s --health-retries 30 \
+            ghcr.io/coollabsio/minio@sha256:69b55a1c1c5dc285ce04db96689f5b2102317fc77a50680a1874ca6efd1c87f9 \
             server /data
           for attempt in $(seq 1 60); do
-            if docker exec figmig-ci-minio curl -fsS http://127.0.0.1:9000/minio/health/live; then
-              exit 0
-            fi
-            sleep 1
+            case "$(docker inspect --format '{{.State.Status}} {{.State.Health.Status}}' figmig-ci-minio)" in
+              "running healthy") exit 0 ;;
+              "running starting") sleep 1 ;;
+              *) break ;;
+            esac
           done
           docker logs figmig-ci-minio
           exit 1

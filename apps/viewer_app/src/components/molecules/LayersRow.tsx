@@ -1,5 +1,5 @@
 import type { CSSProperties, DragEvent } from 'react';
-import { useStore } from 'zustand';
+import { useLayerRow } from '../../features/layers/useLayerRow';
 import { layersStore as store } from '../../features/layers/store';
 import { layerRowClasses } from '../../features/layers/policy';
 import type { LayerRowRect } from '../../features/layers/types';
@@ -36,10 +36,7 @@ export function layersRowRects(root: Element, y: number, target?: EventTarget | 
   return previous ? [previous] : [];
 }
 export function LayersRow({id}:{id:string}) {
-  const row=useStore(store,state=>state.rows.get(id));
-  const rename=useStore(store,state=>state.rename?.id===id?state.rename:null);
-  const dragSource=useStore(store,state=>state.drag?.id===id);
-  const drop=useStore(store,state=>state.drag?.target?.rowId===id?state.drag.target:null);
+  const { row, rename, dragSource, drop } = useLayerRow(id);
   if(!row)return null;
   const pointer=(event:DragEvent)=>({x:event.clientX,y:event.clientY});
   return <div className={layerRowClasses(row,!!rename,dragSource,drop||undefined)} role="row" aria-level={row.depth} aria-selected={row.selected} aria-expanded={row.hasChildren?row.expanded:undefined} aria-description={row.description} data-immediate-presentation-revision={row.presentationRevision} tabIndex={row.tabIndex} data-depth={row.depth} data-node-id={row.id} draggable={row.canDrag&&!rename?true:undefined} style={drop?{'--layer-drop-depth':drop.depth} as CSSProperties:undefined}

@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { createAgentClient } from './mcp-client.mjs';
 import { operationsSchema, operationTypes, normalizeMcpOperations } from './mcp-operations.mjs';
 
-const version = '0.3.0';
+const version = '0.4.0';
 const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const id = z.string().trim().min(1).max(300);
 const clientId = z.string().trim().min(1).max(200).describe('Viewer id from figmig_list_viewers or figmig_get_context.');
@@ -207,8 +207,14 @@ export function createFigmigMcpServer(options = {}) {
       version, context: ['file', 'fileId', 'revision', 'page', 'selection', 'scene'],
       reads: ['metadata', 'search', 'context', 'variables'], languages,
       images: { formats: ['png', 'jpeg'], maxSide: 2048 }, maxNodesPerRead: 100,
+      imageFills: {
+        operations: ['create_node', 'patch_node'], formats: ['jpeg', 'png', 'webp'], scaleModes: ['FILL', 'FIT'],
+        maxCount: 8, maxTotalBytes: 700 * 1024, maxTotalPixels: 16 * 1024 * 1024, maxSide: 8192,
+      },
       examples: {
         selection: [{ type: 'set_opacity', value: 0.9 }],
+        photo: [{ type: 'patch_node', targetId: '<rectangle id>',
+          payload: { fill: { type: 'IMAGE', dataUrl: 'data:image/jpeg;base64,<encoded bytes>', scaleMode: 'FILL' } } }],
         subtree: [
           { type: 'create_node', ref: 'new:card', parentId: '<selected frame id>', payload: { type: 'FRAME', width: 320, height: 160 } },
           { type: 'create_node', ref: 'new:title', parentId: 'new:card', payload: { type: 'TEXT', text: 'Title', fontSize: 24 } },

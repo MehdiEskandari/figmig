@@ -224,10 +224,26 @@ for local use and CI.
 
 ## CI
 
-`.github/workflows/production-gate.yml` runs on pull requests, pushes to
-`main`, and manual dispatch. It first runs source tests, then calls the same
-`scripts/production/production-gate.sh` used locally. Evidence is uploaded even
-when the job fails.
+`Editor checks` (`.github/workflows/editor.yml`) runs on pull requests, pushes
+to `main`, and manual dispatch. It builds the frontend workspaces and tests
+authentication, file management, agents, MCP and the editor. The editor unit
+runner reports skipped local design fixtures and the browser-only portal suite.
+If the MCP bundle differs from its source, run `npm run build:figmig-codex-plugin`
+and commit the updated bundle with the source change.
+
+The disposable gate and its Compose stack pin the [Coollabs build of MinIO](https://github.com/coollabsio/minio/pkgs/container/minio)
+by its multi-platform digest for Linux AMD64 and ARM64. This third-party build
+uses `RELEASE.2025-10-15T17-29-55Z`, which includes the
+[restricted-session security fix](https://github.com/minio/minio/security/advisories/GHSA-jjjj-jwhf-8rgr).
+Docker runs `mc ready local` with a three-second timeout. The same image
+supplies `mc` for bucket initialization. Keep this frozen release isolated
+to testing and use a maintained object store for live deployments.
+
+Before a release, open **Actions → Production gate → Run workflow** and choose
+the release ref. This manual workflow (`.github/workflows/production-gate.yml`)
+runs the source and backend integration tests, then calls the same
+`scripts/production/production-gate.sh` used locally. The runtime job attempts
+to upload evidence even if the gate fails.
 
 Do not duplicate release logic in the workflow. Change the scripts or Compose
 definition so local and CI behavior remain identical.

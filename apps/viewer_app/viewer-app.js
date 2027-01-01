@@ -52,6 +52,7 @@ import { createSelectionHeaderPresentation } from './viewer-app/selection-header
 import { createSelectionHeaderNativeAdapter } from './viewer-app/selection-header-native-adapter.js';
 import { createBranchingReactAdapter } from './viewer-app/branching-react-adapter.js';
 import { createFileNamePersistence } from './viewer-app/file-name-persistence.js';
+import { createLocalSceneOverflow } from './viewer-app/local-scene-overflow.js';
 import { createMissingFontsReactAdapter, createMissingFontsSnapshot } from './viewer-app/missing-fonts-react-adapter.js';
 import { createFileHeaderController } from './viewer-app/file-header-controller.js';
 import { createVersionHistoryReactAdapter } from './viewer-app/version-history-react-adapter.js';
@@ -1003,6 +1004,7 @@ import { createAgentsWorkspaceReactAdapter } from './viewer-app/agents-workspace
 import { readAgentDesign } from './viewer-app/agent-design-reader.js';
 import { createAgentsPromptRunner } from './viewer-app/agents-prompt-controller.js';
 import { createAgentsHistorySession } from './viewer-app/agents-history-session.js';
+import { prepareAgentImageFills, agentImagePaint } from './viewer-app/agent-image-paint.js';
 import { prepareAgentsOperations } from './viewer-app/agents-operation-plan.js';
 import { createMakeSourceTracker } from './viewer-app/make-source-tracker.js';
 import { createMakeVariableDependencies } from './viewer-app/make-variable-dependencies.js';
@@ -1433,6 +1435,13 @@ async function bootstrapViewer(data, viewerContext = {}) {
       'bootstrapPageNormalizeDuration',
       () => (data.pages || []).map((page) => prototypePageWithNormalizedDeviceSettings(page)),
     );
+    // Overlap the overflow lookup with bootstrap, before the document is
+    // exposed for editing. Normal profiles only need a database catalog check.
+    const localSceneOverflow = createLocalSceneOverflow(window, buildPersistenceKey());
+    let localSceneOverflowRead = localScenePersistenceDisabled() ? null
+      : localSceneOverflow.read().catch(error => ({ error }));
+    let indexedSceneCandidate = null;
+    let savingToIndexedScene = false;
     const nodes = data.nodes || [];
     const decodedTextGlyphPathById = data.glyphPaths && typeof data.glyphPaths === 'object'
       ? data.glyphPaths
@@ -22438,7 +22447,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
           return false;
         }
         const href = sceneDocumentImageHref(paint);
-        if (!href) {
+        // Inline photos already belong to the SVG in document order. They
+        // never enter the asset loader, so a fallback would cover siblings.
+        if (!href || /^data:image\//i.test(href)) {
           return false;
         }
         const assetRecord = sceneDocumentAssetRecord(href);
@@ -29765,6 +29776,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
           label: 'Local save issue',
           tone: 'danger',
         };
+      }
+      if (state.localSceneStatus === 'saving') {
+        return { label: 'Saving locally…', tone: 'info' };
       }
       if (state.localSceneStatus === 'session') {
         return {
@@ -40609,7 +40623,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       } catch (_error) {
         return 0;
       }
-      if (!currentRecord) {
+      if (!currentRecord || currentRecord === 'null') {
         return 0;
       }
       const prefix = 'figma-viewer:local-scene:';
@@ -40622,6 +40636,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
             !key ||
             key === state.persistenceKey ||
             !key.startsWith(prefix) ||
+            key.startsWith(prefix + 'document:') ||
             (!key.includes(documentId) && !key.includes(encodedDocumentId))
           ) {
             continue;
@@ -40653,45 +40668,45 @@ async function bootstrapViewer(data, viewerContext = {}) {
     }
 
     function writeLocalSceneStorage(serialized) {
-      let localError = null;
-      try {
-        window.localStorage.setItem(state.persistenceKey, serialized);
-      } catch (error) {
-        localError = error;
-      }
-      if (localError && localSceneStorageQuotaExceeded(localError)) {
-        const removed = pruneLegacyDocumentPersistenceKeys();
-        if (removed > 0) {
+      const key = state.persistenceKey;
+      if (!savingToIndexedScene) {
+        try {
           try {
-            window.localStorage.setItem(state.persistenceKey, serialized);
-            localError = null;
-          } catch (retryError) {
-            localError = retryError;
+            window.localStorage.setItem(key, serialized);
+          } catch (error) {
+            if (!localSceneStorageQuotaExceeded(error) || !pruneLegacyDocumentPersistenceKeys()) throw error;
+            window.localStorage.setItem(key, serialized);
           }
+          try { window.sessionStorage?.removeItem(key); } catch { /* Optional recovery copy. */ }
+          pruneLegacyDocumentPersistenceKeys();
+          return 'local';
+        } catch {
+          // Don't retry the failed synchronous write on every edit of a large scene.
+          savingToIndexedScene = true;
         }
       }
-      if (!localError) {
-        try {
-          window.sessionStorage?.removeItem(state.persistenceKey);
-        } catch (_error) {
+      let sessionSaved = false;
+      try {
+        window.sessionStorage.setItem(key, serialized);
+        sessionSaved = true;
+      } catch { /* A large scene can exceed both Web Storage quotas. */ }
+      localSceneOverflow.save(serialized, error => {
+        if (state.persistenceKey !== key) return;
+        if (error) {
+          savingToIndexedScene = false;
+          state.localSceneStatus = sessionSaved ? 'session' : 'error';
+          recordLocalScenePersistenceFailure(sessionSaved ? 'durable save; session fallback active' : 'save', error);
+        } else {
+          try {
+            if (window.sessionStorage?.getItem(key) === serialized) window.sessionStorage.removeItem(key);
+          } catch { /* Optional recovery copy. */ }
+          localScenePersistenceError = null;
+          state.localSceneStatus = localSceneItemCount() ? 'saved' : 'empty';
         }
-        pruneLegacyDocumentPersistenceKeys();
-        return 'local';
-      }
-      if (typeof window.sessionStorage !== 'undefined') {
-        try {
-          window.sessionStorage.setItem(state.persistenceKey, serialized);
-          recordLocalScenePersistenceFailure('local save; session fallback active', localError);
-          return 'session';
-        } catch (sessionError) {
-          const combinedError = new Error(
-            `${localError?.message || localError}; session fallback failed: ${sessionError?.message || sessionError}`,
-          );
-          combinedError.name = sessionError?.name || localError?.name || 'StorageError';
-          throw combinedError;
-        }
-      }
-      throw localError;
+        if (quickToolbarPresentationReady) toolbarUi.publish();
+        publishLocalScenePersistenceAuditSnapshot();
+      });
+      return 'saving';
     }
 
     function readLocalSceneStorageCandidate(storage, tier) {
@@ -41319,7 +41334,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         state.localSceneStatus = localSceneItemCount() ? 'restored' : 'empty';
         return;
       }
-      if (!state.persistenceKey || typeof window.localStorage === 'undefined') {
+      if (!state.persistenceKey) {
         return;
       }
       try {
@@ -41356,7 +41371,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
           : [];
         const payload = {
           version: 4,
-          updatedAt: Date.now(),
+          updatedAt: localSceneOverflow.nextTimestamp(),
           fileName: data.meta?.file_name || '',
           comments: state.comments,
           localObjects: state.localObjects,
@@ -41392,9 +41407,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
           localScenePersistenceError = null;
         }
         state.persistedDocumentChangeCount = shouldPersistDocumentState ? persistedDocumentChangeCount(documentState) : 0;
-        state.localSceneStatus = localSceneItemCount()
-          ? (persistenceTier === 'session' ? 'session' : 'saved')
-          : 'empty';
+        state.localSceneStatus = persistenceTier === 'saving' ? 'saving' : localSceneItemCount() ? 'saved' : 'empty';
         state.restoredSceneItemCount = 0;
         publishLocalScenePersistenceAuditSnapshot();
       } catch (error) {
@@ -41620,12 +41633,13 @@ async function bootstrapViewer(data, viewerContext = {}) {
         state.restoredSceneItemCount = 0;
         return;
       }
-      if (!state.persistenceKey || typeof window.localStorage === 'undefined') {
+      if (!state.persistenceKey) {
         return;
       }
       try {
         const candidates = [];
-        let readError = null;
+        let readError = indexedSceneCandidate?.error || null;
+        if (indexedSceneCandidate?.parsed) candidates.push(indexedSceneCandidate);
         let restorePhaseStartedAt = restoreAuditDetailed ? performance.now() : 0;
         const manifestEditorState = data.figmigEditorState;
         if (
@@ -41657,11 +41671,13 @@ async function bootstrapViewer(data, viewerContext = {}) {
           restoreAuditMark('bootstrapLocalSceneRestoreDuration', restoreAuditStartedAt);
           return;
         }
+        const priority = { indexed: 3, local: 2, session: 1, manifest: 0 };
         candidates.sort((left, right) => (
-          right.updatedAt - left.updatedAt ||
-          (left.tier === 'local' ? -1 : 1)
+          right.updatedAt - left.updatedAt || priority[right.tier] - priority[left.tier]
         ));
         const restoredCandidate = candidates[0];
+        localSceneOverflow.observe(restoredCandidate.updatedAt);
+        savingToIndexedScene = restoredCandidate.tier === 'indexed';
         const parsed = restoredCandidate.parsed;
         if (restoreAuditDetailed) {
           window.FigmaViewerLoadingAuditMark?.(
@@ -41749,6 +41765,14 @@ async function bootstrapViewer(data, viewerContext = {}) {
         state.localSceneStatus = state.restoredSceneItemCount ? 'restored' : 'empty';
         if (restoredCandidate.tier === 'local') {
           pruneLegacyDocumentPersistenceKeys();
+        } else if (restoredCandidate.tier === 'indexed' && candidates.some(item => item.tier === 'session')) {
+          // A reload between transaction completion and its callback can
+          // leave a redundant session copy. It must not outlive a reset.
+          try { window.sessionStorage.removeItem(state.persistenceKey); } catch { /* Optional recovery copy. */ }
+        } else if (restoredCandidate.tier === 'session' && parsed.version === 4) {
+          // A reload can interrupt a pending transaction. Promote the recovery
+          // copy without waiting for another edit or changing its timestamp.
+          if (writeLocalSceneStorage(JSON.stringify(parsed)) === 'saving') state.localSceneStatus = 'saving';
         }
         restoreAuditMark('bootstrapLocalSceneRestoreDuration', restoreAuditStartedAt);
       } catch (error) {
@@ -71287,6 +71311,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
     function agentsProfessionalPaint(value, fallbackColor = 'rgba(255,255,255,1)') {
       const source = typeof value === 'string' ? { color: value } : value;
       if (!source || typeof source !== 'object' || Array.isArray(source)) return null;
+      if (source.type === 'IMAGE') return agentImagePaint(source);
       const color = utils.parseColorString(String(source.color || fallbackColor), null);
       if (!color) return null;
       return {
@@ -71347,6 +71372,15 @@ async function bootstrapViewer(data, viewerContext = {}) {
         draft = resizeAffineRecordDimensions(draft, size, { minSize: 0.01, roundMetric })
           || normalizedNativeToolGeometryNode({ ...draft, ...size, localWidth: size.width, localHeight: size.height },
             { syncTransform: false });
+        // A numeric canvas resize fixes only the changed axes. Otherwise Grow
+        // or Stretch silently restores the previous size in the next reflow.
+        draft = materializeCanvasResizeFixedSizing(node, draft, nodeById.get(node.parentId));
+        for (const axis of ['width', 'height']) {
+          if (draft[axis] !== node[axis]) draft = nodeWithoutLayoutVariableBindings(draft, axis);
+        }
+        if (isTextDesignSelection(draft) && !['NONE', 'TRUNCATE'].includes(node.textAutoResize)) {
+          draft.textAutoResize = height > 0 ? 'NONE' : 'HEIGHT';
+        }
       }
       const rotation = agentsProfessionalFinite(payload.rotation, null, 360_000);
       const rotated = rotation !== null && rotation !== (Number(node.rotation) || 0);
@@ -71361,28 +71395,28 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (payload.fill !== undefined) {
         const fill = agentsProfessionalPaint(payload.fill, 'rgba(255,255,255,1)');
         if (fill) {
-          draft.fills = [fill];
+          draft = nodeWithDetachedPaintStyle(draft, 'fills', [fill]);
           draft.fill = fill.color;
         }
       }
       if (Array.isArray(payload.fills)) {
         const fills = payload.fills.slice(0, 8).map((paint) => agentsProfessionalPaint(paint)).filter(Boolean);
         if (fills.length || payload.fills.length === 0) {
-          draft.fills = fills;
+          draft = nodeWithDetachedPaintStyle(draft, 'fills', fills);
           draft.fill = fills[0]?.color || 'transparent';
         }
       }
       if (payload.stroke !== undefined) {
         const stroke = agentsProfessionalPaint(payload.stroke, 'rgba(0,0,0,1)');
         if (stroke) {
-          draft.strokes = [stroke];
+          draft = nodeWithDetachedPaintStyle(draft, 'strokes', [stroke]);
           draft.stroke = stroke.color;
         }
       }
       if (Array.isArray(payload.strokes)) {
         const strokes = payload.strokes.slice(0, 8).map((paint) => agentsProfessionalPaint(paint, 'rgba(0,0,0,1)')).filter(Boolean);
         if (strokes.length || payload.strokes.length === 0) {
-          draft.strokes = strokes;
+          draft = nodeWithDetachedPaintStyle(draft, 'strokes', strokes);
           draft.stroke = strokes[0]?.color || 'none';
         }
       }
@@ -71393,6 +71427,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       if (Array.isArray(payload.effects)) {
         draft.effects = payload.effects.slice(0, 8).map(agentsProfessionalEffect).filter(Boolean);
+        if (draft.effectStyleRef || draft.effectStyleName) {
+          draft.effectStyleRef = null;
+          draft.effectStyleName = '';
+        }
       }
 
       const layoutMode = typeof payload.layoutMode === 'string' ? payload.layoutMode.toUpperCase() : null;
@@ -71401,13 +71439,28 @@ async function bootstrapViewer(data, viewerContext = {}) {
         draft.stackMode = draft.layoutMode;
       }
       if (typeof payload.layoutWrap === 'string') draft.layoutWrap = payload.layoutWrap.toUpperCase().slice(0, 80);
+      const mode = explicitAutoLayoutMode(draft);
+      for (const field of ['itemSpacing', 'counterAxisSpacing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']) {
+        const numeric = agentsProfessionalFinite(payload[field], null, 100_000);
+        if (numeric === null) continue;
+        const property = mode === 'GRID' && field === 'itemSpacing' ? 'gridColumnGap'
+          : mode === 'GRID' && field === 'counterAxisSpacing' ? 'gridRowGap' : field;
+        const automatic = (field === 'itemSpacing' && ['SPACE_BETWEEN', 'SPACE_EVENLY'].includes(
+          draft.primaryAxisAlignItems || draft.primaryAxisAlignment))
+          || (field === 'counterAxisSpacing' && (draft.counterAxisAlignContent || draft.alignContent) === 'SPACE_BETWEEN');
+        if (numeric !== draft[property] || automatic) {
+          draft = nodeWithDetachedLayoutNumericValue(draft, property, Math.max(numeric, 0));
+        }
+      }
+      // Explicit sizing always wins over a numeric size supplied in the same patch.
+      for (const [axis, field] of [['width', 'layoutSizingHorizontal'], ['height', 'layoutSizingVertical']]) {
+        const primary = axis === (mode === 'VERTICAL' ? 'height' : 'width');
+        const sizing = payload[field] ?? (mode && payload[primary ? 'primaryAxisSizingMode' : 'counterAxisSizingMode']);
+        if (sizing) draft = setNodeLayoutSizing(draft, axis, sizing);
+      }
       if (typeof payload.primaryAxisAlignItems === 'string') draft.primaryAxisAlignItems = payload.primaryAxisAlignItems.toUpperCase().slice(0, 80);
       if (typeof payload.counterAxisAlignItems === 'string') draft.counterAxisAlignItems = payload.counterAxisAlignItems.toUpperCase().slice(0, 80);
-      ['itemSpacing', 'counterAxisSpacing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'].forEach((field) => {
-        const numeric = agentsProfessionalFinite(payload[field], null, 100_000);
-        if (numeric !== null) draft[field] = Math.max(numeric, 0);
-      });
-      ['layoutSizingHorizontal', 'layoutSizingVertical', 'primaryAxisSizingMode', 'counterAxisSizingMode', 'layoutAlign', 'textAutoResize'].forEach((field) => {
+      ['primaryAxisSizingMode', 'counterAxisSizingMode', 'layoutAlign', 'textAutoResize'].forEach((field) => {
         if (typeof payload[field] === 'string') draft[field] = payload[field].toUpperCase().slice(0, 80);
       });
       const layoutGrow = agentsProfessionalFinite(payload.layoutGrow, null, 1_000);
@@ -71415,17 +71468,20 @@ async function bootstrapViewer(data, viewerContext = {}) {
 
       if (isTextDesignSelection(draft)) {
         if (typeof payload.fontFamily === 'string' && payload.fontFamily.trim()) draft.fontFamily = payload.fontFamily.trim().slice(0, 300);
-        if (payload.fontWeight !== undefined) draft.fontWeight = String(payload.fontWeight).slice(0, 100);
+        if (payload.fontWeight !== undefined && String(payload.fontWeight) !== String(node.fontWeight)) {
+          draft.fontWeight = String(payload.fontWeight).slice(0, 100);
+        }
         const fontSize = agentsProfessionalFinite(payload.fontSize, null, 10_000);
         if (fontSize !== null && fontSize > 0) draft.fontSize = fontSize;
         const lineHeight = agentsProfessionalFinite(payload.lineHeight, null, 100_000);
-        if (lineHeight !== null && lineHeight > 0) {
-          draft.lineHeight = lineHeight;
-          draft.lineHeightPx = lineHeight;
-          draft.lineHeightUnit = 'PIXELS';
-        }
+        if (lineHeight > 0) draft = nodeWithTypographyMetricValue(draft, 'lineHeight', lineHeight);
         const letterSpacing = agentsProfessionalFinite(payload.letterSpacing, null, 10_000);
-        if (letterSpacing !== null) draft.letterSpacing = letterSpacing;
+        if (letterSpacing !== null) draft = nodeWithTypographyMetricValue(draft, 'letterSpacing', letterSpacing);
+        for (const field of ['fontFamily', 'fontWeight', 'fontSize', 'lineHeight', 'letterSpacing']) {
+          if (draft[field] !== node[field] || draft[field + 'Unit'] !== node[field + 'Unit']) {
+            draft = nodeWithoutTypographyVariableBindings(draft, field);
+          }
+        }
         if (typeof payload.textAlignHorizontal === 'string') draft.textAlignHorizontal = payload.textAlignHorizontal.toUpperCase().slice(0, 80);
         if (typeof payload.textAlignVertical === 'string') draft.textAlignVertical = payload.textAlignVertical.toUpperCase().slice(0, 80);
       }
@@ -71434,7 +71490,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
         draft = documentRecordReparentedToParent(draft, { pageId: draft.pageId, parent: nodeById.get(draft.parentId) });
       }
       if (resized || draft.cornerRadius !== node.cornerRadius) draft = nodeWithGeneratedRoundedRectPath(draft);
-      if (isTextDesignSelection(draft) && typeof payload.text === 'string' && payload.text !== node.text) {
+      if (isTextDesignSelection(draft) && draft.textAutoResize !== 'TRUNCATE'
+        && (resized || ['text', 'textAutoResize', 'fontFamily', 'fontWeight', 'fontSize', 'lineHeight',
+          'lineHeightUnit', 'letterSpacing', 'letterSpacingUnit'].some(field => draft[field] !== node[field]))) {
         draft = textNodeWithInspectorMutationAutoSize(node, draft);
       }
       return draft;
@@ -71454,6 +71512,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const defaultFill = type === 'TEXT'
         ? agentsProfessionalPaint('#1f2937')
         : (['FRAME', 'RECTANGLE', 'ELLIPSE', 'SYMBOL'].includes(type) ? agentsProfessionalPaint('#ffffff') : null);
+      const defaultLineHeight = type === 'TEXT' ? nativeTextLineHeightPx(Number(payload.fontSize) || 16) : undefined;
       const base = {
         id,
         name: String(payload?.name || (type === 'SYMBOL' ? 'Component' : type.charAt(0) + type.slice(1).toLowerCase())).slice(0, 500),
@@ -71488,8 +71547,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
         fontFamily: type === 'TEXT' ? 'Inter' : undefined,
         fontSize: type === 'TEXT' ? 16 : undefined,
         fontWeight: type === 'TEXT' ? '400' : undefined,
-        lineHeight: type === 'TEXT' ? 20 : undefined,
-        lineHeightPx: type === 'TEXT' ? 20 : undefined,
+        lineHeight: defaultLineHeight,
+        lineHeightPx: defaultLineHeight,
         lineHeightUnit: type === 'TEXT' ? 'PIXELS' : undefined,
         textAutoResize: type === 'TEXT' ? 'NONE' : undefined,
         constraints: { horizontal: 'MIN', vertical: 'MIN' },
@@ -71503,6 +71562,11 @@ async function bootstrapViewer(data, viewerContext = {}) {
           m12: parent ? y - (Number(parent.y) || 0) : y,
         },
       };
+      if (type === 'TEXT' && !payload.textAutoResize && !payload.height && !payload.layoutSizingVertical) {
+        const fixedWidth = payload.layoutSizingHorizontal
+          ? String(payload.layoutSizingHorizontal).toUpperCase() !== 'HUG' : payload.width;
+        return agentsProfessionalPatchedNode(base, { ...payload, textAutoResize: fixedWidth ? 'HEIGHT' : 'WIDTH_AND_HEIGHT' });
+      }
       return agentsProfessionalPatchedNode(base, payload);
     }
 
@@ -71534,6 +71598,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         return reject('The selection changed before the design plan arrived.');
       const allowedIds = new Set([page.id, expectedSelectionId, ...(expectedContext?.scene || []).map(node => node.id)]);
       const refMap = new Map(), touched = new Set(), ordered = new Set();
+      const requestedMoves = [];
       const resolve = value => refMap.get(value) || value;
       // MCP plans have already been checked against the live parent chain. The
       // prompt UI also supports authoring from its own page-level scene.
@@ -71584,8 +71649,15 @@ async function bootstrapViewer(data, viewerContext = {}) {
               throw new Error('Could not move the complete branch.');
           }
         }
-        if (draft.id !== selectionId) touched.add(draft.parentId);
-        if (autoLayoutInfo(draft)) touched.add(draft.id);
+        // Appearance-only patches must not reinterpret imported layout geometry.
+        const layoutChanged = ['width', 'height', 'layoutMode', 'layoutWrap', 'layoutGrow', 'layoutAlign',
+          'layoutSizingHorizontal', 'layoutSizingVertical', 'primaryAxisSizingMode', 'counterAxisSizingMode',
+          'primaryAxisAlignItems', 'counterAxisAlignItems', 'counterAxisAlignContent', 'itemSpacing', 'counterAxisSpacing',
+          'gridColumnGap', 'gridRowGap', 'paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom']
+          .some(field => draft[field] !== node[field]);
+        if (draft.id !== selectionId && (layoutChanged || dx || dy || draft.visible !== node.visible
+          || draft.strokeWidth !== node.strokeWidth)) touched.add(draft.parentId);
+        if (layoutChanged && explicitAutoLayoutMode(draft)) touched.add(draft.id);
       }
       try {
         withRealtimeNodeMirrorSuppressed(() => {
@@ -71607,6 +71679,15 @@ async function bootstrapViewer(data, viewerContext = {}) {
                 }
               }
               if (documentRecordsEquivalent(node, draft)) { unchanged++; continue; }
+              // Initial coordinates on new layers are hints. Existing layers
+              // should never report a successful move that flow just undid.
+              if (options.mcp && targetId === action.targetId) {
+                for (const axis of ['x', 'y']) {
+                  if (payload[axis] !== undefined && node[axis] !== draft[axis]) {
+                    requestedMoves.push({ id: targetId, axis, value: draft[axis], operation: index });
+                  }
+                }
+              }
               mutate(() => install(node, draft));
             } else if (type === 'delete_node') {
               if (options.mcp && branch(targetId).some(id => instancesByMasterId.get(id)?.length))
@@ -71670,12 +71751,34 @@ async function bootstrapViewer(data, viewerContext = {}) {
                 touched.add(parentId);
               }
             }
-            for (const parentId of touched) {
-              const parent = nodeById.get(parentId);
-              if (parent && autoLayoutInfo(parent)) {
-                const entries = autoLayoutReflowEntriesForDraft(cloneNodeRecord(parent), { includeAncestors: !options.mcp });
-                applyMixedAutoLayoutEntries(entries, { persistLocalEntries: false });
+            // Resolve nested Hug containers before their parents. Reuse topology
+            // across the batch, reading live geometry after each child reflow.
+            const levels = new Map();
+            for (const id of touched) {
+              let parent = nodeById.get(id);
+              const chain = [];
+              while (explicitAutoLayoutMode(parent) && !levels.has(parent.id)) {
+                levels.set(parent.id, 0);
+                chain.push(parent.id);
+                if (!options.mcp || parent.id === selectionId) break;
+                parent = nodeById.get(parent.parentId);
               }
+              let depth = levels.get(parent?.id) || 0;
+              while (chain.length) levels.set(chain.pop(), ++depth);
+            }
+            const hierarchyModel = levels.size ? createAutoLayoutReflowHierarchyModel(page) : null;
+            for (const [parentId] of [...levels].sort((a, b) => b[1] - a[1])) {
+              const entries = autoLayoutReflowEntriesForDraft(cloneNodeRecord(nodeById.get(parentId)), {
+                includeAncestors: !options.mcp, hierarchyModel,
+              });
+              if (entries.length) applyMixedAutoLayoutEntries(entries, { persistLocalEntries: false });
+            }
+            for (const move of requestedMoves) {
+              const node = nodeById.get(move.id);
+              if (!node || !levels.has(node.parentId) || Math.abs(node[move.axis] - move.value) <= 0.001) continue;
+              if (resolveAutoLayoutChildContext(node, nodeById.get(node.parentId)).isAbsolute) continue;
+              index = move.operation;
+              throw new Error('Auto layout controls ' + move.id + '.' + move.axis + '. Edit the parent spacing, padding or child order.');
             }
           });
         });
@@ -72059,6 +72162,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         try {
           operations = prepareAgentsOperations(actions, {
             rootId: root?.id, pageId: page.id, createOnEmptyPage, nodeById, isLocked: nodeEffectivelyLocked,
+            imageFills: options.imageFills,
           });
         } catch (error) { return reject(error.message); }
         return applyAgentsProfessionalPlan(operations, { selection: root }, { mcp: true, createOnEmptyPage });
@@ -72112,7 +72216,11 @@ async function bootstrapViewer(data, viewerContext = {}) {
           return { evidence };
         }
         if (type === 'apply_operations') {
-          const result = this.applyOperations(payload.actions, expectedContext, { createOnEmptyPage: payload.createOnEmptyPage === true });
+          const imageFills = await prepareAgentImageFills(payload.actions);
+          assertCurrent();
+          const result = this.applyOperations(payload.actions, expectedContext, {
+            createOnEmptyPage: payload.createOnEmptyPage === true, imageFills,
+          });
           if (result.error) throw new Error(result.error);
           // A failed screenshot must not turn a successful write into an error
           // that encourages the caller to replay a non-idempotent batch.
@@ -149825,7 +149933,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
     await bootstrapYieldToBrowser('bootstrapSetup');
     window.FigmaViewerLoadingAuditMark?.('bootstrapRestoreStartedAt');
     let bootstrapRestorePhaseStartedAt = bootstrapAuditDetailed ? performance.now() : 0;
+    indexedSceneCandidate = await localSceneOverflowRead;
+    localSceneOverflowRead = null;
     restoreLocalScene();
+    indexedSceneCandidate = null;
     if (bootstrapAuditDetailed) {
       window.FigmaViewerLoadingAuditMark?.(
         'bootstrapRestoreLocalSceneDuration',

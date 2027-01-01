@@ -1,6 +1,6 @@
 {
   "name": "figmig-codex",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Inspect layers, variables and Dev Mode code in Figmig, render screenshots and edit the canvas.",
   "author": {
     "name": "Figmig"

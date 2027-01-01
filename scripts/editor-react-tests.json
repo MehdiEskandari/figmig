@@ -58,6 +58,8 @@
   "apps/viewer_app/inspector/typography-variable-binding-utils.test.mjs",
   "apps/viewer_app/keyboard-shortcuts-react.test.mjs",
   "apps/viewer_app/layers-react.test.mjs",
+  "apps/viewer_app/viewer-app/local-scene-overflow.test.mjs",
+  "apps/viewer_app/viewer-app/scene-document-supplemental-image-ownership.test.mjs",
   "apps/viewer_app/main-menu-react.test.mjs",
   "apps/viewer_app/missing-fonts-react.test.mjs",
   "apps/viewer_app/modules/inspector/inspector-core.test.mjs",

@@ -57,10 +57,15 @@ cleanup_test_dependencies() {
 }
 
 wait_for_test_dependency() {
-  container_name="$1"
+  local container_name="$1"
   shift
   for _ in $(seq 1 60); do
-    if docker exec "${container_name}" "$@" >/dev/null 2>&1; then
+    if (( $# == 0 )); then
+      # Let Docker enforce the probe timeout for commands that retry internally.
+      if [[ "$(docker inspect --format '{{.State.Health.Status}}' "${container_name}")" == "healthy" ]]; then
+        return 0
+      fi
+    elif docker exec "${container_name}" "$@" >/dev/null 2>&1; then
       return 0
     fi
     if [[ "$(docker inspect --format '{{.State.Running}}' "${container_name}" 2>/dev/null || true)" != "true" ]]; then
@@ -274,13 +279,14 @@ if [[ "${run_source_tests}" == "1" ]]; then
     -e MINIO_ROOT_PASSWORD="${minio_root_password}" \
     -p "127.0.0.1:${test_minio_port}:9000" \
     -v "${test_minio_volume}:/data" \
-    'minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e' \
+    --health-cmd 'mc ready local' --health-interval 2s --health-timeout 3s --health-retries 30 \
+    'ghcr.io/coollabsio/minio@sha256:69b55a1c1c5dc285ce04db96689f5b2102317fc77a50680a1874ca6efd1c87f9' \
     server /data >/dev/null
 
   wait_for_test_dependency "${test_postgres_container}" pg_isready -U figmig -d figmig
   wait_for_test_dependency "${test_redis_container}" redis-cli -a "${redis_password}" --no-auth-warning ping
   wait_for_test_dependency "${test_nats_container}" wget -qO- http://127.0.0.1:8222/healthz
-  wait_for_test_dependency "${test_minio_container}" curl -fsS http://127.0.0.1:9000/minio/health/live
+  wait_for_test_dependency "${test_minio_container}"
   docker exec "${test_postgres_container}" \
     psql -U figmig -d figmig -v ON_ERROR_STOP=1 \
       -c 'CREATE EXTENSION IF NOT EXISTS citext;' >/dev/null

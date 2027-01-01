@@ -19,6 +19,10 @@ Use the `figmig` MCP tools for current canvas context, rendered evidence, and bo
 
 If a live viewer is required and unavailable, check the local editor and `npm run start:agents`. Continue independent code work. Only claim visual validation after inspecting actual rendered evidence.
 
+## Editable designs
+
+Keep text, frames, shapes and photography on separate named layers. Pass document coordinates. For a photo use a rectangle with `fill` set to an object containing `type: "IMAGE"`, a local base64 JPEG, PNG or WebP `dataUrl`, and `scaleMode` of `FILL` or `FIT`. Check the image budget in capabilities before submitting. Never send a remote URL. Use parent padding and spacing for children in Auto Layout. For text that should wrap, specify width and omit height.
+
 ## Handoff
 
 Lead with the outcome. Include changed files, validation performed, material caveats, and the next action only when one remains.

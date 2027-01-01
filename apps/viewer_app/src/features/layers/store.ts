@@ -4,7 +4,9 @@ import type { LayerBranch, LayerDisclosureChange, LayerDisclosureOptions, LayerD
 interface Rename {readonly id:string;readonly value:string;readonly session:number;readonly epoch:number;readonly scope:LayersScope}
 interface Drag {readonly id:string;readonly ids:readonly string[];readonly session:number;readonly epoch:number;readonly scope:LayersScope;readonly target:LayerDropTarget|null}
 interface Focus {readonly sequence:number;readonly target:'none'|'row'|'rename'|'canvas';readonly id:string;readonly origin:Element|null}
+type RowListener = (state: LayersState, previous: LayersState) => void;
 export interface LayersState {
+  subscribeRow(id: string, listener: RowListener): () => void;
   ready:boolean;context:LayersContext;rows:ReadonlyMap<string,LayerRow>;order:readonly string[];branches:readonly LayerBranch[];totalCount:number;empty:LayerTreeSnapshot['empty'];
   disclosure:ReadonlyMap<string,ReadonlySet<string>>;drawDisclosure:ReadonlyMap<string,ReadonlySet<string>>;rename:Rename|null;drag:Drag|null;focus:Focus;reveal:{sequence:number;id:string}|null;
   connect(engine:LayersEngine):void;disconnect():void;isActive():boolean;publishTree():void;publishSelection():void;publishFields(patches:readonly LayerFieldPatch[],options?:{queryAffected?:boolean}):void;
@@ -20,7 +22,38 @@ const noIds:readonly string[]=Object.freeze([]);
 export function createLayersStore({focusEnvironment=()=>({activeElement:typeof document==='undefined'?null:document.activeElement,body:typeof document==='undefined'?null:document.body})}:{focusEnvironment?:()=>{activeElement:Element|null;body:Element|null}}={}) {
   let engine:LayersEngine|null=null,epoch=0,session=0,revealSequence=0;
   let paintedIds: readonly string[] = noIds;
-  return createStore<LayersState>()((set,get)=>{
+  const rowListeners = new Map<string, Set<RowListener>>();
+  const sparseUpdates = new WeakMap<LayersState['rows'], Iterable<string>>();
+  return createStore<LayersState>()((set,get,api)=>{
+    // A row observes its own metadata, inline draft, and drag indicators only.
+    // Keep React's subscription work proportional to the affected rows, even
+    // while typing in a large, fully expanded tree.
+    api.subscribe((next, previous) => {
+      if (!rowListeners.size) return;
+      const dirty = new Set<string>();
+      if (next.rows !== previous.rows) {
+        const ids = sparseUpdates.get(next.rows) ?? rowListeners.keys();
+        for (const id of ids) {
+          if (previous.rows.get(id) !== next.rows.get(id)) dirty.add(id);
+        }
+      }
+      if (next.rename !== previous.rename) {
+        if (previous.rename) dirty.add(previous.rename.id);
+        if (next.rename) dirty.add(next.rename.id);
+      }
+      if (next.drag?.id !== previous.drag?.id) {
+        if (previous.drag) dirty.add(previous.drag.id);
+        if (next.drag) dirty.add(next.drag.id);
+      }
+      if (next.drag?.target !== previous.drag?.target) {
+        if (previous.drag?.target) dirty.add(previous.drag.target.rowId);
+        if (next.drag?.target) dirty.add(next.drag.target.rowId);
+      }
+      for (const id of dirty) {
+        const listeners = rowListeners.get(id);
+        if (listeners) for (const listener of [...listeners]) listener(next, previous);
+      }
+    });
     const focus=(target:Focus['target'],id=''):Focus=>({sequence:get().focus.sequence+1,target,id,origin:target==='none'?null:focusEnvironment().activeElement});
     const scope=():LayersScope=>({scopeKey:get().context.scopeKey,pageId:get().context.pageId,...(get().context.mode?{mode:get().context.mode}:{})});
     const disclosureKey=()=>get().context.mode==='draw'?'drawDisclosure':'disclosure';
@@ -73,6 +106,7 @@ export function createLayersStore({focusEnvironment=()=>({activeElement:typeof d
         changed.set(id, Object.freeze({ ...row, ...next }));
       }
       const rows = changed || previous.rows;
+      if (changed) sparseUpdates.set(changed, affected);
       const requests = selectionRequests(selection, rows, previous.order, previous.rename);
       if (changed || requests.focus !== previous.focus || requests.reveal !== previous.reveal) {
         set({ rows, ...requests });
@@ -122,6 +156,14 @@ export function createLayersStore({focusEnvironment=()=>({activeElement:typeof d
       return engine.run({type:'reparent',ids:drag.ids,primaryId:drag.id,target},drag.scope);
     }
     return {
+      subscribeRow(id, listener) {
+        let listeners = rowListeners.get(id);
+        if (!listeners) rowListeners.set(id, listeners = new Set());
+        listeners.add(listener);
+        return () => {
+          if (listeners.delete(listener) && !listeners.size) rowListeners.delete(id);
+        };
+      },
       ready:false,context:emptyContext,rows:new Map(),order:noIds,branches:[],totalCount:0,empty:null,disclosure:new Map(),drawDisclosure:new Map(),rename:null,drag:null,focus:{sequence:0,target:'none',id:'',origin:null},reveal:null,
       connect(next){engine=next;epoch++;paintedIds=noIds;set({ready:true,context:emptyContext,rows:new Map(),order:noIds,branches:[],totalCount:0,empty:null,rename:null,drag:null,disclosure:new Map(),drawDisclosure:new Map(),reveal:null,focus:focus('none')});readContext();},
       disconnect(){engine=null;epoch++;paintedIds=noIds;set({ready:false,context:emptyContext,rows:new Map(),order:noIds,branches:[],totalCount:0,empty:null,rename:null,drag:null,disclosure:new Map(),drawDisclosure:new Map(),reveal:null,focus:focus('none')});},
@@ -141,6 +183,7 @@ export function createLayersStore({focusEnvironment=()=>({activeElement:typeof d
           rows.set(patch.id, Object.freeze({ ...before, ...copyLayerMetadata(next) }));
         }
         if (!rows) return;
+        sparseUpdates.set(rows, patches.map(patch => patch.id));
         const rename = previous.rename && rows.get(previous.rename.id)?.canRename ? previous.rename : null;
         const drag = previous.drag && rows.get(previous.drag.id)?.canDrag ? previous.drag : null;
         set({ rows, rename, drag, ...(previous.rename && !rename ? { focus: focus('none') } : {}) });
@@ -157,8 +200,15 @@ export function createLayersStore({focusEnvironment=()=>({activeElement:typeof d
       lock(id){return !!get().rows.get(id)?.canLock&&run({type:'lock',id});},
       hover(id){return (!id||get().rows.has(id))&&run({type:'hover',id});},
       contextMenu(id,x,y){return get().rows.has(id)&&run({type:'context-menu',id,x,y});},run,
-      beginRename(id){if(!live())return false;const row=get().rows.get(id);if(!row?.canRename)return false;set({rename:{id,value:row.name,session:++session,epoch,scope:scope()},drag:null,focus:focus('rename',id)});return true;},
-      editRename(value,id){const rename=get().rename;if(rename?.session===id&&live()&&rename.epoch===epoch)set({rename:{...rename,value}});},
+      beginRename(id) {
+        if (!live()) return false;
+        const row = get().rows.get(id);
+        if (!row?.canRename) return false;
+        if (get().rename?.id === id) return true;
+        set({ rename: { id, value: row.name, session: ++session, epoch, scope: scope() }, drag: null, focus: focus('rename', id) });
+        return true;
+      },
+      editRename(value,id){const rename=get().rename;if(rename?.session===id&&live()&&rename.epoch===epoch&&rename.value!==value)set({rename:{...rename,value}});},
       commitRename(id,{focusCanvas=false}={}){const rename=get().rename;if(!rename||(id!==undefined&&rename.session!==id)||!live()||rename.epoch!==epoch||!engine)return false;
         set({rename:null,focus:focus(focusCanvas?'canvas':'none')});return engine.run({type:'rename',id:rename.id,name:rename.value},rename.scope);},
       cancelRename(id,{focusCanvas=false}={}){const rename=get().rename;if(rename&&(id===undefined||rename.session===id)){set({rename:null,focus:focus(focusCanvas?'canvas':'none')});}},

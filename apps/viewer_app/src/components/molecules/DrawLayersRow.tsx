@@ -1,11 +1,11 @@
 import type {CSSProperties} from 'react';
-import {useStore} from 'zustand';
+import {useLayerRow} from '../../features/layers/useLayerRow';
 import {layersStore as store} from '../../features/layers/store';
 import {DrawLayerPreview} from '../atoms/DrawLayerPreview';
 import {LayersControlIcon} from '../atoms/LayersControlIcon';
 
 export function DrawLayersRow({id}:{id:string}) {
-  const row=useStore(store,state=>state.rows.get(id));
+  const { row } = useLayerRow(id);
   if(!row)return null;
   const classes=['draw-layer-row',row.selected&&'is-selected',row.ancestor&&'is-ancestor',row.expanded&&'is-expanded',row.hasChildren&&'has-children',
     row.accent&&'layer-row--accent',row.visibility!=='visible'&&'layer-row--hidden',row.visibility!=='visible'&&`layer-row--${row.visibility}`,

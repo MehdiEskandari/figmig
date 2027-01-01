@@ -16,7 +16,7 @@ export const operationsSchema = z.array(z.strictObject({
   parentId: id.optional(),
   ref: id.optional().describe('Unique new:slug for a new or duplicated node.'),
   value: z.union([z.string().max(20_000), z.number().finite(), z.boolean()]).optional(),
-  payload: z.union([z.string().max(100_000), z.record(z.string(), z.unknown())]).optional()
+  payload: z.union([z.string().max(1_000_000), z.record(z.string(), z.unknown())]).optional()
     .describe('Layer properties for patch_node, create_node or duplicate_node, as an object or JSON object string.'),
   index: z.number().int().min(-1).max(10_000).optional(),
   x: coordinate.optional(), y: coordinate.optional(),
@@ -25,6 +25,7 @@ export const operationsSchema = z.array(z.strictObject({
 
 export function normalizeMcpOperations(operations, selectionId) {
   const refs = new Set();
+  let imageCount = 0, imageBytes = 0;
   const isSimple = simple.includes(operations[0].type);
   return operations.map((input, i) => {
     const action = { ...input };
@@ -69,7 +70,21 @@ export function normalizeMcpOperations(operations, selectionId) {
       }
       require(fields && typeof fields === 'object' && !Array.isArray(fields), 'Payload must be an object.');
       action.payload = JSON.stringify(fields);
-      require(action.payload.length <= 100_000, 'Payload exceeds 100,000 characters.');
+      const paints = Array.isArray(fields.fills) ? fields.fills : [fields.fill];
+      require(paints.length <= 8, 'Supply at most eight fills.');
+      let imageChars = 0;
+      for (const paint of paints) {
+        if (paint?.type !== 'IMAGE') continue;
+        require(type === 'create_node' || type === 'patch_node', 'Use create_node or patch_node for image fills.');
+        const match = typeof paint.dataUrl === 'string' &&
+          /^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(paint.dataUrl);
+        require(match && match[1].length % 4 === 0, 'Supply a base64 JPEG, PNG or WebP data URL.');
+        imageChars += paint.dataUrl.length;
+        imageBytes += Buffer.byteLength(match[1], 'base64');
+        require(++imageCount <= 8 && imageBytes <= 700 * 1024, 'Limit the batch to eight images and 700 KiB.');
+      }
+      require(action.payload.length <= 1_000_000 && action.payload.length - imageChars <= 100_000,
+        'Limit layer properties to 100,000 characters and embedded raster data to 700 KiB.');
     }
     if (type === 'create_node' || type === 'patch_node') require(action.payload, 'Provide a layer payload.');
     return action;

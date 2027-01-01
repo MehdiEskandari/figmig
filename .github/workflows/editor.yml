@@ -1,0 +1,48 @@
+name: Editor checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: editor-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source-tests:
+    name: Frontends, editor and MCP
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      - name: Install Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.4.1
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts
+      - name: Type-check and build frontends
+        run: npm run build:frontends
+      - name: Verify the bundled MCP server matches its source
+        run: |
+          bundle=plugins/figmig-codex/scripts/mcp-server.mjs
+          git ls-files --error-unmatch -- "$bundle"
+          npm run build:figmig-codex-plugin
+          git diff --exit-code --stat -- "$bundle"
+      - name: Test authentication and invitations
+        run: npm run test:auth
+      - name: Test file management
+        run: npm run test:files
+      - name: Test agents and MCP
+        run: npm run test:agents
+      - name: Run editor unit tests
+        run: npm run test:editor:unit

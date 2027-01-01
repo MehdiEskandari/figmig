@@ -31417,7 +31417,7 @@ var operationsSchema = external_exports.array(external_exports.strictObject({
   parentId: id.optional(),
   ref: id.optional().describe("Unique new:slug for a new or duplicated node."),
   value: external_exports.union([external_exports.string().max(2e4), external_exports.number().finite(), external_exports.boolean()]).optional(),
-  payload: external_exports.union([external_exports.string().max(1e5), external_exports.record(external_exports.string(), external_exports.unknown())]).optional().describe("Layer properties for patch_node, create_node or duplicate_node, as an object or JSON object string."),
+  payload: external_exports.union([external_exports.string().max(1e6), external_exports.record(external_exports.string(), external_exports.unknown())]).optional().describe("Layer properties for patch_node, create_node or duplicate_node, as an object or JSON object string."),
   index: external_exports.number().int().min(-1).max(1e4).optional(),
   x: coordinate.optional(),
   y: coordinate.optional(),
@@ -31426,6 +31426,7 @@ var operationsSchema = external_exports.array(external_exports.strictObject({
 })).min(1).max(96);
 function normalizeMcpOperations(operations, selectionId) {
   const refs = /* @__PURE__ */ new Set();
+  let imageCount = 0, imageBytes = 0;
   const isSimple = simple.includes(operations[0].type);
   return operations.map((input, i) => {
     const action = { ...input };
@@ -31474,7 +31475,22 @@ function normalizeMcpOperations(operations, selectionId) {
       }
       require2(fields && typeof fields === "object" && !Array.isArray(fields), "Payload must be an object.");
       action.payload = JSON.stringify(fields);
-      require2(action.payload.length <= 1e5, "Payload exceeds 100,000 characters.");
+      const paints = Array.isArray(fields.fills) ? fields.fills : [fields.fill];
+      require2(paints.length <= 8, "Supply at most eight fills.");
+      let imageChars = 0;
+      for (const paint of paints) {
+        if (paint?.type !== "IMAGE") continue;
+        require2(type === "create_node" || type === "patch_node", "Use create_node or patch_node for image fills.");
+        const match = typeof paint.dataUrl === "string" && /^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(paint.dataUrl);
+        require2(match && match[1].length % 4 === 0, "Supply a base64 JPEG, PNG or WebP data URL.");
+        imageChars += paint.dataUrl.length;
+        imageBytes += Buffer.byteLength(match[1], "base64");
+        require2(++imageCount <= 8 && imageBytes <= 700 * 1024, "Limit the batch to eight images and 700 KiB.");
+      }
+      require2(
+        action.payload.length <= 1e6 && action.payload.length - imageChars <= 1e5,
+        "Limit layer properties to 100,000 characters and embedded raster data to 700 KiB."
+      );
     }
     if (type === "create_node" || type === "patch_node") require2(action.payload, "Provide a layer payload.");
     return action;
@@ -31482,7 +31498,7 @@ function normalizeMcpOperations(operations, selectionId) {
 }
 
 // apps/agent_app/mcp-server.mjs
-var version2 = "0.3.0";
+var version2 = "0.4.0";
 var readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 var id2 = external_exports.string().trim().min(1).max(300);
 var clientId = external_exports.string().trim().min(1).max(200).describe("Viewer id from figmig_list_viewers or figmig_get_context.");
@@ -31752,8 +31768,22 @@ function createFigmigMcpServer(options = {}) {
       languages,
       images: { formats: ["png", "jpeg"], maxSide: 2048 },
       maxNodesPerRead: 100,
+      imageFills: {
+        operations: ["create_node", "patch_node"],
+        formats: ["jpeg", "png", "webp"],
+        scaleModes: ["FILL", "FIT"],
+        maxCount: 8,
+        maxTotalBytes: 700 * 1024,
+        maxTotalPixels: 16 * 1024 * 1024,
+        maxSide: 8192
+      },
       examples: {
         selection: [{ type: "set_opacity", value: 0.9 }],
+        photo: [{
+          type: "patch_node",
+          targetId: "<rectangle id>",
+          payload: { fill: { type: "IMAGE", dataUrl: "data:image/jpeg;base64,<encoded bytes>", scaleMode: "FILL" } }
+        }],
         subtree: [
           { type: "create_node", ref: "new:card", parentId: "<selected frame id>", payload: { type: "FRAME", width: 320, height: 160 } },
           { type: "create_node", ref: "new:title", parentId: "new:card", payload: { type: "TEXT", text: "Title", fontSize: 24 } }

@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { createLayersReactAdapter } from './viewer-app/layers-react-adapter.js';
-const {outputFiles}=await build({stdin:{contents:"export * from './src/features/layers/store'; export * from './src/features/layers/policy'; export {LayersPanel} from './src/components/organisms/LayersPanel'; export {layersRowRects} from './src/components/molecules/LayersRow'; export {createElement} from 'react'; export {renderToStaticMarkup} from 'react-dom/server';",resolveDir:fileURLToPath(new URL('.',import.meta.url))},bundle:true,write:false,platform:'node',format:'esm',jsx:'automatic',banner:{js:`import {createRequire} from 'node:module'; const require=createRequire(${JSON.stringify(fileURLToPath(import.meta.url))});`}});
-const {createLayersStore,layersStore,layerSelectionPaint,layerBranches,layersRowRects,LayersPanel,createElement,renderToStaticMarkup}=await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+const {outputFiles}=await build({stdin:{contents:"export * from './src/features/layers/store'; export * from './src/features/layers/policy'; export {LayersPanel,applyLayerRowFocus} from './src/components/organisms/LayersPanel'; export {layersRowRects} from './src/components/molecules/LayersRow'; export {createElement} from 'react'; export {renderToStaticMarkup} from 'react-dom/server';",resolveDir:fileURLToPath(new URL('.',import.meta.url))},bundle:true,write:false,platform:'node',format:'esm',jsx:'automatic',banner:{js:`import {createRequire} from 'node:module'; const require=createRequire(${JSON.stringify(fileURLToPath(import.meta.url))});`}});
+const {createLayersStore,layersStore,layerSelectionPaint,layerBranches,layersRowRects,LayersPanel,applyLayerRowFocus,createElement,renderToStaticMarkup}=await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
 const row=(id,extra={})=>({id,parentId:null,depth:0,name:id,owner:'document',sourceId:id,glyph:{kind:'static',key:'frame'},hasChildren:false,expanded:false,mask:false,accent:false,visibility:'visible',lock:'unlocked',directlyHidden:false,directlyLocked:false,canRename:true,canDrag:true,canLock:true,canChangeVisibility:true,...extra});
 function harness(store=createLayersStore()) {
   const context={scopeKey:'actor:document:branch',pageId:'page-a',active:true,query:''};
@@ -356,4 +356,93 @@ test('selection refresh updates linked neighbors, direct and inherited paint wit
   const before = h.state();
   h.state().publishSelection();
   assert.equal(h.state(), before);
+});
+
+test('typing in an expanded 6000-row list touches only the edited row and repeated rename keeps the draft', () => {
+  const h = harness();
+  h.rows.push(...Array.from({ length: 5996 }, (_, index) => row('extra-' + index)));
+  h.state().publishTree();
+  const notified = [];
+  const cleanups = h.rows.map(({ id }) => h.state().subscribeRow(id, () => notified.push(id)));
+  h.state().beginRename('b');
+  const { session } = h.state().rename;
+  const focus = h.state().focus;
+  for (let i = 0; i < 100; i++) h.state().editRename('new name ' + i, session);
+  h.state().editRename('new name 99', session);
+  h.state().beginRename('b');
+  assert.equal(h.state().rename.value, 'new name 99');
+  assert.equal(h.state().rename.session, session);
+  assert.equal(h.state().focus, focus);
+  assert.deepEqual(notified, Array(101).fill('b'));
+  cleanups.forEach(cleanup => cleanup());
+  h.state().commitRename(session);
+  assert.equal(notified.length, 101);
+  assert.equal(commands(h)[0][0].name, 'new name 99');
+});
+
+test('scoped listeners follow old and new selection, field updates, drag targets and page retirement', () => {
+  const h = harness();
+  h.state().publishTree();
+  const notified = [];
+  for (const { id } of h.rows) h.state().subscribeRow(id, () => notified.push(id));
+  const check = (...ids) => assert.deepEqual(notified.splice(0).sort(), ids.sort());
+  for (const id of ['a', 'c']) {
+    h.select({ primaryId: id, directIds: [id], paintedIds: [id] });
+    h.state().publishSelection();
+    if (id === 'a') check('a');
+    else check('a', 'c');
+  }
+  h.state().publishFields([{ id: 'b', name: 'first' }, { id: 'b', name: 'second' }, { id: 'c', name: 'c' }]);
+  check('b');
+  h.state().startDrag('a');
+  check('a');
+  h.state().overDrag({ x: 2, y: 3 }, []);
+  check('c');
+  h.engine.resolveDrop = () => ({ ...h.target, rowId: 'virtual' });
+  h.state().overDrag({ x: 2, y: 6 }, []);
+  check('c', 'virtual');
+  h.state().cancelDrag();
+  check('a', 'virtual');
+  h.context.pageId = 'other';
+  h.state().isActive();
+  check('a', 'b', 'c', 'virtual');
+});
+
+test('keyboard rename reveals offscreen layers vertically, without stealing focus after another click', () => {
+  const owner = {}, body = {}, doc = { activeElement: owner };
+  const h = harness(createLayersStore({ focusEnvironment: () => ({ activeElement: doc.activeElement, body }) }));
+  h.state().publishTree();
+  const panel = { scrollTop: 500, scrollLeft: 32, clientTop: 0, clientHeight: 240, getBoundingClientRect: () => ({ top: 100 }) };
+  const actions = [];
+  const input = {
+    ownerDocument: doc, isConnected: true, closest: () => null, getClientRects: () => [{}],
+    focus(options) { actions.push(['focus', options]); doc.activeElement = input; },
+    select() { actions.push('select'); },
+  };
+  let top = 40;
+  const element = {
+    closest: () => panel, querySelector: () => input,
+    getBoundingClientRect: () => ({ top, bottom: top + 24 }),
+  };
+  const apply = () => applyLayerRowFocus(h.state(), element, h.state().focus.sequence);
+  h.state().beginRename('b');
+  apply();
+  assert.equal(panel.scrollTop, 440);
+  assert.equal(panel.scrollLeft, 32);
+  assert.deepEqual(actions, [['focus', { preventScroll: true }], 'select']);
+  h.state().cancelRename();
+  doc.activeElement = owner;
+  top = 354;
+  h.state().beginRename('c');
+  apply();
+  assert.equal(panel.scrollTop, 478);
+  h.state().cancelRename();
+  doc.activeElement = owner;
+  h.state().beginRename('b');
+  doc.activeElement = {};
+  apply();
+  assert.equal(panel.scrollTop, 478);
+  assert.equal(actions.length, 4);
+  assert.equal(h.state().rename, null, 'a pending input never focused cannot rely on blur to dismiss it');
+  assert.deepEqual(commands(h), []);
 });
