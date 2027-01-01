@@ -507,7 +507,9 @@ import {
 } from './viewer-app/canvas-preferences-utils.js';
 import {
   canvasNodeAlwaysSnapsToPixelGrid,
+  firstSnapGuideAtOrAfter,
   snapAlignmentMatchesFinalGeometry,
+  snapGuideIndex,
   snapMoveDeltaToPixelGrid,
   snapPointToPixelGrid,
   snapVectorPointDeltaToGeometry,
@@ -1140,7 +1142,6 @@ import { createClipboardCommandController } from './viewer-app/clipboard-command
 import { createClipboardTextController } from './viewer-app/clipboard-text-controller.js';
 import { rewriteClipboardNodeReferences } from './viewer-app/clipboard-dependencies.js';
 import {
-  documentDuplicateBranchOffset,
   documentDuplicateSelectionOffset,
   documentDuplicateSiblingOrder,
   documentRecordReparentedToParent,
@@ -1204,6 +1205,7 @@ import {
 } from './viewer-app/multi-selection-transform-utils.js';
 import {
   createLayerDragInput,
+  dragPointerPosition,
   resizeGrip,
   resizePointerPosition,
   transformPointerSample,
@@ -5321,7 +5323,16 @@ async function bootstrapViewer(data, viewerContext = {}) {
       focusCanvas: focusCanvasApplicationTarget,
       revealConsumed(id) { if (state.pendingScrollNodeId === id) state.pendingScrollNodeId = null; },
     });
-    const beginLayerRename = (id) => layersUi.beginLayerRename(id);
+    function beginLayerRename(id, layerTree = buildLayerTreeForPage(currentPage())) {
+      if (!id || !layerTree?.byId?.has(id)) return false;
+      // Both the canvas context menu and keyboard shortcut can target a child
+      // whose parent was collapsed while that child remained selected.
+      if (!state.visibleTreeIds?.includes(id) && !state.query && getLayersContext().active) {
+        expandLayerSelectionTrail(layerTree, id);
+        layersUi.publishLayersTree();
+      }
+      return layersUi.beginLayerRename(id);
+    }
 
     function inspectorUiValue() { return window.FigmigEditorUI.readInspectorUi(); }
     function publishInspectorFrame() {
@@ -5893,7 +5904,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (activeRange && !rangeOwner) return null;
       const captured = { ...current, property,
         value: choice || variable || style ? 0 : font ? rangeOwner ? null
-          : property === 'fontFamily' ? primaryFontFamily(current.node?.fontFamily) : String(current.node?.fontStyle || 'Regular')
+          : property === 'fontFamily' ? primaryFontFamily(current.node?.fontFamily)
+            : view?.fontStyleBindingId ? null : view?.fontStyle ?? 'Regular'
           : setting ? parseTypographySettingsInput(property, field.editorValue) : parseTypographyMetricInput(property, field.editorValue), targets,
         settingsToken: setting || choice ? menu.token : null,
         variable: variable ? variableMenu.choice : null,
@@ -6259,7 +6271,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
           // The independent Variables manager still owns its definition form.
           state.activeDesignMenu = { nodeId: node.id, menuId: typographyPickerVariableMenuId(menu.property) };
           const accepted = menu.property === 'fontStyle' ? openVariablesManagerBindingCreation({ resolvedType: 'STRING', action: 'apply-font-style-variable',
-            nodeId: node.id, sourceValue: String(node.fontStyle || 'Regular'), suggestedName: 'Font style', scopes: [] }) : openVariablesManagerBindingCreation({ resolvedType: 'FLOAT', action: 'set-typography-metric-variable',
+            nodeId: node.id, sourceValue: getTypographySectionRenderer().readTypographyFontStyleLabel(node), suggestedName: 'Font style', scopes: [] }) : openVariablesManagerBindingCreation({ resolvedType: 'FLOAT', action: 'set-typography-metric-variable',
             property: menu.property, nodeId: node.id, sourceValue: variableCreationNumericSourceValue(node, menu.property),
             suggestedName: variableCreationLabel(menu.property), scopes: variableCreationScopeForProperty(menu.property, 'typography') });
           if (inspectorTypographyVariableMenu === menu) inspectorTypographyVariableMenu = null;
@@ -7143,7 +7155,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
     const inspectorLayoutScalarWriter = createInspectorLayoutScalarWriter({
       readSelection: readInspectorLayoutSelection, numericValue: nodeWithDetachedLayoutNumericValue,
       autoSizeText: textNodeWithInspectorMutationAutoSize,
-      isLocalAutoHeightText: node => !!node.sourceLocalObjectId && node.type === 'TEXT' && normalizeTextAutoResizeMode(node.textAutoResize) === 'HEIGHT',
       isNativeTool: isNativeToolDocumentNode, generatedPath: nodeWithGeneratedRoundedRectPath,
       requiresReflow: autoLayoutNumericPropertyRequiresReflow, directReflow: autoLayoutNumericPropertyUsesDirectReflow,
       isPadding: isAutoLayoutPaddingProperty, commitSingle: updateSelectedNodeInteractive,
@@ -14452,7 +14463,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
           1,
         );
         const decoration = textDecorationCss({ ...node, ...style });
-        return `<span data-text-style-run="${segment.start}:${segment.end}" style="font-family:${escapeHtml(family)};font-size:${roundMetric(size)}px;font-weight:${weight};font-style:${fontStyle};line-height:${roundMetric(lineHeight)}px;letter-spacing:${roundMetric(letterSpacing)}px;text-decoration:${decoration};${textDecorationAdvancedCss({ ...node, ...style })}">${escapeHtml(segment.text)}</span>`;
+        return `<span data-text-style-run="${segment.start}:${segment.end}" style="font-synthesis:style;text-rendering:geometricPrecision;font-family:${escapeHtml(family)};font-size:${roundMetric(size)}px;font-weight:${weight};font-style:${fontStyle};line-height:${roundMetric(lineHeight)}px;letter-spacing:${roundMetric(letterSpacing)}px;text-decoration:${decoration};${textDecorationAdvancedCss({ ...node, ...style })}">${escapeHtml(segment.text)}</span>`;
       }).join('');
     }
 
@@ -15352,18 +15363,31 @@ async function bootstrapViewer(data, viewerContext = {}) {
     }
 
     function textDirectionForContent(text) {
-      return RTL_TEXT_RE.test(String(text || '')) ? 'rtl' : 'ltr';
+      // A suffix in a different script must not turn a whole paragraph
+      // around. Ignore numbers and punctuation until a strong letter/mark.
+      const first = String(text || '').match(/[\p{Letter}\u200e\u200f\u061c]/u)?.[0] || '';
+      return RTL_TEXT_RE.test(first) || /[\u200f\ufb1d-\ufdff\ufe70-\ufefc]/u.test(first) ? 'rtl' : 'ltr';
     }
 
-    function textDirectionForNode(node) {
-      const explicit = String(node?.paragraphDirection || node?.textDirection || node?.direction || '').toLowerCase();
+    function explicitTextDirection(node) {
+      const explicit = String(node?.paragraphDirection || node?.textDirection || node?.direction || '').trim().toLowerCase();
       if (explicit === 'rtl' || explicit === 'right_to_left' || explicit === 'right-to-left') {
         return 'rtl';
       }
       if (explicit === 'ltr' || explicit === 'left_to_right' || explicit === 'left-to-right') {
         return 'ltr';
       }
-      return textDirectionForContent(renderedTextContent(node));
+      return '';
+    }
+
+    function textDirectionForNode(node) {
+      return explicitTextDirection(node) || textDirectionForContent(renderedTextContent(node));
+    }
+
+    function textUnicodeBidi(node) {
+      // plaintext applies first-strong detection independently to each
+      // paragraph, but would also override an authored RTL/LTR selection.
+      return explicitTextDirection(node) ? 'isolate' : 'plaintext';
     }
 
     function createAtlasPage(pageIndex, imageIdBase, pageSizePx = SCENE_TEXT_ATLAS_PAGE_PX) {
@@ -20077,7 +20101,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
             <g${foreignClipId ? ` clip-path="url(#${foreignClipId})"` : ''}>
               <foreignObject x="${roundMetric(foreignObjectLeft)}" y="${roundMetric(foreignObjectTop)}" width="${roundMetric(foreignObjectWidth)}" height="${roundMetric(foreignObjectHeight)}">
                 <div xmlns="http://www.w3.org/1999/xhtml" style="display:flex;width:${roundMetric(Math.max(foreignObjectWidth - innerOffsetX, 0.01))}px;height:${roundMetric(Math.max(foreignObjectHeight - innerOffsetY, 0.01))}px;align-items:${foreignObjectAlignItems};justify-content:${justifyContent};overflow:${escapeHtml(foreignObjectOverflow)};padding-left:${roundMetric(innerOffsetX)}px;padding-top:${roundMetric(innerOffsetY)}px;box-sizing:border-box;">
-                  <div dir="${direction}" style="display:block;width:${innerTextWidthCss};min-width:0;color:${escapeHtml(color)};font-family:${escapeHtml(fontFamily)};font-size:${fontSize}px;line-height:${roundMetric(lineHeightPx)}px;letter-spacing:${roundMetric(letterSpacingPx)}px;font-weight:${fontWeight};font-style:${fontStyle};text-decoration:${textDecorationCss(node)};${textDecorationAdvancedCss(node)}text-align:${horizontalAlign};direction:${direction};unicode-bidi:plaintext;font-feature-settings:${escapeHtml(textFontFeatureSettingsCss(node))};font-kerning:${textKerningCss(node)};text-indent:${roundMetric(Number(node?.paragraphIndent) || 0)}px;hanging-punctuation:${node?.hangingPunctuation === true ? 'first last' : 'none'};font-synthesis:none;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;transform:translateY(${roundMetric(foreignObjectTextTranslateY + autoResizeDisplayTextShiftY)}px) scaleX(${roundMetric(foreignObjectTextScaleX, 4)});transform-origin:${horizontalAlign === 'center' ? 'center top' : horizontalAlign === 'right' ? 'right top' : 'left top'};${textFlowStyle}${innerTextExtraStyle}">${sceneTextRichMarkup(node, paintedRenderedText)}</div>
+                  <div dir="${direction}" style="display:block;width:${innerTextWidthCss};min-width:0;color:${escapeHtml(color)};font-family:${escapeHtml(fontFamily)};font-size:${fontSize}px;line-height:${roundMetric(lineHeightPx)}px;letter-spacing:${roundMetric(letterSpacingPx)}px;font-weight:${fontWeight};font-style:${fontStyle};text-decoration:${textDecorationCss(node)};${textDecorationAdvancedCss(node)}text-align:${horizontalAlign};direction:${direction};unicode-bidi:${textUnicodeBidi(node)};font-feature-settings:${escapeHtml(textFontFeatureSettingsCss(node))};font-kerning:${textKerningCss(node)};text-indent:${roundMetric(Number(node?.paragraphIndent) || 0)}px;hanging-punctuation:${node?.hangingPunctuation === true ? 'first last' : 'none'};font-synthesis:none;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;transform:translateY(${roundMetric(foreignObjectTextTranslateY + autoResizeDisplayTextShiftY)}px) scaleX(${roundMetric(foreignObjectTextScaleX, 4)});transform-origin:${horizontalAlign === 'center' ? 'center top' : horizontalAlign === 'right' ? 'right top' : 'left top'};${textFlowStyle}${innerTextExtraStyle}">${sceneTextRichMarkup(node, paintedRenderedText)}</div>
                 </div>
               </foreignObject>
             </g>
@@ -36369,6 +36393,11 @@ async function bootstrapViewer(data, viewerContext = {}) {
           previousSelectionState,
           renderSidebar: !rowAlreadyVisible,
         });
+      } else if (options.scroll === true && getLayersContext().active) {
+        // Text entry and the first move of an unselected node paint their own
+        // canvas and inspector. Publish the Layers selection independently.
+        if (rowAlreadyVisible) layersUi.publishLayersSelection();
+        else layersUi.publishLayersTree();
       }
       return true;
     }
@@ -39454,6 +39483,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
     function captureLocalHistoryCursor() {
       return {
         undoLength: localHistory.undo.length,
+        // A capped push evicts the oldest entry without increasing length.
+        // Keep shallow references so cancelling can restore that entry too.
+        undo: localHistory.undo.slice(),
         redo: localHistory.redo.slice(),
       };
     }
@@ -39463,7 +39495,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
         return;
       }
       const undoLength = Math.max(Number(cursor.undoLength) || 0, 0);
-      if (localHistory.undo.length > undoLength) {
+      if (Array.isArray(cursor.undo) && localHistory.undo[0] !== cursor.undo[0]) {
+        localHistory.undo.splice(0, localHistory.undo.length, ...cursor.undo);
+      } else if (localHistory.undo.length > undoLength) {
         localHistory.undo.splice(undoLength);
       }
       localHistory.redo = Array.isArray(cursor.redo) ? cursor.redo.slice() : [];
@@ -40929,7 +40963,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
         state.inspectorWidth = Number.isFinite(Number(parsed?.inspectorWidth))
           ? Math.max(Math.round(Number(parsed.inspectorWidth)), CONST.INSPECTOR_MIN_WIDTH)
           : state.inspectorWidth;
-        state.sidebarPagesHeight = Number.isFinite(Number(parsed?.sidebarPagesHeight))
+        // Old splitters could persist zero while Pages was still expanded.
+        state.sidebarPagesHeight = Number(parsed?.sidebarPagesHeight) > 0 && Number.isFinite(Number(parsed.sidebarPagesHeight))
           ? Math.max(Math.round(Number(parsed.sidebarPagesHeight)), CONST.SIDEBAR_PAGES_MIN_HEIGHT)
           : state.sidebarPagesHeight;
         const restoredDisclosure = readLayerDisclosureState(
@@ -41153,14 +41188,13 @@ async function bootstrapViewer(data, viewerContext = {}) {
           selectedLayerTreeIds: [restoredLayerTreeId],
           layerSelectionAnchorId: restoredLayerTreeId,
           layerKeyboardNavigationActive: false,
-          pendingScrollNodeId: null,
+          pendingScrollNodeId: restoredLayerTreeId,
           pendingCenterNodeId: options.center !== false ? nextSelectedId : null,
         });
         auditPhase('SelectionCommit', auditPhaseStartedAt);
-        // Figma restores a deep-linked canvas selection without forcing its
-        // ancestors open in Layers. Preserve the user's disclosure state;
-        // an explicit layer-tree deep link below still reveals its virtual
-        // owner path when one was requested.
+        // A virtual link already resolved its display path. On cold start
+        // sidebar preferences load later, so the first Layers projection also
+        // honours the pending reveal against that restored disclosure.
         if (layerTree && restoredLayerTreeId !== nextSelectedId) {
           expandLayerSelectionTrail(layerTree, restoredLayerTreeId);
         }
@@ -41308,7 +41342,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
         selectedLayerTreeIds,
         layerSelectionAnchorId,
         layerKeyboardNavigationActive: snapshot.layerKeyboardNavigationActive === true,
-        pendingScrollNodeId: null,
+        pendingScrollNodeId: targetKind === 'page' ? null
+          : selectedLayerTreeId || (targetKind === 'local' ? layerTreeLocalId(activeLocalObject.id) : snapshot.selectedId),
         pendingCenterNodeId: null,
       });
       if (snapshot.viewportCamera) {
@@ -41809,7 +41844,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         state.motionAutoKeyframe = parsed.motionAutoKeyframe === true;
         state.sidebarProjectStarred = !!parsed.sidebarProjectStarred;
         state.sidebarFileColorProfile = parsed.sidebarFileColorProfile === 'display-p3' ? 'display-p3' : 'srgb';
-        state.sidebarPagesHeight = Number.isFinite(Number(parsed.sidebarPagesHeight))
+        state.sidebarPagesHeight = Number(parsed.sidebarPagesHeight) > 0 && Number.isFinite(Number(parsed.sidebarPagesHeight))
           ? Math.max(Math.round(Number(parsed.sidebarPagesHeight)), CONST.SIDEBAR_PAGES_MIN_HEIGHT)
           : CONST.SIDEBAR_PAGES_DEFAULT_HEIGHT;
         restoreAuditMark('bootstrapLocalSceneAncillaryStateDuration', restorePhaseStartedAt);
@@ -45215,7 +45250,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
         ? Math.max(item.cornerRadius, 0)
         : 0;
       const minimumOffset = 12 * localChromeInverseScale();
-      return roundMetric(Math.min(Math.max(radius, minimumOffset), maxRadius));
+      // Leave the center available to move even when the box is a pill.
+      const displayLimit = Math.max(maxRadius - 5 * localChromeInverseScale(), 0);
+      return roundMetric(Math.min(Math.max(radius, minimumOffset), displayLimit));
     }
 
     function documentRadiusHandleDisplayOffset(node) {
@@ -45224,7 +45261,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const maxRadius = Math.max(Math.min(width, height) / 2, 0);
       const radius = figmaCornerRadiusValue(node);
       const minimumOffset = 12 * localChromeInverseScale();
-      return roundMetric(Math.min(Math.max(radius, minimumOffset), maxRadius));
+      // Leave the center available to move even when the box is a pill.
+      const displayLimit = Math.max(maxRadius - 5 * localChromeInverseScale(), 0);
+      return roundMetric(Math.min(Math.max(radius, minimumOffset), displayLimit));
     }
 
     function localRadiusHandlesMarkup(item) {
@@ -45273,11 +45312,19 @@ async function bootstrapViewer(data, viewerContext = {}) {
       )) || null;
     }
 
+    function radiusHandlesFit(node) {
+      // Four 8px knobs inset by 12px need at least one full knob of
+      // separation, otherwise invisible overlaps consume the move target.
+      const size = Math.min(Number(node?.width) || 0, Number(node?.height) || 0);
+      return size >= 32 * localChromeInverseScale();
+    }
+
     function syncSelectionRadiusHandleHover(clientX, clientY, buttons = 0) {
       const selectionFrame = el.sceneStageContent?.querySelector('#document-selection-frame');
       const documentNode = selectedNode();
       const documentHovered = !!(
         selectionFrame &&
+        radiusHandlesFit(documentNode) &&
         documentNodeSupportsRadiusHandles(documentNode) &&
         clientPointInsideElement(clientX, clientY, selectionFrame)
       );
@@ -45289,6 +45336,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         localObjectEl &&
         state.activeTool === 'move' &&
         state.activeMoveTool === 'move' &&
+        radiusHandlesFit(localObject) &&
         localObjectSupportsRadiusHandles(localObject) &&
         !localObjectEffectivelyLocked(localObject) &&
         clientPointInsideElement(clientX, clientY, localObjectEl)
@@ -49886,7 +49934,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         lineHeightPx: lineHeight,
         letterSpacingPx: letterSpacing,
         measureLine: sceneDocumentTextMeasureContext
-          ? (line) => sceneTextLineWidth(sceneDocumentTextMeasureContext, line || ' ', letterSpacing)
+          ? (line) => sceneDocumentTextMeasureContext.measureText(line || ' ').width
           : undefined,
       });
       return {
@@ -49922,6 +49970,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         `text-decoration:${textDecorationCss(item)};`,
         textDecorationAdvancedCss(item),
         `text-align:${metrics.textAlign};`,
+        `direction:${textDirectionForNode(item)};unicode-bidi:${textUnicodeBidi(item)};`,
         `overflow:${metrics.mode === 'NONE' ? 'hidden' : 'visible'};`,
         `color:${localTextFillColor(item)};`,
         opacity < 1 ? `opacity:${roundMetric(opacity)};` : '',
@@ -49952,8 +50001,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const metrics = isDocumentTextEditor
         ? {
             ...documentEditorMetrics,
-            lineHeight: Number.isFinite(Number(editor.textMetricLineHeightPx))
-              ? Math.max(Number(editor.textMetricLineHeightPx), 1)
+            lineHeight: Number(editor.textMetricLineHeightPx) > 0
+              ? Number(editor.textMetricLineHeightPx)
               : documentEditorMetrics.lineHeight,
           }
         : localTextLayout({
@@ -49970,19 +50019,23 @@ async function bootstrapViewer(data, viewerContext = {}) {
         ? normalizedTextMetricScaleX(editor.textMetricScaleX)
         : 1;
       const editorLayoutWidth = roundMetric(width / editorMetricScaleX);
-      const rotation = isDocumentTextEditor ? (Number(documentNode.rotation) || 0) : 0;
-      const shellTransform = Math.abs(rotation) > 0.01 ? `transform:rotate(${roundMetric(rotation)}deg);transform-origin:0 0;` : '';
+      const shellTransform = isDocumentTextEditor
+        ? `${sceneDocumentCssTransformForNode(documentNode, width, height, { compensateFlip: true })}transform-origin:0 0;`
+        : '';
+      const editorDirection = textDirectionForNode({ ...item, text: editor.text });
+      const editorDirectionStyle = `direction:${editorDirection};unicode-bidi:${textUnicodeBidi(item)};`;
+      const editorLines = isDocumentTextEditor ? sceneDocumentWrappedTextLines(documentNode) : [];
       const editorDecodedLinePlacement = isDocumentTextEditor
         ? sceneTextDecodedSingleLinePlacement(
             documentNode,
             sceneDocumentNodeLocalWidth(documentNode),
-            sceneDocumentWrappedTextLines(documentNode),
+            editorLines,
             metrics.textAlign,
-            textDirectionForNode(documentNode),
+            editorDirection,
           )
         : null;
       const editorTextAlignValue = editorDecodedLinePlacement?.horizontalAlign || metrics.textAlign;
-      const editorTextAlign = editorTextAlignValue && editorTextAlignValue !== 'justify'
+      const editorTextAlign = editorTextAlignValue
         ? `text-align:${editorTextAlignValue};`
         : '';
       const editorTextIndent = editorDecodedLinePlacement
@@ -50004,11 +50057,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const editorVerticalAlign = isDocumentTextEditor
         ? documentDomTextOverlayVerticalAlign(documentNode)
         : 'flex-start';
-      const editorJustifyContent = metrics.textAlign === 'center'
-        ? 'center'
-        : metrics.textAlign === 'right'
-          ? 'flex-end'
-          : 'flex-start';
+      // Alignment happens inside the input. Its scaled layout box must
+      // still start at the left origin, even for centered/right text.
+      const editorJustifyContent = 'flex-start';
       const autoResize = normalizeTextAutoResizeMode(item?.textAutoResize);
       const editorOverflow = isDocumentTextEditor
         ? textOverflowMode(documentNode)
@@ -50017,7 +50068,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const editorWordBreak = autoResize === 'WIDTH_AND_HEIGHT' ? 'normal' : 'normal';
       const editorOverflowWrap = autoResize === 'WIDTH_AND_HEIGHT' ? 'normal' : 'break-word';
       const editorTextBlockHeight = roundMetric(
-        Math.max(String(editor.text || '').split(/\r?\n/).length, 1) * metrics.lineHeight,
+        Math.max(editorLines.length, Number(editor.wrappedLineCount) || 0, String(editor.text || '').split(/\r\n|[\n\r\u2028\u2029]/).length, 1) * metrics.lineHeight,
       );
       const editorStyleRuns = isDocumentTextEditor
         ? normalizeTextStyleRuns(
@@ -50088,16 +50139,18 @@ async function bootstrapViewer(data, viewerContext = {}) {
             <div
               class="local-text-editor-rich-preview"
               data-local-text-editor-rich-preview="true"
+              dir="${editorDirection}"
               aria-hidden="true"
-              style="left:0;top:${roundMetric(editorRichTop)}px;width:${editorLayoutWidth}px;height:${editorTextBlockHeight}px;font-family:${metrics.fontFamily};font-size:${metrics.fontSize}px;line-height:${metrics.lineHeight}px;font-weight:${metrics.fontWeight};font-style:${metrics.fontStyle || 'normal'};letter-spacing:${metrics.letterSpacing || '0px'};${editorTextAlign}${editorTextIndent}${editorMetricTransformStyle}${editorBaselineShadowStyle}color:${fillColor};white-space:${editorWhiteSpace};word-break:${editorWordBreak};overflow-wrap:${editorOverflowWrap};"
+              style="left:0;top:${roundMetric(editorRichTop)}px;width:${editorLayoutWidth}px;height:${editorTextBlockHeight}px;font-family:${metrics.fontFamily};font-size:${metrics.fontSize}px;line-height:${metrics.lineHeight}px;font-weight:${metrics.fontWeight};font-style:${metrics.fontStyle || 'normal'};letter-spacing:${metrics.letterSpacing || '0px'};${editorDirectionStyle}${editorTextAlign}${editorTextIndent}${editorMetricTransformStyle}${editorBaselineShadowStyle}color:${fillColor};white-space:${editorWhiteSpace};word-break:${editorWordBreak};overflow-wrap:${editorOverflowWrap};"
             >${editorRichMarkup}</div>
           ` : ''}
           <textarea
             class="local-text-editor${isTextPathEditor ? ' local-text-editor--on-path' : ''}${editorHasStyleRuns && !isTextPathEditor ? ' local-text-editor--rich' : ''}"
             data-local-text-editor-input="true"
+            dir="${editorDirection}"
             ${isDocumentTextEditor ? 'data-document-text-editor="true"' : ''}
             data-min-width="${editorLayoutWidth}"
-            data-min-height="${roundMetric(height)}"
+            data-min-height="${isDocumentTextEditor && !isTextPathEditor ? editorTextBlockHeight : roundMetric(height)}"
             data-text-metric-scale-x="${roundScaleMetric(editorMetricScaleX)}"
             data-text-metric-letter-spacing-adjustment-px="${roundMetric(
               normalizedTextMetricLetterSpacingAdjustmentPx(
@@ -50111,8 +50164,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
             role="document"
             aria-label="${escapeHtml(textEditorAccessibleName)}"
             aria-multiline="true"
-            style="width:${editorLayoutWidth}px;height:${isTextPathEditor ? `${height}px` : isDocumentTextEditor ? `${editorTextBlockHeight}px` : `${height}px`};min-width:0;min-height:0;font-family:${metrics.fontFamily};font-size:${metrics.fontSize}px;line-height:${metrics.lineHeight}px;font-weight:${metrics.fontWeight};font-style:${metrics.fontStyle || 'normal'};letter-spacing:${metrics.letterSpacing || '0px'};text-decoration:${textDecorationCss(item)};${textDecorationAdvancedCss(item)}${editorTextAlign}${editorTextIndent}${editorMetricTransformStyle}${editorBaselineShadowStyle}color:${isTextPathEditor ? 'transparent' : fillColor};caret-color:${isTextPathEditor ? FIGMA_CANVAS_CHROME_BLUE : 'currentColor'};${isTextPathEditor ? 'position:absolute;inset:0;opacity:0.01;' : ''}white-space:${editorWhiteSpace};word-break:${editorWordBreak};overflow-wrap:${editorOverflowWrap};"
-          >${escapeHtml(editor.text || '')}</textarea>
+            style="width:${editorLayoutWidth}px;height:${isTextPathEditor ? `${height}px` : isDocumentTextEditor ? `${editorTextBlockHeight}px` : `${height}px`};min-width:0;min-height:0;font-family:${metrics.fontFamily};font-size:${metrics.fontSize}px;line-height:${metrics.lineHeight}px;font-weight:${metrics.fontWeight};font-style:${metrics.fontStyle || 'normal'};letter-spacing:${metrics.letterSpacing || '0px'};text-decoration:${textDecorationCss(item)};${textDecorationAdvancedCss(item)}${editorDirectionStyle}${editorTextAlign}${editorTextIndent}${editorMetricTransformStyle}${editorBaselineShadowStyle}color:${isTextPathEditor ? 'transparent' : fillColor};caret-color:${isTextPathEditor ? FIGMA_CANVAS_CHROME_BLUE : 'currentColor'};${isTextPathEditor ? 'position:absolute;inset:0;opacity:0.01;' : ''}white-space:${editorWhiteSpace};word-break:${editorWordBreak};overflow-wrap:${editorOverflowWrap};"
+          >\n${escapeHtml(editor.text || '')}</textarea>
         </div>
       `;
     }
@@ -52409,19 +52462,18 @@ async function bootstrapViewer(data, viewerContext = {}) {
       };
     }
 
-    function collectDocumentSnapCandidates(page = currentPage(), excludeRootIds = []) {
+    function collectDocumentSnapCandidates(page = currentPage(), excludeRootIds = [], excludedLocalIds = null) {
       if (!page?.id) {
         return [];
       }
       const excludeSet = new Set((excludeRootIds || []).filter(Boolean));
       const candidates = [];
+      const seen = new Set();
       const addCandidate = (candidate) => {
-        if (!candidate?.id || !candidate.rect) {
+        if (!candidate?.id || !candidate.rect || seen.has(candidate.id)) {
           return;
         }
-        if (candidates.some((entry) => entry.id === candidate.id)) {
-          return;
-        }
+        seen.add(candidate.id);
         candidates.push(candidate);
       };
       for (const nodeId of pageNodeIds.get(page.id) || []) {
@@ -52447,6 +52499,13 @@ async function bootstrapViewer(data, viewerContext = {}) {
           addCandidate(snapCandidateForNode(parent, 'parent'));
         }
       }
+      if (state.localObjects?.length) {
+        const lookup = localObjectLookupForPage(page.id);
+        for (const item of lookup.values()) {
+          if (excludedLocalIds?.has(item.id) || !localObjectSelectableForMove(item, lookup)) continue;
+          addCandidate({ id: item.id, kind: 'local', rect: normalizedSnapRect(worldRectForItem(item)) });
+        }
+      }
       return candidates;
     }
 
@@ -52467,7 +52526,11 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const extraExcludeIds = Array.isArray(dragState?.extraSnapExcludeRootIds)
         ? dragState.extraSnapExcludeRootIds
         : [];
-      return collectDocumentSnapCandidates(page, [...rootIds, ...extraExcludeIds]);
+      let excludedLocalIds = dragState?.localBranchIds;
+      if (dragState?.altDuplicateCreated && dragState.originalLocalIds?.size) {
+        excludedLocalIds = new Set([...(excludedLocalIds || []), ...dragState.originalLocalIds]);
+      }
+      return collectDocumentSnapCandidates(page, [...rootIds, ...extraExcludeIds], excludedLocalIds);
     }
 
     function collectSnapCandidatesForNodeResize(resizeState = state.nodeResize) {
@@ -52514,47 +52577,29 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (!movingPoints.length || !Array.isArray(candidates) || !candidates.length) {
         return null;
       }
+      const guides = snapGuideIndex(candidates, axis, rect => snapRectPoints(normalizedSnapRect(rect)));
       let best = null;
       for (const movingPoint of movingPoints) {
-        if (!Number.isFinite(Number(movingPoint.value))) {
-          continue;
-        }
-        for (const candidate of candidates) {
-          const candidateRect = normalizedSnapRect(candidate?.rect);
-          const candidatePoints = snapRectPoints(candidateRect)?.[axis] || [];
-          for (const candidatePoint of candidatePoints) {
-            if (!Number.isFinite(Number(candidatePoint.value))) {
-              continue;
-            }
-            const delta = roundMetric(candidatePoint.value - movingPoint.value);
+        if (!Number.isFinite(movingPoint.value)) continue;
+        // roundMetric rounds to hundredths. Search both neighbours plus
+        // any equally close subpixel guides before resolving centre/id ties.
+        const pivot = firstSnapGuideAtOrAfter(guides, movingPoint.value);
+        for (const direction of [-1, 1]) {
+          let i = direction < 0 ? pivot - 1 : pivot;
+          for (; i >= 0 && i < guides.length; i += direction) {
+            const { candidate, value, priority: candidatePriority } = guides[i];
+            const delta = roundMetric(value - movingPoint.value);
             const distance = Math.abs(delta);
-            if (distance > threshold) {
-              continue;
-            }
-            const priority = (movingPoint.priority || 0) + (candidatePoint.priority || 0);
-            const entry = {
-              axis,
-              delta,
-              distance,
-              priority,
-              candidate,
-              guide: snapCandidateGuides(axis, movingRect, candidateRect, candidatePoint.value),
-            };
-            if (
-              !best ||
-              entry.distance < best.distance - 0.0001 ||
-              (Math.abs(entry.distance - best.distance) <= 0.0001 && entry.priority < best.priority) ||
-              (
-                Math.abs(entry.distance - best.distance) <= 0.0001 &&
-                entry.priority === best.priority &&
-                String(candidate.id || '').localeCompare(String(best.candidate?.id || '')) < 0
-              )
-            ) {
-              best = entry;
+            if (distance > threshold || (best && distance > best.distance)) break;
+            const priority = movingPoint.priority + candidatePriority;
+            if (!best || distance < best.distance || priority < best.priority ||
+              (priority === best.priority && String(candidate.id).localeCompare(String(best.candidate.id)) < 0)) {
+              best = { axis, delta, distance, priority, candidate, value };
             }
           }
         }
       }
+      if (best) best.guide = snapCandidateGuides(axis, movingRect, best.candidate.rect, best.value);
       return best;
     }
 
@@ -53499,7 +53544,26 @@ async function bootstrapViewer(data, viewerContext = {}) {
         Math.abs(stageY - top),
         Math.abs(bottom - stageY),
       );
-      return edgeDistance <= Math.max(3, Math.min(6, Math.min(width, height) * 0.2));
+      return edgeDistance <= Math.min(6, Math.min(width, height) * 0.2);
+    }
+
+    function allowQuadHandleHit(quad, x, y) {
+      const [origin, right, , bottom] = quad;
+      const ux = right.x - origin.x, uy = right.y - origin.y;
+      const vx = bottom.x - origin.x, vy = bottom.y - origin.y;
+      const det = ux * vy - uy * vx;
+      if (Math.abs(det) < 0.001) return true;
+      const width = Math.hypot(ux, uy), height = Math.hypot(vx, vy);
+      const dx = x - origin.x, dy = y - origin.y;
+      return allowSelectionHandleHit({ x: 0, y: 0, width, height },
+        (dx * vy - dy * vx) * width / det,
+        (dy * ux - dx * uy) * height / det);
+    }
+
+    function localHandleOwnsPress(owner, handle, event) {
+      if (handle === 'start' || handle === 'end') return true;
+      const rect = owner.getBoundingClientRect();
+      return allowSelectionHandleHit(rect, event.clientX, event.clientY);
     }
 
     function selectionHandleAtClientPoint(clientX, clientY) {
@@ -53534,6 +53598,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         selectionHandleModeForNode(node),
       );
       if (positions) {
+        if (!allowQuadHandleHit(projectedQuad, stageX, stageY)) return null;
         let bestHandle = null;
         let bestDistance = Number.POSITIVE_INFINITY;
         for (const [handle, position] of Object.entries(positions)) {
@@ -56136,114 +56201,86 @@ async function bootstrapViewer(data, viewerContext = {}) {
       );
     }
 
-    function dragDropTargetIsValid(targetId, dragState = state.nodeDrag, page = currentPage()) {
-      if (!targetId || !dragState || !page) {
-        return false;
-      }
-      const rootIds = Array.isArray(dragState.dragRootIds) ? dragState.dragRootIds : [];
-      if (rootIds.some((id) => isNativeToolDocumentNode(nodeById.get(id), page))) {
-        return false;
-      }
-      if (rootIds.some((id) => sceneDocumentNodeUsesDecodedLocalSize(nodeById.get(id)))) {
-        return false;
-      }
-      if (targetId === page.id) {
-        return true;
-      }
-      const target = nodeById.get(targetId);
-      if (!documentNodeIsDragDropContainer(target, page)) {
-        return false;
-      }
-      if (rootIds.includes(targetId)) {
-        return false;
-      }
-      for (const rootId of rootIds) {
-        if (isSelectionAncestorNode(rootId, targetId)) {
-          return false;
-        }
+    function freeformDragContainer(node, page) {
+      if (!node || !['FRAME', 'SECTION', 'COMPONENT', 'SYMBOL'].includes(node.type)
+        || !documentNodeIsDragDropContainer(node, page) || explicitAutoLayoutMode(node)) return false;
+      // Do not insert into an instance override or detach one of its children.
+      const seen = new Set();
+      for (let cursor = node; cursor && cursor.id !== page.id; cursor = nodeById.get(cursor.parentId)) {
+        if (seen.has(cursor.id) || cursor.type === 'INSTANCE' || cursor.originInstanceId) return false;
+        seen.add(cursor.id);
       }
       return true;
     }
 
-    function dragDropTargetFromCandidates(candidates = [], dragState = state.nodeDrag, page = currentPage()) {
-      for (const entry of candidates || []) {
-        const candidateNode = entry?.node || entry?.selectionNode || null;
-        let cursor = candidateNode;
-        let guard = 0;
-        while (cursor && guard++ < 128) {
-          if (dragDropTargetIsValid(cursor.id, dragState, page)) {
-            return cursor.id;
-          }
-          if (!cursor.parentId || cursor.parentId === page?.id) {
-            break;
-          }
-          cursor = nodeById.get(cursor.parentId);
+    function dragDropTargetIsValid(targetId, dragState = state.nodeDrag, page = currentPage()) {
+      if (!targetId || !dragState?.dragRootIds?.length || !page) return false;
+      // A short Option-drag still overlaps the original. Never nest the
+      // duplicate inside the very branch being copied.
+      if (dragState.altDuplicateCreated && dragState.originalBranchNodeIds?.has(targetId)) return false;
+      const rootIds = dragState.dragRootIds;
+      const parentId = dragState.sourceParentIds?.get(rootIds[0]);
+      // A child of a group must continue to fit its group when it moves
+      // beyond the old bounds. Flow, mixed-parent and instance selections
+      // also keep their original hierarchy during a freeform translation.
+      if (!parentId || (parentId !== page.id && !freeformDragContainer(nodeById.get(parentId), page))) return false;
+      if (targetId !== page.id && !freeformDragContainer(nodeById.get(targetId), page)) return false;
+      return rootIds.every(id => {
+        const node = nodeById.get(id);
+        return node?.parentId === parentId && node.parentOwner !== 'local' && !node.originInstanceId
+          && documentNodeSelectableForMove(node, page)
+          && id !== targetId && !isSelectionAncestorNode(id, targetId)
+          && (node.type !== 'SECTION' || sectionParentAcceptsSection(targetId, page.id, nodeById));
+      });
+    }
+
+    function dragDropTargetAtWorldPoint(worldX, worldY, dragState, page) {
+      // Only containers can receive layers. Avoid running full scene glyph,
+      // vector and connector hit tests twice per pointer sample.
+      if (dragState.dropRevision !== documentContentRevision || dragState.dropRoots !== dragState.dragRootIds) {
+        const containers = [];
+        for (const id of pageNodeIds.get(page.id) || []) {
+          const node = nodeById.get(id);
+          if (!CONST.DRAG_DROP_CONTAINER_TYPES.has(node?.type)
+            || !dragDropTargetIsValid(id, dragState, page)) continue;
+          const rect = normalizedSnapRect(visibleRectForNode(node));
+          if (rect) containers.push({ node, rect });
         }
+        dragState.dropContainers = containers.sort((a, b) => compareNodeTreeOrder(b.node, a.node));
+        dragState.dropRevision = documentContentRevision;
+        dragState.dropRoots = dragState.dragRootIds;
+      }
+      for (const { node, rect } of dragState.dropContainers) {
+        if (worldX < rect.x || worldY < rect.y || worldX > rect.x + rect.width || worldY > rect.y + rect.height) continue;
+        if (!affineDocumentNodeWorldPointHit(node, worldX, worldY)) continue;
+        const mask = maskInteractionContextAtWorldPoint(node, worldX, worldY);
+        if (!mask || mask.hit) return node.id;
       }
       return null;
     }
 
-    function dragDropTargetAtWorldPoint(worldX, worldY, dragState = state.nodeDrag) {
+    function updateNodeDragDropTarget(dragState, dx, dy) {
       const page = currentPage();
-      if (!page || !dragState) {
-        return null;
-      }
-      const candidates = rawDocumentHitCandidatesAtWorldPoint(worldX, worldY, page);
-      return dragDropTargetFromCandidates(candidates, dragState, page);
-    }
-
-    function updateNodeDragDropTarget(dragState = state.nodeDrag, point = null, dx = 0, dy = 0) {
-      if (!dragState?.active) {
+      if (!dragState?.active || !page || (Math.abs(dx) <= 0.001 && Math.abs(dy) <= 0.001)
+        || !dragDropTargetIsValid(page.id, dragState, page)) {
         clearDragDropTarget();
         return null;
       }
-      const page = currentPage();
-      if (!page) {
-        clearDragDropTarget();
-        return null;
-      }
-      const rootIds = Array.isArray(dragState.dragRootIds)
-        ? dragState.dragRootIds.filter((id) => nodeById.has(id))
-        : [];
-      if (rootIds.some((id) => isNativeToolDocumentNode(nodeById.get(id), page))) {
-        clearDragDropTarget();
-        return null;
-      }
-      const targetPoint = point || {};
-      let targetId = null;
-      if (Number.isFinite(Number(targetPoint.worldX)) && Number.isFinite(Number(targetPoint.worldY))) {
-        targetId = dragDropTargetAtWorldPoint(targetPoint.worldX, targetPoint.worldY, dragState);
-      }
+      // The free cursor can be over a completely different frame when
+      // Shift locks an axis. Use the same snapped displacement as the preview.
+      const grabX = dragState.startX + dx;
+      const grabY = dragState.startY + dy;
+      const parentId = dragState.sourceParentIds.get(dragState.dragRootIds[0]);
+      let targetId = dragDropTargetAtWorldPoint(grabX, grabY, dragState, page);
       if (!targetId && dragState.snapOriginRect) {
-        const movedRect = translateWorldRect(dragState.snapOriginRect, dx, dy);
-        const centerX = (Number(movedRect?.x) || 0) + Math.max(Number(movedRect?.width ?? movedRect?.w) || 0, 0) / 2;
-        const centerY = (Number(movedRect?.y) || 0) + Math.max(Number(movedRect?.height ?? movedRect?.h) || 0, 0) / 2;
-        targetId = dragDropTargetAtWorldPoint(centerX, centerY, dragState);
-      }
-      if (!targetId && dragState.sourceParentIds instanceof Map) {
-        const sourceParents = new Set(Array.from(dragState.sourceParentIds.values()).filter(Boolean));
-        if (sourceParents.size === 1) {
-          const [sourceParentId] = sourceParents;
-          const originRect = dragState.snapOriginRect;
-          if (originRect && sourceParentId && sourceParentId !== page.id) {
-            const sourceRect = validDragDropTargetRect(sourceParentId, page);
-            const movedRect = translateWorldRect(originRect, dx, dy);
-            if (sourceRect && movedRect && !intersectRects(movedRect, sourceRect)) {
-              targetId = page.id;
-            }
-          }
+        const moved = translateWorldRect(dragState.snapOriginRect, dx, dy);
+        targetId = dragDropTargetAtWorldPoint(moved.x + moved.width / 2, moved.y + moved.height / 2, dragState, page);
+        if (!targetId && parentId !== page.id) {
+          const source = validDragDropTargetRect(parentId, page);
+          if (source && !intersectRects(moved, source)) targetId = page.id;
         }
       }
-      if (!dragDropTargetIsValid(targetId, dragState, page)) {
-        targetId = null;
-      }
-      if (targetId && dragState.sourceParentIds instanceof Map) {
-        const rootIds = Array.isArray(dragState.dragRootIds) ? dragState.dragRootIds : [];
-        const changesParent = rootIds.some((id) => (dragState.sourceParentIds.get(id) || '') !== targetId);
-        if (!changesParent) {
-          targetId = null;
-        }
-      }
+      if (targetId === parentId) targetId = null;
       setDragDropTarget(targetId);
       return targetId;
     }
@@ -56265,9 +56302,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       const rootIds = Array.isArray(dragState.dragRootIds) ? dragState.dragRootIds.filter((id) => nodeById.has(id)) : [];
       if (!rootIds.length) {
-        return null;
-      }
-      if (rootIds.some((id) => sceneDocumentNodeUsesDecodedLocalSize(nodeById.get(id)))) {
         return null;
       }
       const branchSnapshots = dragState.branchSnapshots instanceof Map ? dragState.branchSnapshots : new Map();
@@ -56318,7 +56352,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return entries.length ? entries : null;
     }
 
-    function syncNodeDragDropCommit(dragState, dx, dy, targetId) {
+    function syncNodeDragDropCommit(dragState, dx, dy, targetId, previousBounds = null) {
       const page = currentPage();
       if (!dragState || !page || !targetId || !dragDropTargetIsValid(targetId, dragState, page)) {
         return false;
@@ -56328,6 +56362,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         return false;
       }
       const sourceParents = dragState.sourceParentIds instanceof Map ? dragState.sourceParentIds : new Map();
+      rootIds.sort((a, b) => (nodeById.get(a)?.index ?? 0) - (nodeById.get(b)?.index ?? 0));
       const parentChanged = rootIds.some((id) => (sourceParents.get(id) || '') !== targetId);
       if (!parentChanged) {
         return false;
@@ -56349,6 +56384,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         pushLocalHistorySnapshot('move and reparent selection');
       }
       withLocalHistorySuppressed(() => {
+        if (dragState.localBranchIds?.size) moveDocumentDragLocalChildren(dragState, dx, dy);
         for (const rootId of rootIds) {
           const sourceParentId = sourceParents.get(rootId);
           if (!sourceParentId || sourceParentId === targetId) {
@@ -56360,25 +56396,37 @@ async function bootstrapViewer(data, viewerContext = {}) {
           );
         }
         const targetSiblingIds = (childrenById.get(targetId) || []).filter((id) => nodeById.has(id) && !rootIds.includes(id));
-        childrenById.set(targetId, [...targetSiblingIds, ...rootIds]);
+        // Page roots are stored front-to-back, nested children in scene order.
+        childrenById.set(targetId, targetId === page.id
+          ? [...rootIds.slice().reverse(), ...targetSiblingIds]
+          : [...targetSiblingIds, ...rootIds]);
         entries.forEach((entry) => {
           syncNodeRecord(entry.nodeId, entry.node);
         });
         const parentIds = new Set([...Array.from(sourceParents.values()).filter(Boolean), targetId]);
-        parentIds.forEach((parentId) => normalizeSiblingOrder(parentId));
+        parentIds.forEach(parentId => {
+          normalizeSiblingOrder(parentId);
+          const parent = nodeById.get(parentId);
+          if (!parent || parentId === page.id) return;
+          const localCount = (state.localObjects || []).filter(item => item.parentId === parentId).length;
+          const childCount = (childrenById.get(parentId) || []).length + localCount;
+          if (parent.childCount !== childCount) syncNodeRecord(parentId, { ...parent, childCount });
+        });
       });
       syncSceneMetadata();
-      clearDerivedNodeCaches();
+      clearDerivedNodeCaches({ preserveRasterAssets: true });
       buildComponentBrowserEntries();
       sceneGraphView = null;
+      if (previousBounds) preserveViewportAfterBoundsOriginShift(previousBounds, pageBounds(currentPage()));
       layersUi.changeLayerDisclosure({ pageId: state.pageId, add: [targetId] });
       const selectionIds = (dragState.selectionIds || rootIds).filter((id) => nodeById.has(id));
       if (selectionIds.length) {
-        setDocumentCommandSelection(selectionIds, { scroll: false, center: false });
+        // The commit below rebuilds the hierarchy and canvas once. The
+        // pointer owner publishes the final inspector and toolbar.
+        setDocumentCommandSelection(selectionIds, { scroll: false, center: false, syncSurfaces: false });
       }
       persistLocalScene();
       renderSidebarPanel();
-      renderInspector();
       renderCanvas(false, {
         skipInspector: true,
         preserveSceneDocumentRaster: true,
@@ -56425,7 +56473,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
       dragRootIds.forEach((rootId) => {
         sourceParentIds.set(rootId, nodeById.get(rootId)?.parentId || '');
       });
-      state.documentNodePreview = null;
+      // A press that ends as a click must not retire the previous move's
+      // overlay before the document has presented its committed geometry.
+      if (!state.documentNodePreview?.settling) state.documentNodePreview = null;
       state.nodeDrag = {
         pointerId: event.pointerId,
         nodeId: node.id,
@@ -56435,6 +56485,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
           node.id,
           event.pointerId,
         ),
+        pressCamera: { ...state.viewport },
         startClientX: event.clientX,
         startClientY: event.clientY,
         startX: point.worldX,
@@ -56458,9 +56509,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
         altDuplicateHistoryCursor: null,
         extraSnapExcludeRootIds: [],
         snapOriginRect: snapOriginRectForDocumentRootIds(dragRootIds),
-        snapCandidates: [],
+        snapCandidates: null,
       };
-      state.nodeDrag.snapCandidates = collectSnapCandidatesForNodeDrag(state.nodeDrag);
       clearAndSyncSmartGuides();
       clearDragDropTarget();
       return true;
@@ -56493,8 +56543,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
       withLocalHistorySuppressed(() => {
         for (const rootId of roots) {
           const root = nodeById.get(rootId);
-          const nextId = canCreateInstanceFromNode(root)
-            ? cloneComponentBranchForInstance(rootId, root.parentId || state.pageId, root.pageId || state.pageId, offset, new Map(), true)
+          const nextId = options.asInstance !== false && canCreateInstanceFromNode(root)
+            ? cloneComponentBranchForInstance(rootId, root.parentId || state.pageId, root.pageId || state.pageId, branchOffset, duplicateIdMap, true)
             : duplicateNodeBranch(rootId, null, duplicateIdMap, branchOffset, false, true);
           if (nextId) {
             nextIds.push(nextId);
@@ -56502,25 +56552,34 @@ async function bootstrapViewer(data, viewerContext = {}) {
           }
         }
         rewriteDuplicatedDocumentBranchReferences(duplicateIdMap);
-        const autoLayoutParentIds = [...new Set(roots.flatMap((rootId) => {
-          const parentId = nodeById.get(rootId)?.parentId || '';
-          const parent = parentId ? nodeById.get(parentId) : null;
-          return parent && autoLayoutInfo(parent) ? [parentId] : [];
-        }))];
-        autoLayoutParentIds.forEach((parentId) => {
+        if (state.localObjects?.length) {
+          const localIds = localChildrenOfDocumentBranch(duplicateIdMap, state.pageId);
+          if (localIds.size) {
+            cloneLocalBranchRecords(state.localObjects, localIds, branchOffset, duplicateIdMap);
+            localIds.forEach(id => options.copiedLocalIds?.add(id));
+          }
+        }
+        const parents = new Set(roots.map(id => nodeById.get(id)?.parentId).filter(Boolean));
+        for (const parentId of parents) {
           const parent = nodeById.get(parentId);
-          childrenById.set(
-            parentId,
-            documentDuplicateSiblingOrder(
-              childrenById.get(parentId) || [],
-              duplicateRootIdBySourceId,
-            ),
+          const isPage = parentId === state.pageId;
+          const siblings = childrenById.get(parentId) || [];
+          const ordered = documentDuplicateSiblingOrder(
+            isPage ? siblings.slice().reverse() : siblings,
+            duplicateRootIdBySourceId,
           );
+          childrenById.set(parentId, isPage ? ordered.reverse() : ordered);
           normalizeSiblingOrder(parentId);
-          applyMixedAutoLayoutEntries(autoLayoutReflowEntriesForDraft(cloneNodeRecord(parent), {
-            includeAncestors: true,
-          }));
-        });
+          if (!parent || isPage) continue;
+          const localCount = (state.localObjects || []).filter(item => item.parentId === parentId).length;
+          const nextParent = { ...parent, childCount: ordered.length + localCount };
+          syncNodeRecord(parentId, nextParent);
+          if (autoLayoutInfo(nextParent)) {
+            applyMixedAutoLayoutEntries(autoLayoutReflowEntriesForDraft(cloneNodeRecord(nextParent), {
+              includeAncestors: true,
+            }));
+          }
+        }
       });
       return nextIds;
     }
@@ -56575,6 +56634,15 @@ async function bootstrapViewer(data, viewerContext = {}) {
       roots.forEach((rootId) => {
         localObjectBranchIds(rootId, sourceObjects).forEach((id) => branchSet.add(id));
       });
+      const idMap = cloneLocalBranchRecords(sourceObjects, branchSet, options.offset);
+      return {
+        rootIds: roots.map((id) => idMap.get(id)).filter(Boolean),
+        idMap,
+        branchIds: [...idMap.values()],
+      };
+    }
+
+    function cloneLocalBranchRecords(sourceObjects, branchSet, offset, documentParents = null) {
       const reservedIds = new Set(state.localObjects.map((item) => item.id));
       const idMap = new Map();
       sourceObjects.forEach((item) => {
@@ -56582,15 +56650,15 @@ async function bootstrapViewer(data, viewerContext = {}) {
           idMap.set(item.id, nextDuplicatedLocalObjectId(reservedIds));
         }
       });
-      const offsetX = Number(options.offset?.x) || 0;
-      const offsetY = Number(options.offset?.y) || 0;
+      const offsetX = Number(offset?.x) || 0;
+      const offsetY = Number(offset?.y) || 0;
       const clones = sourceObjects
         .filter((item) => branchSet.has(item.id))
         .map((item) => {
           const parentId = sanitizeLocalObjectParentId(item.parentId, item.id);
           let clone = cloneLocalObject(item);
           clone.id = idMap.get(item.id);
-          clone.parentId = idMap.get(parentId) || parentId || null;
+          clone.parentId = idMap.get(parentId) || documentParents?.get(parentId) || parentId || null;
           clone.label = `${item.label || localObjectKindLabel(item.kind)} Copy`;
           if (Math.abs(offsetX) > 0.001 || Math.abs(offsetY) > 0.001) {
             clone = moveLocalObject(clone, offsetX, offsetY);
@@ -56598,11 +56666,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
           return normalizeLocalObjectRecord(clone);
         });
       replaceLocalObjectsState([...state.localObjects, ...clones], { persist: false });
-      return {
-        rootIds: roots.map((id) => idMap.get(id)).filter(Boolean),
-        idMap,
-        branchIds: clones.map((item) => item.id),
-      };
+      return idMap;
     }
 
     function finalizeInsertedDocumentSelection(nextIds, options = {}) {
@@ -56610,7 +56674,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         return false;
       }
       syncSceneMetadata();
-      clearDerivedNodeCaches();
+      clearDerivedNodeCaches({ preserveRasterAssets: true });
       buildComponentBrowserEntries();
       sceneGraphView = null;
       const primaryId = nextIds[0];
@@ -56621,15 +56685,20 @@ async function bootstrapViewer(data, viewerContext = {}) {
       setDocumentCommandSelection(nextIds, {
         scroll: options.scroll !== false,
         center: options.center === true,
+        render: options.persist !== false,
+        skipInspector: options.persist === false,
       });
       state.documentNodePreview = null;
+      // The active drag paints the copy at the actual pointer displacement.
       if (options.persist !== false) {
         persistLocalScene();
+        renderCanvas(false, {
+          preserveSceneDocumentRaster: true,
+          preservePendingSceneDocumentRaster: true,
+        });
+      } else {
+        renderSidebarPanel();
       }
-      renderCanvas(false, {
-        preserveSceneDocumentRaster: true,
-        preservePendingSceneDocumentRaster: true,
-      });
       return true;
     }
 
@@ -56643,10 +56712,19 @@ async function bootstrapViewer(data, viewerContext = {}) {
         return false;
       }
       const historyCursor = captureLocalHistoryCursor();
-      const nextIds = duplicateDocumentRootIds(rootIds, {
-        historyLabel: 'duplicate and move selection',
+      pushLocalHistorySnapshot('duplicate and move selection');
+      const snapshot = localHistory.undo.at(-1);
+      if (!snapshot || snapshot === historyCursor.undo?.at(-1)) {
+        dragState.altDuplicateRequested = false;
+        return false;
+      }
+      const previousRecords = new Map();
+      const originalLocalIds = new Set();
+      const nextIds = captureDuplicateDragWrites(previousRecords, () => duplicateDocumentRootIds(rootIds, {
+        history: false,
         offset: { x: 0, y: 0 },
-      });
+        copiedLocalIds: originalLocalIds,
+      }));
       if (!nextIds.length) {
         restoreLocalHistoryCursor(historyCursor);
         dragState.altDuplicateRequested = false;
@@ -56655,6 +56733,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const primaryId = duplicatedDocumentPrimaryRootId(rootIds, nextIds, dragState.nodeId);
       const { branchNodeIds, branchSnapshots } = branchSnapshotsForRootIds(nextIds);
       if (!branchSnapshots.size) {
+        restoreLocalHistorySnapshot(snapshot, { persist: false });
         restoreLocalHistoryCursor(historyCursor);
         dragState.altDuplicateRequested = false;
         return false;
@@ -56672,9 +56751,12 @@ async function bootstrapViewer(data, viewerContext = {}) {
       dragState.branchNodeIds = new Set(branchNodeIds);
       dragState.branchSnapshots = branchSnapshots;
       dragState.snapOriginRect = snapOriginRectForDocumentRootIds(nextIds);
-      dragState.snapCandidates = collectSnapCandidatesForNodeDrag(dragState);
+      dragState.snapCandidates = null;
       dragState.altDuplicateCreated = true;
       dragState.altDuplicateHistoryCursor = historyCursor;
+      dragState.altDuplicateSnapshot = snapshot;
+      dragState.altDuplicatePreviousRecords = previousRecords;
+      dragState.originalLocalIds = originalLocalIds;
       return true;
     }
 
@@ -56684,7 +56766,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       state.documentNodePreview = null;
       const cursor = dragState.altDuplicateHistoryCursor;
-      const snapshot = localHistory.undo[cursor.undoLength] || null;
+      const snapshot = dragState.altDuplicateSnapshot || localHistory.undo[cursor.undoLength] || null;
       if (snapshot) {
         restoreLocalHistorySnapshot(snapshot, { persist: false });
       }
@@ -56696,12 +56778,59 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return !!snapshot;
     }
 
+    // Older drafts can store Pen strokes and other children outside the
+    // document node table. Their points are world coordinates, so moving
+    // their frame must translate them as part of the same history entry.
+    function localChildrenOfDocumentBranch(branchNodeIds, pageId) {
+      const lookup = localObjectLookupForPage(pageId);
+      const ids = new Set();
+      for (const item of lookup.values()) {
+        const seen = new Set([item.id]);
+        let parentId = item.parentId;
+        while (parentId && !seen.has(parentId)) {
+          if (branchNodeIds.has(parentId) || ids.has(parentId)) {
+            ids.add(item.id);
+            break;
+          }
+          seen.add(parentId);
+          parentId = lookup.get(parentId)?.parentId;
+        }
+      }
+      return ids;
+    }
+
+    function moveDocumentDragLocalChildren(dragState, dx, dy) {
+      const ids = dragState.localBranchIds;
+      replaceLocalObjectsState(state.localObjects.map(item =>
+        ids.has(item.id) ? moveLocalObject(item, dx, dy) : item
+      ), { persist: false });
+    }
+
     function documentMovePreviewForDrag(dragState, previous = null) {
       const branchNodeIds = new Set(dragState.branchNodeIds || []);
+      const retained = state.documentNodePreview;
+      let sourceRect = documentNodePreviewBranchSourceRect(branchNodeIds);
+      dragState.localBranchIds = state.localObjects?.length
+        ? localChildrenOfDocumentBranch(branchNodeIds, state.pageId)
+        : null;
+      if (dragState.localBranchIds?.size) {
+        const rects = [sourceRect];
+        for (const item of state.localObjects) {
+          if (!dragState.localBranchIds.has(item.id)) continue;
+          branchNodeIds.add(item.id);
+          rects.push(worldRectForItem(item));
+        }
+        sourceRect = unionRenderRects(rects);
+      }
+      // A second drag can begin before the first raster finishes. Cover both
+      // old positions until the base catches up, even across a fast release.
+      const previousSource = retained?.settling && retained.branchNodeIds?.has(dragState.nodeId)
+        ? retained.sourceRect
+        : null;
       return {
         pageId: nodeById.get(dragState.nodeId)?.pageId || currentPage()?.id || '',
         branchNodeIds,
-        sourceRect: documentNodePreviewBranchSourceRect(branchNodeIds),
+        sourceRect: previousSource ? unionRenderRects([previousSource, sourceRect]) : sourceRect,
         excludeFromBase: false,
         eraseBase: true,
         settling: false,
@@ -56724,10 +56853,13 @@ async function bootstrapViewer(data, viewerContext = {}) {
       dragState.branchSnapshots = dragState.originalBranchSnapshots;
       dragState.extraSnapExcludeRootIds = [];
       dragState.snapOriginRect = snapOriginRectForDocumentRootIds(dragState.dragRootIds);
-      dragState.snapCandidates = collectSnapCandidatesForNodeDrag(dragState);
+      dragState.snapCandidates = null;
       dragState.altDuplicateRequested = false;
       dragState.altDuplicateCreated = false;
       dragState.altDuplicateHistoryCursor = null;
+      dragState.altDuplicateSnapshot = null;
+      dragState.altDuplicatePreviousRecords = null;
+      dragState.originalLocalIds = null;
       // History restore clears the duplicate preview. Pointerup can be the
       // modifier transition itself, so carry the last displacement forward.
       state.documentNodePreview = documentMovePreviewForDrag(dragState, previousPreview);
@@ -56741,10 +56873,11 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const dragState = state.nodeDrag;
       const restoredNode = dragState.nodeId ? nodeById.get(dragState.nodeId) : null;
       state.nodeDrag = null;
-      state.documentNodePreview = null;
+      if (!state.documentNodePreview?.settling) state.documentNodePreview = null;
       clearAndSyncSmartGuides();
       clearDragDropTarget();
       const rolledBackAltDuplicate = rollbackAltDuplicateNodeDrag(dragState);
+      if (!rolledBackAltDuplicate && dragState.localBranchIds?.size) syncLocalObjectsDom([...dragState.localBranchIds]);
       state.suppressSceneClick = true;
       renderQuickToolbar();
       if (!rolledBackAltDuplicate) {
@@ -56767,7 +56900,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       const selectedBeforeMove = state.selectedId;
       state.nodeDrag.lastPointer = transformPointerSample(event);
-      const point = scenePointFromClient(event.clientX, event.clientY);
+      const point = dragPointerPosition(state.nodeDrag, event, state.viewport, scenePointFromClient);
       let activatedThisFrame = false;
       state.nodeDrag.altDuplicateRequested = event.altKey === true;
       if (!state.nodeDrag.altDuplicateRequested && state.nodeDrag.altDuplicateCreated) {
@@ -56791,7 +56924,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
         state.nodeDrag.active = true;
         activatedThisFrame = true;
         if (!Array.isArray(state.nodeDrag.selectionIds) || state.nodeDrag.selectionIds.length <= 1) {
-          focusDocumentSelection(state.nodeDrag.nodeId, { render: false });
+          focusDocumentSelection(state.nodeDrag.nodeId, {
+            render: false,
+            scroll: selectedBeforeMove !== state.nodeDrag.nodeId,
+          });
         }
         setHoveredNode(null);
         state.documentNodePreview = documentMovePreviewForDrag(state.nodeDrag);
@@ -56814,6 +56950,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const axisConstrained = !!event.shiftKey;
       const allowSnapX = !axisConstrained || Math.abs(constrainedDelta.dx) >= Math.abs(constrainedDelta.dy);
       const allowSnapY = !axisConstrained || Math.abs(constrainedDelta.dy) > Math.abs(constrainedDelta.dx);
+      if (!state.nodeDrag.snapCandidates && state.snapToObjects !== false && !event.ctrlKey) {
+        state.nodeDrag.snapCandidates = collectSnapCandidatesForNodeDrag(state.nodeDrag);
+      }
       const snappedDelta = snapMoveDeltaForRect(
         state.nodeDrag.snapOriginRect,
         constrainedDelta.dx,
@@ -56831,7 +56970,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const dx = snappedDelta.dx;
       const dy = snappedDelta.dy;
       setAndSyncSmartGuides(snappedDelta.guides || []);
-      updateNodeDragDropTarget(state.nodeDrag, point, dx, dy);
+      updateNodeDragDropTarget(state.nodeDrag, dx, dy);
       if (state.documentNodePreview) {
         state.documentNodePreview.dx = roundMetric(dx);
         state.documentNodePreview.dy = roundMetric(dy);
@@ -56847,6 +56986,13 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       // Translation moves the existing frame and its handles as a unit.
       syncDocumentNodePreviewInteractionVisuals(state.documentNodePreview);
+      const localIds = state.nodeDrag.localBranchIds;
+      if (localIds?.size) {
+        const localRoot = el.sceneStageContent?.querySelector('.local-object-root');
+        for (const element of localRoot?.children || []) {
+          if (localIds.has(element.dataset.localObjectId)) element.style.translate = dx || dy ? `${dx}px ${dy}px` : '';
+        }
+      }
       if (activatedThisFrame) syncDocumentSelectionFrameDomForNode();
       const dragSnapshot = state.nodeDrag.branchSnapshots?.get?.(state.nodeDrag.nodeId) || nodeById.get(state.nodeDrag.nodeId);
       if (dragSnapshot) updateInspectorGeometryPreviewForNode(dragSnapshot);
@@ -56860,6 +57006,32 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (event?.type === 'pointerup' && transformReleaseNeedsUpdate(state.nodeDrag, event)) {
         updateNodeDrag(event);
       }
+      const dragState = state.nodeDrag;
+      if (dragState.altDuplicateCreated && event?.altKey !== true) {
+        restoreAltDuplicateNodeDragToOriginal(dragState);
+      }
+      const previous = dragState.altDuplicatePreviousRecords;
+      if (!previous) return commitNodeDrag(event);
+      const committed = captureDuplicateDragWrites(previous, () => commitNodeDrag(event));
+      if (committed) {
+        const entries = Array.from(previous.keys(), nodeId => ({ nodeId, node: nodeById.get(nodeId) || null }));
+        mirrorNodeMutationBatchToRealtime(entries, previous);
+      }
+      return committed;
+    }
+
+    // Option is reversible until release. Stage inserted nodes and any
+    // sibling-order or layout changes instead of broadcasting a ghost copy.
+    function captureDuplicateDragWrites(previous, write) {
+      const before = new Map(nodeById);
+      const result = withRealtimeNodeMirrorSuppressed(write);
+      for (const [id, record] of nodeById) {
+        if (!previous.has(id) && before.get(id) !== record) previous.set(id, before.get(id) || null);
+      }
+      return result;
+    }
+
+    function commitNodeDrag(event) {
       const commitAudit = performanceAuditBeaconEnabled
         ? { startedAt: roundMetric(performance.now(), 3) }
         : null;
@@ -56873,16 +57045,11 @@ async function bootstrapViewer(data, viewerContext = {}) {
           }
         : () => {};
       const dragState = state.nodeDrag;
-      if (dragState.altDuplicateCreated && event?.altKey !== true) {
-        restoreAltDuplicateNodeDragToOriginal(dragState);
-      }
       const dragNode = dragState?.nodeId ? nodeById.get(dragState.nodeId) : null;
       const wasActive = !!dragState.active;
       const finalDx = Number(state.documentNodePreview?.dx) || 0;
       const finalDy = Number(state.documentNodePreview?.dy) || 0;
-      const previewBranchNodeIds = dragState.branchNodeIds instanceof Set
-        ? new Set(dragState.branchNodeIds)
-        : new Set();
+      const previewBranchNodeIds = new Set(state.documentNodePreview?.branchNodeIds || dragState.branchNodeIds || []);
       const previewPageId = nodeById.get(dragState.nodeId)?.pageId || currentPage()?.id || '';
       const branchSnapshots = dragState.branchSnapshots;
       const dropTargetId = state.dragDropTargetId || null;
@@ -56899,7 +57066,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
           ? {
               pageId: previewPageId,
               branchNodeIds: previewBranchNodeIds,
-              sourceRect: documentNodePreviewBranchSourceRect(previewBranchNodeIds),
+              sourceRect: state.documentNodePreview?.sourceRect || documentNodePreviewBranchSourceRect(previewBranchNodeIds),
               excludeFromBase: false,
               eraseBase: true,
               settling: true,
@@ -56909,7 +57076,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
             }
           : null;
         let positionOnly = false;
-        const didReparent = syncNodeDragDropCommit(dragState, finalDx, finalDy, dropTargetId);
+        const didReparent = didMove && syncNodeDragDropCommit(
+          dragState, finalDx, finalDy, dropTargetId, preserveViewportBounds,
+        );
         markCommitAuditStage('reparentMs');
         if (commitAudit) {
           commitAudit.didMove = didMove;
@@ -56926,7 +57095,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
             finalDy,
           );
           markCommitAuditStage('branchPlanMs');
-          if (!dragState.altDuplicateCreated) {
+          if (dragState.localBranchIds?.size) {
+            if (!dragState.altDuplicateCreated) pushLocalHistorySnapshot('move frame and local children');
+            moveDocumentDragLocalChildren(dragState, finalDx, finalDy);
+          } else if (!dragState.altDuplicateCreated) {
             const historyChanges = branchEntries.map((entry) => {
               const before = branchSnapshots?.get?.(entry.nodeId) || nodeById.get(entry.nodeId);
               return {
@@ -57016,7 +57188,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         renderQuickToolbar();
         markCommitAuditStage('terminalUiMs');
       } else {
-        state.documentNodePreview = null;
+        if (!state.documentNodePreview?.settling) state.documentNodePreview = null;
         const clickTarget = dragState?.clickTargetId ? nodeById.get(dragState.clickTargetId) : null;
         const hasSelectionModifier = !!(event?.shiftKey || event?.metaKey || event?.ctrlKey);
         if (
@@ -57229,7 +57401,11 @@ async function bootstrapViewer(data, viewerContext = {}) {
         return node;
       }
       const currentDistance = signedDocumentCornerRadiusDistance(node, corner, point);
-      const nextRadius = utils.clamp(currentDistance, 0, maxDocumentCornerRadius(node));
+      // A fully rounded knob may be offset outward from its true radius.
+      // Keep that grab offset on the first move and still reach zero.
+      const scale = radiusState?.startDistance > 0 && radiusState.startRadius > radiusState.startDistance
+        ? radiusState.startRadius / radiusState.startDistance : 1;
+      const nextRadius = utils.clamp(currentDistance * scale, 0, maxDocumentCornerRadius(node));
       const roundedRadius = roundMetric(nextRadius);
       return nodeWithGeneratedRoundedRectPath({
         ...node,
@@ -57248,7 +57424,11 @@ async function bootstrapViewer(data, viewerContext = {}) {
         return item;
       }
       const currentDistance = signedLocalCornerRadiusDistance(item, corner, point);
-      const nextRadius = utils.clamp(currentDistance, 0, maxLocalCornerRadius(item));
+      // A fully rounded knob may be offset outward from its true radius.
+      // Keep that grab offset on the first move and still reach zero.
+      const scale = radiusState?.startDistance > 0 && radiusState.startRadius > radiusState.startDistance
+        ? radiusState.startRadius / radiusState.startDistance : 1;
+      const nextRadius = utils.clamp(currentDistance * scale, 0, maxLocalCornerRadius(item));
       const roundedRadius = roundMetric(nextRadius);
       return {
         ...item,
@@ -59621,6 +59801,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         selectedIds.includes(object.id) ? selectedIds : [object.id],
       );
       const historyCursor = captureLocalHistoryCursor();
+      clearAndSyncSmartGuides();
       const point = scenePointFromClient(event.clientX, event.clientY);
       const snapshotById = new Map();
       dragRootIds.forEach((rootId) => {
@@ -59644,10 +59825,13 @@ async function bootstrapViewer(data, viewerContext = {}) {
         ),
         rootIds: dragRootIds,
         originalRootIds: dragRootIds.slice(),
+        snapOriginRect: unionWorldRects(dragRootIds.map(id => worldRectForItem(snapshotById.get(id)))),
+        snapCandidates: null,
         originalObjectId: object.id,
         originalObjects: state.localObjects.map((item) => cloneLocalObject(item)),
         startX: point.worldX,
         startY: point.worldY,
+        pressCamera: { ...state.viewport },
         startClientX: event.clientX,
         startClientY: event.clientY,
         snapshot: cloneLocalObject(object),
@@ -59682,6 +59866,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       const dragState = state.localDrag;
       state.localDrag = null;
+      clearAndSyncSmartGuides();
       const previousObject = localObjectForId(dragState.objectId);
       const restoredEntries = dragState.snapshotById instanceof Map
         ? [...dragState.snapshotById.entries()].map(([objectId, object]) => ({
@@ -59790,7 +59975,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         return false;
       }
       state.localDrag.lastPointer = transformPointerSample(event);
-      const point = scenePointFromClient(event.clientX, event.clientY);
+      const point = dragPointerPosition(state.localDrag, event, state.viewport, scenePointFromClient);
       state.localDrag.altDuplicateRequested = event.altKey === true;
       if (!state.localDrag.altDuplicateRequested && state.localDrag.altDuplicateCreated) {
         restoreAltDuplicateLocalDragToOriginal(state.localDrag);
@@ -59851,8 +60036,26 @@ async function bootstrapViewer(data, viewerContext = {}) {
         point.worldY - state.localDrag.startY,
         event,
       );
-      const dx = constrainedDelta.dx;
-      const dy = constrainedDelta.dy;
+      if (!state.localDrag.snapCandidates && state.snapToObjects !== false && !event.ctrlKey) {
+        const excluded = new Set(state.localDrag.snapshotById.keys());
+        if (state.localDrag.altDuplicateCreated) {
+          for (const id of state.localDrag.originalRootIds) {
+            for (const childId of localObjectBranchIds(id, state.localDrag.originalObjects)) excluded.add(childId);
+          }
+        }
+        state.localDrag.snapCandidates = collectDocumentSnapCandidates(currentPage(), [], excluded);
+      }
+      const { dx, dy, guides } = snapMoveDeltaForRect(
+        state.localDrag.snapOriginRect,
+        constrainedDelta.dx,
+        constrainedDelta.dy,
+        state.localDrag.snapCandidates || [],
+        {
+          suppressObjectSnap: event.ctrlKey === true,
+          forcePixelGrid: canvasNodeAlwaysSnapsToPixelGrid(state.localDrag.snapshot?.kind),
+        },
+      );
+      setAndSyncSmartGuides(guides);
       const snapshotById = state.localDrag.snapshotById instanceof Map
         ? state.localDrag.snapshotById
         : new Map([[state.localDrag.objectId, state.localDrag.snapshot]]);
@@ -59922,6 +60125,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       const dragState = state.localDrag;
       state.localDrag = null;
+      clearAndSyncSmartGuides();
       state.suppressSceneClick = true;
       const changed = localDragBranchChanged(dragState);
       const currentObject = localObjectForId(dragState.objectId);
@@ -59970,7 +60174,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
     }
 
     function localTextEditorValue() {
-      return String(el.sceneStageContent?.querySelector('[data-local-text-editor-input="true"]')?.value || '');
+      // A stage replacement can detach the textarea between input and
+      // commit. A missing element is distinct from intentionally clearing it.
+      return String(el.sceneStageContent?.querySelector('[data-local-text-editor-input="true"]')?.value
+        ?? state.localTextEditor?.text ?? '');
     }
 
     function syncLocalTextEditorSelection(textarea, options = {}) {
@@ -60224,6 +60431,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         width: Math.max(Number(nextNode.width ?? nextNode.localWidth) || Number(editor.width) || 1, 1),
         height: Math.max(Number(nextNode.height ?? nextNode.localHeight) || Number(editor.height) || lineHeightPx, lineHeightPx),
         text: nextText,
+        wrappedLineCount: undefined,
         fontFamily: nextNode.fontFamily || 'Inter',
         fontSize,
         lineHeight: typeof nextNode.lineHeight === 'number' ? nextNode.lineHeight : undefined,
@@ -60317,6 +60525,31 @@ async function bootstrapViewer(data, viewerContext = {}) {
       );
     }
 
+    // Keep references to the short-lived creation transaction outside
+    // serializable editor/history state. A canceled insertion should not
+    // consume an undo step or the redo chain that preceded it.
+    let pendingTextCreation = null;
+
+    function captureTextCreation(nodeId, source = null) {
+      return {
+        nodeId, source,
+        undo: localHistory.undo.slice(),
+        redo: localHistory.redo.slice(),
+      };
+    }
+
+    function textEditorInsertionAnchorX(node, requested) {
+      if (Number.isFinite(requested)) return requested;
+      if (!node || node.affineTransformOwned || Number(node.rotation)
+        || normalizeTextAutoResizeMode(node.textAutoResize) !== 'WIDTH_AND_HEIGHT') return null;
+      const alignment = textHorizontalAlign(node);
+      const x = Number(node.x) || 0;
+      const width = Number(node.width) || 0;
+      if (alignment === 'center') return x + width * 0.5;
+      if (alignment === 'right') return x + width;
+      return null;
+    }
+
     function openLocalTextEditor(options) {
       const page = currentPage();
       if (!page || !options) {
@@ -60327,6 +60560,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         return false;
       }
       const traceNode = options.documentNodeId ? nodeById.get(options.documentNodeId) : null;
+      pendingTextCreation = options.creation ?? null;
       const editorText = String(options.text || '');
       const editorDecodedTextStyleRuns = normalizeTextStyleRuns(options.decodedTextStyleRuns, editorText.length);
       const editorAuthoredTextStyleRuns = normalizeTextStyleRuns(
@@ -60374,7 +60608,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         fontStyle: options.fontStyle || 'normal',
         textStyleName: options.textStyleName || '',
         letterSpacingPx: Number(options.letterSpacingPx) || 0,
-        textAutoResize: normalizeTextAutoResizeMode(options.textAutoResize),
+        textAutoResize: normalizeTextAutoResizeMode(options.textAutoResize ?? traceNode?.textAutoResize),
         textMetricBaseline: options.textMetricBaseline && typeof options.textMetricBaseline === 'object'
           ? {
               sourceText: String(options.textMetricBaseline.sourceText || ''),
@@ -60410,10 +60644,11 @@ async function bootstrapViewer(data, viewerContext = {}) {
         multiEditDocumentNodeIds: Array.isArray(options.multiEditDocumentNodeIds)
           ? Array.from(new Set(options.multiEditDocumentNodeIds.filter((id) => typeof id === 'string' && id)))
           : [],
-        syncNameToText: options.syncNameToText === true,
-        insertionAnchorX: Number.isFinite(Number(options.insertionAnchorX))
-          ? Number(options.insertionAnchorX)
-          : null,
+        // Decide once. Clearing a label briefly assigns the placeholder
+        // name "Text", which must not stop subsequent name updates.
+        syncNameToText: options.syncNameToText === true
+          || (traceNode?.type === 'TEXT' && traceNode.name === editorText),
+        insertionAnchorX: textEditorInsertionAnchorX(traceNode, options.insertionAnchorX),
         liveHistoryCaptured: false,
         selectionStart: null,
         selectionEnd: null,
@@ -60518,7 +60753,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       // manifest remains the immutable visual baseline, so text nodes are
       // lazily promoted into the CRDT when an editor enters text mode.
       primeRealtimeTextNode(node);
-      focusDocumentSelection(node.id, { render: false, scroll: false });
+      focusDocumentSelection(node.id, { render: false, scroll: true });
       const fontSize = Math.max(Number(node.fontSize) || 14, 1);
       const lineHeightPx = Math.max(documentTextEditorLineHeight(node), fontSize);
       const textMetricCalibration = documentTextEditorMetricCalibration(node);
@@ -60572,7 +60807,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
         .filter((node) => node?.type === 'TEXT' && node?.id && node.visible !== false);
       const node = textNodes[0] || null;
       const rect = node ? (clipRectFromNode(node) || displayRectForNode(node)) : null;
-      if (!page || textNodes.length < 2 || !node || !rect) {
+      if (!page || textNodes.length < 2 || !node || !rect || textNodes.length !== nodes.length
+          || textNodes.some((entry) => !nodeById.has(entry.id) || !textNodeEditableForInlineEdit(entry, page))) {
         return false;
       }
       textNodes.forEach((entry) => primeRealtimeTextNode(entry));
@@ -60622,7 +60858,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (!Array.isArray(nodeIds) || !nodeIds.length) {
         return;
       }
-      window.requestAnimationFrame(() => focusCanvasApplicationTarget());
+      const target = document.activeElement;
+      window.requestAnimationFrame(() => {
+        if (!state.localTextEditor && document.activeElement === target) focusCanvasApplicationTarget();
+      });
     }
 
     function mixedDocumentTextEditorOwnsInspectorTarget(target) {
@@ -60662,6 +60901,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (!state.localTextEditor) {
         return false;
       }
+      if (discardEmptyCreatedDocumentText()) return true;
+      pendingTextCreation = null;
       const closingEditor = state.localTextEditor;
       finishTextEditorPresentationInteraction(state.localTextEditor, 'cancel');
       const previousSelectionState = captureInspectorSelectionState();
@@ -60707,19 +60948,35 @@ async function bootstrapViewer(data, viewerContext = {}) {
     function discardEmptyCreatedDocumentText() {
       const editor = state.localTextEditor;
       const node = editor?.documentNodeId ? nodeById.get(editor.documentNodeId) : null;
-      if (!editor?.createdByTextTool || node?.type !== 'TEXT' || localTextEditorValue().trim()) {
+      if (node?.type !== 'TEXT' || localTextEditorValue().trim() || String(node.text || '').trim()) {
         return false;
       }
+      const creation = pendingTextCreation?.nodeId === node.id ? pendingTextCreation : null;
+      if (!editor?.createdByTextTool && !creation?.source) return false;
+      pendingTextCreation = null;
       finishTextEditorPresentationInteraction(editor, 'cancel');
       const previousSelectionState = captureInspectorSelectionState();
       state.localTextEditor = null;
       state.activeLocalObjectId = null;
-      withLocalHistorySuppressed(() => deleteNodeBranch(node.id));
+      // A document path was converted in place. Restore it rather than
+      // leaving an invisible text node or deleting the user's original path.
+      withLocalHistorySuppressed(() => {
+        if (creation?.source) syncNodeRecord(node.id, creation.source);
+        else deleteNodeBranch(node.id);
+      });
+      if (
+        creation?.entry && localHistory.undo.at(-1) === creation.entry
+        && creation.entry !== creation.undo.at(-1) && !localHistory.redo.length
+      ) {
+        localHistory.undo = creation.undo;
+        localHistory.redo = creation.redo;
+      }
       syncSceneMetadata();
       clearDerivedNodeCaches();
       buildComponentBrowserEntries();
       sceneGraphView = null;
-      selectCurrentPageForInspector({ render: false });
+      if (creation?.source) focusDocumentSelection(node.id, { render: false, scroll: false });
+      else selectCurrentPageForInspector({ render: false });
       returnToMoveToolAfterCreation();
       persistLocalScene();
       renderQuickToolbar();
@@ -60732,10 +60989,30 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return true;
     }
 
+    function commitMixedTextDraft(draft, text) {
+      if (text === draft.originalText) return true;
+      const selection = selectedInspectorSelectionModel();
+      const ids = new Set(draft.multiEditDocumentNodeIds);
+      // A stale editor must not overwrite the next selection or a layer
+      // locked by a collaborator since the edit started.
+      if (!selection.isMulti || selection.entries.length !== ids.size
+          || !selection.entries.every(entry => entry.owner === 'document'
+            && ids.has(entry.sourceId) && textNodeEditableForInlineEdit(nodeById.get(entry.sourceId)))) return false;
+      return !!commitSelectedNodeMutation(node => {
+        const previous = textContentForNode(node);
+        return {
+          ...node,
+          ...textContentMutationPatch(node, text, previous),
+          textStyleRuns: remapTextStyleRuns(previous, text, sceneTextEditableStyleRuns(node)),
+        };
+      }, null, { kind: 'text', historyLabel: 'edit text', reflowAutoLayoutSelectionRoots: true });
+    }
+
     function commitLocalTextEditor() {
       if (!state.localTextEditor) {
         return false;
       }
+      pendingTextCreation = null;
       const draft = state.localTextEditor;
       const text = localTextEditorValue().replace(/\r\n/g, '\n');
       finishTextEditorPresentationInteraction(draft, 'commit');
@@ -60755,6 +61032,13 @@ async function bootstrapViewer(data, viewerContext = {}) {
         const documentTextEditorFocusIds = mixedDocumentNodeIds.length
           ? mixedDocumentNodeIds
           : (node?.id ? [node.id] : []);
+        if (draft.multiEditDocumentNodeIds?.length > 1) {
+          const saved = commitMixedTextDraft(draft, text);
+          if (!saved) flashToolHint('The text selection changed. Edit was not applied.', 1600);
+          syncSelectionSurfaces({ previousSelectionState, renderSidebar: true, fullCanvas: true, forceInspector: true });
+          restoreMixedDocumentTextEditorCanvasFocus(documentTextEditorFocusIds);
+          return saved;
+        }
         const restoreDocumentSelection = (fallbackId) => {
           const restoredIds = mixedDocumentNodeIds.length > 1 ? mixedDocumentNodeIds : [fallbackId];
           state.selectedId = restoredIds[0];
@@ -60982,6 +61266,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (sceneDocumentTextMeasureContext) {
         refreshSceneDocumentFonts();
         sceneDocumentTextMeasureContext.font = sceneTextFontDeclaration(fontFamily, fontStyle, fontWeight, fontSize);
+      }
+      if (sceneDocumentTextMeasureContext && 'direction' in sceneDocumentTextMeasureContext) {
+        sceneDocumentTextMeasureContext.direction = textDirectionForNode({ ...node, text });
       }
       const measureLine = sceneDocumentTextMeasureContext
         ? (line) => sceneDocumentTextMeasureContext.measureText(line).width * metricScaleX
@@ -61277,13 +61564,18 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const liveTextNode = documentOwner
         ? { ...record, text, textStyleRuns, width, height, lineHeightPx }
         : null;
+      const direction = textDirectionForNode(liveTextNode || { ...record, text });
+      const lines = liveTextNode ? sceneDocumentWrappedTextLines(liveTextNode) : [];
+      const textBlockHeight = documentOwner && !isTextOnPathNode(record)
+        ? roundMetric(Math.max(lines.length, Number(editor.wrappedLineCount) || 0, text.split(/\r\n|[\n\r\u2028\u2029]/).length, 1) * lineHeightPx)
+        : height;
       const decodedLinePlacement = liveTextNode
         ? sceneTextDecodedSingleLinePlacement(
             liveTextNode,
             width,
-            sceneDocumentWrappedTextLines(liveTextNode),
+            lines,
             textHorizontalAlign(liveTextNode),
-            textDirectionForNode(liveTextNode),
+            direction,
           )
         : null;
       if (documentOwner) {
@@ -61295,15 +61587,17 @@ async function bootstrapViewer(data, viewerContext = {}) {
         textarea.style.textAlign = decodedLinePlacement?.horizontalAlign
           || textHorizontalAlign(liveTextNode);
       }
+      textarea.dir = direction;
+      textarea.style.direction = direction;
       textarea.dataset.minWidth = String(editorLayoutWidth);
-      textarea.dataset.minHeight = String(height);
+      textarea.dataset.minHeight = String(textBlockHeight);
       textarea.dataset.textMetricScaleX = String(roundScaleMetric(metricScaleX));
       textarea.dataset.textMetricLetterSpacingAdjustmentPx = String(
         roundMetric(metricLetterSpacingAdjustmentPx),
       );
       textarea.dataset.textMetricAudit = String(editor.textMetricAudit || '');
       textarea.style.width = `${editorLayoutWidth}px`;
-      textarea.style.height = `${height}px`;
+      textarea.style.height = `${textBlockHeight}px`;
       textarea.style.letterSpacing = `${roundMetric(
         (Number.parseFloat(letterSpacingCss(record || {})) || 0)
           + metricLetterSpacingAdjustmentPx,
@@ -61362,7 +61656,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (documentOwner && richPreview instanceof HTMLElement) {
         if (textStyleRuns.length) {
           const liveNode = liveTextNode;
-          const textBlockHeight = Math.max(text.split('\n').length, 1) * lineHeightPx;
+          richPreview.dir = textarea.dir;
+          richPreview.style.direction = textarea.style.direction;
+          richPreview.style.unicodeBidi = textarea.style.unicodeBidi;
           const verticalAlign = documentDomTextOverlayVerticalAlign(liveNode);
           const previewTop = verticalAlign === 'center'
             ? Math.max((height - textBlockHeight) * 0.5, 0)
@@ -61423,14 +61719,15 @@ async function bootstrapViewer(data, viewerContext = {}) {
             createdByTextTool: editor.createdByTextTool === true,
             nativeCreated: editor.nativeTextToolCreated === true || node.nativeTextToolCreated === true,
           });
-      const keepsCenteredInsertionAnchor = (
-        String(node.textAlignHorizontal || '').trim().toUpperCase() === 'CENTER'
-        && normalizeTextAutoResizeMode(node.textAutoResize) === 'WIDTH_AND_HEIGHT'
-        && Number.isFinite(editor.insertionAnchorX)
-      );
-      const nextX = keepsCenteredInsertionAnchor
+      // Reopening an existing auto-width label should preserve the same
+      // center/right edge as typing during its initial creation.
+      const anchored = metrics.mode === 'WIDTH_AND_HEIGHT' && Number.isFinite(editor.insertionAnchorX);
+      const alignment = textHorizontalAlign(node);
+      const nextX = anchored && alignment === 'center'
         ? roundMetric(editor.insertionAnchorX - (metrics.width * 0.5))
-        : Number(node.x) || 0;
+        : anchored && alignment === 'right'
+          ? roundMetric(editor.insertionAnchorX - metrics.width)
+          : Number(node.x) || 0;
       const historyCursor = captureLocalHistoryCursor();
       const startsLiveHistory = (
         editor.liveHistoryCaptured !== true
@@ -61438,7 +61735,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       );
       const shouldCaptureDocumentHistory = startsLiveHistory && !editor.createdByTextTool;
       const liveHistoryCaptured = editor.liveHistoryCaptured === true || startsLiveHistory;
-      const shouldSyncName = editor.syncNameToText || String(node.name || '') === textContentForNode(node);
+      const shouldSyncName = editor.syncNameToText ?? (node.name === previousText);
       const nextName = shouldSyncName ? (text || 'Text') : node.name;
       const nextNode = textNodeWithEditorMetricCalibration({
         ...node,
@@ -61462,6 +61759,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         width: metrics.width,
         height: metrics.height,
         lineHeightPx: metrics.lineHeightPx,
+        wrappedLineCount: metrics.lineCount,
         textMetricScaleX: normalizedTextMetricScaleX(editor.textMetricScaleX),
         textMetricLetterSpacingAdjustmentPx:
           normalizedTextMetricLetterSpacingAdjustmentPx(
@@ -61800,12 +62098,14 @@ async function bootstrapViewer(data, viewerContext = {}) {
         strokeVectorPaths: [],
         nativeTextToolCreated: true,
       };
+      const creation = captureTextCreation(source.id, target.localPath ? null : cloneNodeRecord(source));
       if (target.localPath) {
         if (!insertNativeDocumentNode(nextNode, { historyLabel: 'create text on path' })) return false;
       } else {
         pushLocalHistorySnapshot('create text on path');
         withLocalHistorySuppressed(() => syncNodeRecord(source.id, nextNode));
       }
+      creation.entry = localHistory.undo.at(-1);
       syncSceneMetadata();
       clearDerivedNodeCaches();
       buildComponentBrowserEntries();
@@ -61820,6 +62120,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       renderSidebarPanel();
       openLocalTextEditor({
         documentNodeId: source.id,
+        creation,
         createdByTextTool: target.localPath === true,
         textAutoResize: 'NONE',
         x: nextNode.x,
@@ -61907,7 +62208,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
       nextNode.localWidth = nextNode.width;
       nextNode.localHeight = initialMetrics.height;
       nextNode.lineHeightPx = initialMetrics.lineHeightPx;
+      const creation = captureTextCreation(nextId);
       insertNativeDocumentNode(nextNode, { historyLabel: 'create text' });
+      creation.entry = localHistory.undo.at(-1);
       syncSceneMetadata();
       clearDerivedNodeCaches();
       buildComponentBrowserEntries();
@@ -61925,6 +62228,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       renderSidebarPanel();
       openLocalTextEditor({
         documentNodeId: nextId,
+        creation,
         x: nextNode.x,
         y: nextNode.y,
         width: nextNode.width,
@@ -65488,7 +65792,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
     function selectionTrail(nodeId) {
       const trail = new Set();
       let cursor = nodeById.get(nodeId);
-      while (cursor) {
+      while (cursor && !trail.has(cursor.id)) {
         trail.add(cursor.id);
         if (!cursor.parentId) {
           break;
@@ -65499,12 +65803,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
     }
 
     function expandSelectionTrail(nodeId) {
-      for (const id of selectionTrail(nodeId)) {
-        if (id === nodeId) {
-          continue;
-        }
-        layersUi.changeLayerDisclosure({ pageId: state.pageId, add: [id] });
-      }
+      const trail = selectionTrail(nodeId);
+      trail.delete(nodeId);
+      if (trail.size) layersUi.changeLayerDisclosure({ pageId: state.pageId, add: [...trail] });
     }
 
     function topLevelRootId(nodeId, pageId) {
@@ -65898,11 +66199,14 @@ async function bootstrapViewer(data, viewerContext = {}) {
     }
 
     function addExpandedLayerSelectionDescendants(layerTree, nodeId, set) {
-      if (!nodeId || !layersUi.hasExpandedLayer(state.pageId, nodeId)) {
+      // Avoid reading the entire sidebar context once per leaf of a selected
+      // frame. Each id enters the set once, even with overlapping selections.
+      const children = layerTree?.childrenById?.get(nodeId);
+      if (!children?.length || !layersUi.hasExpandedLayer(state.pageId, nodeId)) {
         return;
       }
-      for (const childId of (layerTree?.childrenById?.get(nodeId) || [])) {
-        if (!layerTree.byId.has(childId)) {
+      for (const childId of children) {
+        if (set.has(childId) || !layerTree.byId.has(childId)) {
           continue;
         }
         set.add(childId);
@@ -65939,7 +66243,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
     function layerSelectionTrail(layerTree, nodeId) {
       const trail = new Set();
       let cursor = nodeId ? layerTree?.byId?.get(nodeId) : null;
-      while (cursor) {
+      while (cursor && !trail.has(cursor.id)) {
         trail.add(cursor.id);
         if (!cursor.parentId) {
           break;
@@ -65950,12 +66254,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
     }
 
     function expandLayerSelectionTrail(layerTree, nodeId) {
-      for (const id of layerSelectionTrail(layerTree, nodeId)) {
-        if (id === nodeId) {
-          continue;
-        }
-        layersUi.changeLayerDisclosure({ pageId: state.pageId, add: [id] });
-      }
+      const trail = layerSelectionTrail(layerTree, nodeId);
+      trail.delete(nodeId);
+      if (trail.size) layersUi.changeLayerDisclosure({ pageId: state.pageId, add: [...trail] });
     }
 
     function navigateLayerTreeSelection(clickedLayerNodeId, layerTree = buildLayerTreeForPage(currentPage()), options = {}) {
@@ -108879,10 +109180,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
         renderedText,
         `${sceneTextEffectiveLetterSpacingPx(node)}px`,
       );
-      const trailingTrackingMargin = documentDomTextOverlayTrailingTrackingMarginCss(
-        renderedText,
-        letterSpacing,
-      );
+      const trailingTrackingMargin = String(node.textAutoResize || '').toUpperCase() === 'WIDTH_AND_HEIGHT'
+        ? documentDomTextOverlayTrailingTrackingMarginCss(renderedText, letterSpacing)
+        : '0px';
       const fontWeight = textFontWeight(node);
       const fontStyle = textFontStyle(node.fontStyle);
       const textDecoration = textDecorationCss(node);
@@ -108944,10 +109244,26 @@ async function bootstrapViewer(data, viewerContext = {}) {
           <div
             class="text-overlay-content"
             dir="${direction}"
-            style="color:${escapeHtml(color)};font-family:${escapeHtml(fontFamily)};font-size:${fontSize}px;line-height:${lineHeight};letter-spacing:${letterSpacing};margin-inline-end:${trailingTrackingMargin};font-weight:${fontWeight};font-style:${fontStyle};text-decoration:${textDecoration};${textDecorationAdvancedCss(node)}text-align:${textPaintAlign};direction:${direction};unicode-bidi:plaintext;${decodedTextTransform}${inlineSizingStyle}${textFlowStyle}"
-          >${escapeHtml(paintedRenderedText)}</div>
+            style="color:${escapeHtml(color)};font-family:${escapeHtml(fontFamily)};font-size:${fontSize}px;line-height:${lineHeight};letter-spacing:${letterSpacing};margin-inline-end:${trailingTrackingMargin};font-weight:${fontWeight};font-style:${fontStyle};text-decoration:${textDecoration};${textDecorationAdvancedCss(node)}text-align:${textPaintAlign};direction:${direction};unicode-bidi:${textUnicodeBidi(node)};font-synthesis:style;font-feature-settings:${escapeHtml(textFontFeatureSettingsCss(node))};font-kerning:${textKerningCss(node)};${decodedTextTransform}${inlineSizingStyle}${textFlowStyle}"
+          >${sceneTextHasAuthoredStyleRuns(node) ? sceneTextRichMarkup(node, paintedRenderedText) : escapeHtml(paintedRenderedText)}</div>
         </div>
       `;
+    }
+
+    // Standalone SVG images can silently substitute a different font for
+    // locally authored text. Reuse the editor's font and spans for simple
+    // one-line labels. Imported metrics and composited paint stay in scene.
+    function documentTextSupportsInlinePaint(node) {
+      if (
+        textTruncationEnabled(node) ||
+        nodeHasVisibleStroke(node) ||
+        node.effects?.some((effect) => effect && effect.visible !== false) ||
+        Number(node.paragraphIndent) ||
+        sceneTextDecodedLineEntries(node).length ||
+        sceneTextDecodedGlyphEntries(node).length
+      ) return false;
+      const fills = visibleRenderablePaints(node.fills || []);
+      return fills.length === 1 && !!visibleSolidPaint(fills);
     }
 
     function documentDomTextOverlayEligible(node, editingDocumentTextNodeId = null) {
@@ -108958,7 +109274,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
         !nodeEffectivelyVisible(node) ||
         node.type !== 'TEXT' ||
         node.id === editingDocumentTextNodeId ||
-        sceneTextHasAuthoredStyleRuns(node) ||
         node.originInstanceId ||
         nodeBelongsToRenderMaskSource(node) ||
         activeMaskNode(node) ||
@@ -108976,10 +109291,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       const autoResize = String(node.textAutoResize || '').toUpperCase();
       const fontSize = Math.max(Number(node.fontSize) || 0, 0);
-      if (
-        (autoResize !== 'WIDTH_AND_HEIGHT' && autoResize !== 'HEIGHT') ||
-        fontSize < SCENE_DOCUMENT_DOM_TEXT_OVERLAY_MIN_FONT_SIZE
-      ) {
+      if (fontSize < SCENE_DOCUMENT_DOM_TEXT_OVERLAY_MIN_FONT_SIZE) return false;
+      const fixed = autoResize !== 'WIDTH_AND_HEIGHT' && autoResize !== 'HEIGHT';
+      if ((fixed || sceneTextHasAuthoredStyleRuns(node)) && !documentTextSupportsInlinePaint(node)) {
         return false;
       }
       const lines = sceneDocumentWrappedTextLines(node);
@@ -109079,9 +109393,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
     }
 
     function documentDomTextOverlayOcclusionRect(entry) {
-      if (!entry?.node || !nodeEffectivelyVisible(entry.node) || entry.node.type === 'TEXT') {
-        return null;
-      }
+      if (!entry?.node || !nodeEffectivelyVisible(entry.node)) return null;
+      if (entry.node.type === 'TEXT') return entry.worldRect;
       const renderClass = entry.renderClass || documentRenderClass(entry.node);
       if (renderClass !== 'paintedBox' && renderClass !== 'image' && renderClass !== 'vector' && entry.node.type !== 'LINE') {
         return null;
@@ -109156,7 +109469,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
           renderClass: sceneNode?.renderClass || documentRenderClass(node),
           sortOrder,
           worldRect,
-          overlayRect: eligible ? (documentTextOverlayInkWorldRect(node) || worldRect) : null,
+          overlayRect: eligible
+            ? (sceneTextHasAuthoredStyleRuns(node) ? worldRect : (documentTextOverlayInkWorldRect(node) || worldRect))
+            : null,
           eligible,
         });
       }
@@ -109195,31 +109510,24 @@ async function bootstrapViewer(data, viewerContext = {}) {
         return [];
       }
       const auditOcclusionStartedAt = auditDomTextOverlay ? performance.now() : 0;
+      // Resolve topmost paint first. A label that failed promotion or fell
+      // outside the DOM budget still occludes earlier labels in the raster.
       const promoted = [];
-      for (let index = 0; index < orderedEntries.length; index += 1) {
+      const occluders = [];
+      for (let index = orderedEntries.length - 1; index >= 0 && promoted.length < 256; index -= 1) {
         const entry = orderedEntries[index];
-        if (!eligibleIds.has(entry.node.id) || !entry.overlayRect) {
-          continue;
-        }
-        let blockedByLaterPaint = false;
-        for (let laterIndex = index + 1; laterIndex < orderedEntries.length; laterIndex += 1) {
-          const laterEntry = orderedEntries[laterIndex];
-          const laterRect = documentDomTextOverlayOcclusionRect(laterEntry);
-          if (!laterRect || !queryRectsIntersect(entry.overlayRect, laterRect)) {
+        if (eligibleIds.has(entry.node.id) && entry.overlayRect) {
+          const blocked = occluders.some(({ later, rect }) =>
+            queryRectsIntersect(entry.overlayRect, rect) &&
+            (later.node.type === 'TEXT' || !documentDomTextOverlayOcclusionInSameCommandBranch(entry, later))
+          );
+          if (!blocked) {
+            promoted.push(entry.sceneNode);
             continue;
           }
-          if (documentDomTextOverlayOcclusionInSameCommandBranch(entry, laterEntry)) {
-            continue;
-          }
-          if (eligibleIds.has(laterEntry.node.id)) {
-            continue;
-          }
-          blockedByLaterPaint = true;
-          break;
         }
-        if (!blockedByLaterPaint) {
-          promoted.push(entry.sceneNode);
-        }
+        const rect = documentDomTextOverlayOcclusionRect(entry);
+        if (rect) occluders.push({ later: entry, rect });
       }
       if (auditDomTextOverlay) {
         window.FigmaViewerLoadingAuditMark('documentDomTextOverlayEligibleCount', eligibleIds.size);
@@ -109227,7 +109535,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         window.FigmaViewerLoadingAuditMark('documentDomTextOverlayOcclusionDuration', performance.now() - auditOcclusionStartedAt);
         window.FigmaViewerLoadingAuditMark('documentDomTextOverlayTotalDuration', performance.now() - auditDomTextOverlayStartedAt);
       }
-      return promoted.slice(0, 256);
+      return promoted.reverse();
     }
 
     function renderDocumentDomTextOverlayMarkup(sceneNodes, selectedTrailIds, hoveredTrailIds, sceneBounds) {
@@ -124697,7 +125005,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       const affineLocalPoint = selectionAffineLocalPoint(node, worldX, worldY);
       if (affineLocalPoint) {
-        return affineLocalPoint;
+        // The inverse matrix returns coordinates in the authored box, not
+        // in the axis-aligned world bounds of a rotated or skewed shape.
+        return { ...affineLocalPoint, localWidth: node.localWidth, localHeight: node.localHeight };
       }
       return documentVectorLocalPointFromWorld(
         node,
@@ -124809,6 +125119,48 @@ async function bootstrapViewer(data, viewerContext = {}) {
       });
     }
 
+    function maskInteractionPointOnShapeStroke(node, point) {
+      const width = Number(point.localWidth ?? node.width);
+      const height = Number(point.localHeight ?? node.height);
+      // The fallback vector inverse already undoes the two local flips.
+      const x = point.localWidth && node.flipHorizontal ? width - point.x : point.x;
+      const y = point.localHeight && node.flipVertical ? height - point.y : point.y;
+      const sides = strokeSideWeights(node);
+      const weight = sides.top;
+      const ellipse = node.type === 'ELLIPSE';
+      if ([sides.right, sides.bottom, sides.left].some(side => Math.abs(side - weight) >= 0.001)) {
+        // renderPaintedBoxSvgNode paints independent sides as inset strips.
+        return !ellipse && x >= 0 && y >= 0 && x <= width && y <= height && (
+          (sides.left > 0 && x <= sides.left) || (sides.right > 0 && x >= width - sides.right)
+          || (sides.top > 0 && y <= sides.top) || (sides.bottom > 0 && y >= height - sides.bottom)
+        );
+      }
+      const outset = strokeAlignmentOutsets(node, sides).top;
+      const radii = !ellipse && figmaCornerRadiiValues(node);
+      // Match the outer and inner contours of outlineVectorGeometryForNode
+      // without constructing and flattening an SVG path for every pointermove.
+      function insideContour(inset) {
+        const w = width - 2 * inset;
+        const h = height - 2 * inset;
+        if (w <= 0.01 || h <= 0.01) return false;
+        if (ellipse) {
+          const dx = (2 * x - width) / w;
+          const dy = (2 * y - height) / h;
+          return dx * dx + dy * dy <= 1;
+        }
+        return maskInteractionPointInsideRoundedRect(
+          { x: x - inset, y: y - inset }, w, h,
+          normalizedCornerRadiiForSize(w, h, {
+            topLeft: radii.topLeft - inset, topRight: radii.topRight - inset,
+            bottomRight: radii.bottomRight - inset, bottomLeft: radii.bottomLeft - inset,
+          }),
+        );
+      }
+      // Keep clicks exactly on either contour, including the nominal edge
+      // of an outside stroke. A thick stroke may consume the entire interior.
+      return insideContour(-outset) && !insideContour(weight - outset + 1e-8);
+    }
+
     function maskNodeOwnInteractionGeometryHit(node, worldX, worldY) {
       if (
         !node
@@ -124859,6 +125211,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
         if (paths.length) {
           return false;
         }
+      }
+      if (!hasFill && hasStroke && (node.type === 'RECTANGLE' || node.type === 'ROUNDED_RECTANGLE' || node.type === 'ELLIPSE')) {
+        return maskInteractionPointOnShapeStroke(node, localPoint);
       }
       if (gpuPaintedShapeKind(node) === 'ellipse') {
         const dx = (localPoint.x - width * 0.5) / Math.max(width * 0.5, 0.005);
@@ -125112,11 +125467,25 @@ async function bootstrapViewer(data, viewerContext = {}) {
     }
 
     function affineDocumentNodeWorldPointHit(node, worldX, worldY) {
+      // A centered or outside stroke can extend beyond the affine fill box.
+      if (node?.strokes?.length
+          && (node.type === 'RECTANGLE' || node.type === 'ROUNDED_RECTANGLE' || node.type === 'ELLIPSE')
+          && !nodeHasVisibleFill(node) && nodeHasVisibleStroke(node)) {
+        return maskNodeOwnInteractionGeometryHit(node, worldX, worldY);
+      }
       const affineHit = selectionAffinePointHit(node, worldX, worldY);
       if (affineHit === false) {
         return false;
       }
       if (affineHit === null && node?.affineTransformOwned !== true) {
+        // Bounds are only a broad phase. Do not select an unpainted
+        // corner of a shape in front of another layer.
+        if (node?.type === 'ELLIPSE'
+            || (node?.type === 'RECTANGLE' && (node.cornerRadius || node.cornerRadii))
+            || ((node?.nativeToolKind === 'star' || node?.nativeToolKind === 'polygon')
+              && node.vectorPaths?.length)) {
+          return maskNodeOwnInteractionGeometryHit(node, worldX, worldY);
+        }
         return true;
       }
       const localPoint = maskInteractionLocalPoint(node, worldX, worldY);
@@ -125139,20 +125508,38 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return true;
     }
 
+    function documentHitSceneNodes(page, pointRect) {
+      const nodes = currentDocumentSceneNodes;
+      const cache = renderDeriveCache;
+      if (!cache?.documentPreviewSpatialBuckets || cache.pageId !== page.id
+          || cache.documentSceneNodes !== nodes || cache.rev !== documentContentRevision) return nodes;
+      // Use the canonical scene's own buckets only. At a cell seam the
+      // rounded 0.01px hit rectangle can overlap both cells. Keep the
+      // original owner order there and during a preview or page change.
+      const size = CONST.SCENE_DOC_SPATIAL_CELL;
+      const col = Math.floor(pointRect.x / size);
+      const row = Math.floor(pointRect.y / size);
+      const x = pointRect.x - col * size;
+      const y = pointRect.y - row * size;
+      if (x < 0.03 || y < 0.03 || x > size - 0.03 || y > size - 0.03) return nodes;
+      return cache.documentPreviewSpatialBuckets.get(col + ',' + row) || [];
+    }
+
     function rawDocumentHitCandidatesAtWorldPoint(worldX, worldY, page = currentPage()) {
       if (!page) {
         return [];
       }
       const pointRect = worldPointRect(worldX, worldY);
       const maskInteractionAuditEntries = [];
-      const candidates = (currentDocumentSceneNodes || [])
+      const sceneNodes = documentHitSceneNodes(page, pointRect);
+      const candidates = sceneNodes
         .map((sceneNode, index) => {
-          const node = sceneNode?.sourceNode || (sceneNode?.sourceId ? nodeById.get(sceneNode.sourceId) : null);
-          if (!node || !sceneDocumentSourceEffectivelyVisible(node) || node.pageId !== page.id) {
-            return null;
-          }
           const coarseWorldRect = normalizedHitRect(sceneNodeEffectiveVisibleBounds(sceneNode));
           if (!coarseWorldRect || !intersectRects(coarseWorldRect, pointRect)) {
+            return null;
+          }
+          const node = sceneNode?.sourceNode || (sceneNode?.sourceId ? nodeById.get(sceneNode.sourceId) : null);
+          if (!node || node.pageId !== page.id || !sceneDocumentSourceEffectivelyVisible(node)) {
             return null;
           }
           const worldRect = normalizedHitRect(sceneNodeExactVisibleBounds(sceneNode));
@@ -125214,7 +125601,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
             selectionNode,
             maskInteractionOwnerId: maskInteraction?.ownerId || '',
             interactionChainStartId: maskInteraction?.ownerId || '',
-            sortOrder: Number.isFinite(sceneNode?.sortOrder) ? Math.round(sceneNode.sortOrder) : index,
+            sortOrder: Number.isFinite(sceneNode?.sortOrder) ? Math.round(sceneNode.sortOrder)
+              : sceneNodes === currentDocumentSceneNodes ? index : currentDocumentSceneNodes.indexOf(sceneNode),
             worldRect,
             hasOwnVisuals: nodeHasOwnRenderableVisuals(node),
             edgeDistance: containerEdgeHitDistance(selectionNode, worldX, worldY, displayRectForNode(selectionNode)),
@@ -125264,11 +125652,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       const point = scenePointFromClient(clientX, clientY);
       const candidates = documentHitCandidatesAtWorldPoint(point.worldX, point.worldY, page);
-      const textCandidate = candidates.find((entry) => {
-        const node = entry?.node || null;
-        const selectionNode = entry?.selectionNode || null;
-        return node?.type === 'TEXT' || selectionNode?.type === 'TEXT';
-      });
+      // Respect the painted owner. A covered label must not steal a click
+      // from an unrelated shape above it or from an enclosing mask.
+      const textCandidate = candidates.find((entry) => entry.hasOwnVisuals || entry.node?.type === 'TEXT');
+      if (textCandidate?.sourceOwner === 'local' || textCandidate?.maskInteractionOwnerId) return null;
       const textNode = textCandidate?.node?.type === 'TEXT'
         ? textCandidate.node
         : textCandidate?.selectionNode?.type === 'TEXT'
@@ -125606,7 +125993,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         clearSelectionHitCycle();
         return leadId;
       }
-      const candidateIds = documentSelectionCandidateIdsAtWorldPoint(point.worldX, point.worldY, page);
+      const candidateIds = documentSelectionCandidateIdsAtWorldPoint(point.worldX, point.worldY, page, candidates);
       const preferredId = candidateIds.find((candidateId) => candidateId && candidateId !== state.selectedId) || leadId;
       clearSelectionHitCycle();
       return preferredId || null;
@@ -125631,8 +126018,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return exactEntry?.node?.id || exactEntry?.selectionTargetId || null;
     }
 
-    function documentSelectionCandidateIdsAtWorldPoint(worldX, worldY, page = currentPage()) {
-      const candidates = documentHitCandidatesAtWorldPoint(worldX, worldY, page);
+    function documentSelectionCandidateIdsAtWorldPoint(worldX, worldY, page = currentPage(), hits = null) {
+      const candidates = hits ?? documentHitCandidatesAtWorldPoint(worldX, worldY, page);
       if (!candidates.length) {
         return [];
       }
@@ -125707,6 +126094,22 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return candidateIds[nextIndex];
     }
 
+    // The fallback indexes carry bounding boxes, so they must also honor
+    // geometry rejected by the normal scene query.
+    function fallbackPointHitsShape(node, worldX, worldY) {
+      if (!node || !sceneDocumentSourceEffectivelyVisible(node)) return false;
+      if (isFigmaNativeLineNode(node)) {
+        const tolerance = Math.max((Number(node.strokeWeight) || 1) * 0.5,
+          5 / Math.max(Number(state.viewport.scale) || 1, 0.001));
+        return nativeLinePointHit(node, worldX, worldY, tolerance);
+      }
+      if (isFigmaConnectorNode(node)) {
+        return connectorPointHit(node, nodeById, worldX, worldY,
+          Math.max(connectorStrokeWeight(node) * 0.5, 5 / Math.max(Number(state.viewport.scale) || 1, 0.001)));
+      }
+      return affineDocumentNodeWorldPointHit(node, worldX, worldY);
+    }
+
     function hitTestNodeAtWorldPoint(worldX, worldY, page = currentPage()) {
       if (!page) {
         return null;
@@ -125728,16 +126131,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         const exactGeometryHit = !!(
           exactVisibleRect
           && intersectRects(exactVisibleRect, worldPointRect(worldX, worldY))
-          && (
-            !isFigmaConnectorNode(hitNode)
-            || connectorPointHit(
-              hitNode,
-              nodeById,
-              worldX,
-              worldY,
-              Math.max(connectorStrokeWeight(hitNode) * 0.5, 5 / Math.max(Number(state.viewport.scale) || 1, 0.001)),
-            )
-          )
+          && fallbackPointHitsShape(hitNode, worldX, worldY)
         );
         if (exactGeometryHit) {
           const maskInteraction = maskInteractionContextAtWorldPoint(hitNode, worldX, worldY);
@@ -125754,16 +126148,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
           const exactGeometryHit = !!(
             exactVisibleRect
             && intersectRects(exactVisibleRect, worldPointRect(worldX, worldY))
-            && (
-              !isFigmaConnectorNode(hitNode)
-              || connectorPointHit(
-                hitNode,
-                nodeById,
-                worldX,
-                worldY,
-                Math.max(connectorStrokeWeight(hitNode) * 0.5, 5 / Math.max(Number(state.viewport.scale) || 1, 0.001)),
-              )
-            )
+            && fallbackPointHitsShape(hitNode, worldX, worldY)
           );
           if (exactGeometryHit) {
             const maskInteraction = maskInteractionContextAtWorldPoint(hitNode, worldX, worldY);
@@ -125775,11 +126160,16 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       const pointRect = worldPointRect(worldX, worldY);
       const overlayNodes = collectOverlayRenderableNodes(page);
+      const seen = new Set();
       const candidates = collectFocusedNodes(page)
         .concat(overlayNodes)
-        .filter((node, index, list) => node && list.findIndex((entry) => entry?.id === node.id) === index)
-        .filter((node) => nodeEffectivelyVisible(node))
-        .filter((node) => intersectRects(displayRectForNode(node), pointRect))
+        .filter((node) => {
+          if (!node || seen.has(node.id)) return false;
+          seen.add(node.id);
+          return intersectRects(displayRectForNode(node), pointRect)
+            && fallbackPointHitsShape(node, worldX, worldY)
+            && maskInteractionContextAtWorldPoint(node, worldX, worldY)?.hit !== false;
+        })
         .sort((left, right) => compareNodeTreeOrder(right, left));
       return candidates[0] || null;
     }
@@ -125817,11 +126207,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const minHeight = Math.max(Number(textarea.dataset.minHeight) || 24, 24);
       if (textarea.dataset.documentTextEditor === 'true') {
         const documentMinHeight = Math.max(Number(textarea.dataset.minHeight) || 1, 1);
-        textarea.style.width = `${minWidth}px`;
-        const previousHeight = textarea.style.height;
+        textarea.style.width = `${Math.max(Number(textarea.dataset.minWidth) || 1, 1)}px`;
         textarea.style.height = 'auto';
         const nextHeight = Math.max(textarea.scrollHeight, documentMinHeight, 1);
-        textarea.style.height = previousHeight || `${nextHeight}px`;
         textarea.style.height = `${nextHeight}px`;
         return;
       }
@@ -125857,7 +126245,11 @@ async function bootstrapViewer(data, viewerContext = {}) {
           && state.localTextEditor?.suspendAutoFocus !== true
         ) {
           window.requestAnimationFrame(() => {
-            textEditor.focus();
+            if (
+              !textEditor.isConnected || !state.localTextEditor
+              || state.localTextEditor.suspendAutoFocus || document.activeElement === textEditor
+            ) return;
+            textEditor.focus({ preventScroll: true });
             if (state.localTextEditor?.selectAllOnOpen) {
               textEditor.select();
               state.localTextEditor.selectAllOnOpen = false;
@@ -125875,6 +126267,40 @@ async function bootstrapViewer(data, viewerContext = {}) {
         }
       }
 
+    }
+
+    // Text controls hide their glyphs in a browser-owned shadow tree. Hit
+    // test a temporary text run with the same line wrapping and transforms,
+    // so the browser resolves ligatures, RTL runs and fractional zoom for us.
+    function placeTextCaretAtPointer(event) {
+      const input = el.sceneStageContent?.querySelector('[data-local-text-editor-input="true"]');
+      if (!input?.value || !state.localTextEditor || !input.parentElement
+          || input.classList.contains('local-text-editor--on-path')) return;
+      const mirror = document.createElement('div');
+      mirror.className = 'local-text-editor';
+      mirror.dir = input.dir;
+      mirror.style.cssText = input.style.cssText;
+      Object.assign(mirror.style, {
+        position: 'absolute', left: input.offsetLeft + 'px', top: input.offsetTop + 'px',
+        zIndex: '3', pointerEvents: 'auto', opacity: '0',
+      });
+      mirror.setAttribute('aria-hidden', 'true');
+      mirror.textContent = input.value + '\u200b';
+      input.parentElement.appendChild(mirror);
+      try {
+        const bounds = mirror.getBoundingClientRect();
+        const x = Math.max(bounds.left + 0.1, Math.min(event.clientX, bounds.right - 0.1));
+        const y = Math.max(bounds.top + 0.1, Math.min(event.clientY, bounds.bottom - 0.1));
+        const caret = document.caretPositionFromPoint?.(x, y);
+        const range = caret ? null : document.caretRangeFromPoint?.(x, y);
+        if ((caret?.offsetNode ?? range?.startContainer) !== mirror.firstChild) return;
+        const offset = Math.min(input.value.length, caret?.offset ?? range.startOffset);
+        state.localTextEditor.selectionStart = offset;
+        state.localTextEditor.selectionEnd = offset;
+        input.setSelectionRange(offset, offset);
+      } finally {
+        mirror.remove();
+      }
     }
 
 
@@ -129249,7 +129675,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
         // Their paint order must never choose the resize axis: resolve from the
         // pointer's screen position against the canonical selection geometry.
         const resolvedHandle = selectionHandleAtClientPoint(event.clientX, event.clientY)
-          || documentHandleEl.dataset.documentHandle;
+          || (isFigmaNativeLineNode(selectedNode()) ? documentHandleEl.dataset.documentHandle : null);
+        // A DOM handle can overlap the protected center of a tiny layer.
+        // Leave that press to the normal move handler.
+        if (!resolvedHandle) return false;
         if (startNodeResize(resolvedHandle, event)) {
           event.preventDefault();
           event.stopPropagation();
@@ -129269,8 +129698,19 @@ async function bootstrapViewer(data, viewerContext = {}) {
 
     commentsCarrier?.addEventListener('pointerdown', beginServerCommentPinDrag);
 
-    el.sceneStageContent?.addEventListener('pointerdown', (event) => {
+    // Native selection needs the entire pointer sequence. Stopping only
+    // click leaves the canvas drag armed while the user is selecting words.
+    function inlineTextOwnsPointer(event) {
+      if (!event.target.closest?.('[data-local-text-editor-shell="true"]')) return false;
+      if (event.type === 'click') state.suppressSceneClick = false;
+      event.stopPropagation();
+      return true;
+    }
 
+    el.sceneStageContent?.addEventListener('click', inlineTextOwnsPointer);
+    el.sceneStageContent?.addEventListener('dblclick', inlineTextOwnsPointer);
+    el.sceneStageContent?.addEventListener('pointerdown', (event) => {
+      if (inlineTextOwnsPointer(event)) return;
       if (handleDocumentChromePointerDown(event)) {
         return;
       }
@@ -129413,10 +129853,24 @@ async function bootstrapViewer(data, viewerContext = {}) {
     }, true);
 
 
+    const nativeTextHistory = new WeakMap();
     el.sceneStageContent?.addEventListener('input', (event) => {
-
       const textEditor = event.target.closest('[data-local-text-editor-input="true"]');
       if (textEditor instanceof HTMLTextAreaElement) {
+        // Undoing back to the original value does not end the textarea's
+        // native history. Keep its redo separate from document history.
+        nativeTextHistory.set(textEditor, event.inputType);
+        if (state.localTextEditor?.multiEditDocumentNodeIds?.length > 1) {
+          // Keep the draft in the input until commit so the first selected
+          // node never gets a separate, partial history transaction.
+          const editor = state.localTextEditor;
+          editor.textStyleRuns = remapTextStyleRuns(editor.text, textEditor.value, editor.textStyleRuns);
+          editor.text = textEditor.value;
+          const primary = nodeById.get(editor.documentNodeId);
+          if (primary) syncActiveTextEditorPresentationDom(primary);
+          autosizeSceneTextarea(textEditor);
+          return;
+        }
         if (syncDocumentTextEditorInput(textEditor)) {
           return;
         }
@@ -129472,6 +129926,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
 
       const textEditor = event.target.closest('[data-local-text-editor-input="true"]');
       if (textEditor) {
+        if (event.isComposing || event.keyCode === 229) return;
         const primaryShortcut = event.metaKey || event.ctrlKey;
         const key = String(event.key || '').toLowerCase();
         const terminalAction = nativeTextEditorTerminalAction(event);
@@ -129494,7 +129949,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
           const originalValue = typeof state.localTextEditor?.originalText === 'string'
             ? state.localTextEditor.originalText
             : String(state.localTextEditor?.text || '');
-          if (editorValue === originalValue) {
+          // Restored history recreates the input, so it has no browser
+          // undo stack even if its value differs from the original draft.
+          const nativeRedo = redoShortcut && nativeTextHistory.get(textEditor) === 'historyUndo';
+          if (!nativeTextHistory.has(textEditor) || (editorValue === originalValue && !nativeRedo)) {
             event.preventDefault();
             event.stopPropagation();
             runEditorShortcutCommand(redoShortcut ? 'history.redo' : 'history.undo', event);
@@ -129503,6 +129961,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         }
         if (terminalAction === 'escape') {
           event.preventDefault();
+          event.stopPropagation();
           if (discardEmptyCreatedDocumentText()) {
             return;
           }
@@ -129511,6 +129970,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
         }
         if (terminalAction === 'commit') {
           event.preventDefault();
+          event.stopPropagation();
+          if (discardEmptyCreatedDocumentText()) return;
           commitLocalTextEditor();
         }
         return;
@@ -129526,11 +129987,30 @@ async function bootstrapViewer(data, viewerContext = {}) {
         && !target?.closest('[data-local-text-editor-shell="true"]')
         && !mixedDocumentTextEditorOwnsInspectorTarget(target)
       ) {
-        if (!discardEmptyCreatedDocumentText()) {
-          commitLocalTextEditor();
+        // Resolve the hit before committing. Commit may detach the target
+        // or reset the active tool and the previous selection.
+        const switchText = event.button === 0 && !event.altKey && !event.metaKey
+          && !event.ctrlKey && !event.shiftKey && !state.spacePanActive
+          && !state.prototypePlaybackActive && state.activeToolbarMode !== 'handoff'
+          && ((state.activeTool === 'move' && state.activeMoveTool === 'move')
+            || (state.activeTool === 'text' && state.activeTypeTool !== 'textOnPath'))
+          && el.sceneStage.contains(target) && !commentsEventOwnsTarget(event)
+          && !canvasPrototypeFlowEventOwnsTarget(event)
+          && !target?.closest('[data-ruler-guide-id], [data-ruler-guide-source], button, a, input, textarea');
+        const local = switchText ? mixedLocalObjectAtClientPoint(event.clientX, event.clientY) : null;
+        const next = switchText && !local ? documentTextNodeAtClientPoint(event.clientX, event.clientY) : null;
+        if (!discardEmptyCreatedDocumentText()) commitLocalTextEditor();
+        if (next || local?.kind === 'text') {
+          const opened = next ? openDocumentTextEditor(next.id) : openLocalObjectTextEditor(local);
+          if (opened) {
+            placeTextCaretAtPointer(event);
+            sceneClickSequence = null;
+            state.suppressSceneClick = true;
+            event.preventDefault();
+            event.stopPropagation();
+          }
         }
       }
-
     }, true);
 
     const MOTION_CONTEXT_KEYFRAME_ACTIONS = Object.freeze({
@@ -129795,14 +130275,12 @@ async function bootstrapViewer(data, viewerContext = {}) {
           );
         }
       } else if (contextAction === 'duplicate-layer') {
-        pushLocalHistorySnapshot('duplicate layer');
-        const duplicateOffset = documentDuplicateBranchOffset(nodeById.get(id), {
+        const [nextId] = duplicateDocumentRootIds([id], {
+          historyLabel: 'duplicate layer',
+          asInstance: false,
           offset: { x: 0, y: 0 },
           placeTopLevelFrameToRight: true,
         });
-        const nextId = withLocalHistorySuppressed(() => (
-          duplicateNodeBranch(id, null, new Map(), duplicateOffset)
-        ));
         if (nextId) {
           structuralMutationFinalize(nextId, { expandId: nodeById.get(nextId)?.parentId || state.pageId });
         }
@@ -130262,6 +130740,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
           handled = startDraft(event);
         }
         if (handled) {
+          if (state.localTextEditor) placeTextCaretAtPointer(event);
           // Existing Text enters edit mode on pointer-down. Consume the
           // following synthetic click so the editor is not rebuilt a second
           // time; creation drafts arm suppression when they finish.
@@ -130299,7 +130778,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
         return;
       }
       const earlyLocalHandleEl = event.target.closest('[data-local-handle]');
-      if (earlyLocalHandleEl?.dataset.localHandle && earlyLocalObjectEl?.dataset.localObjectId) {
+      if (earlyLocalHandleEl?.dataset.localHandle && earlyLocalObjectEl?.dataset.localObjectId
+          && localHandleOwnsPress(earlyLocalObjectEl, earlyLocalHandleEl.dataset.localHandle, event)) {
         if (startLocalResize(
           earlyLocalObjectEl.dataset.localObjectId,
           earlyLocalHandleEl.dataset.localHandle,
@@ -130441,7 +130921,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
         }
         return;
       }
-      if (handleEl?.dataset.localHandle && localObjectEl?.dataset.localObjectId) {
+      if (handleEl?.dataset.localHandle && localObjectEl?.dataset.localObjectId
+          && localHandleOwnsPress(localObjectEl, handleEl.dataset.localHandle, event)) {
         if (startLocalResize(localObjectEl.dataset.localObjectId, handleEl.dataset.localHandle, event)) {
           event.preventDefault();
           event.stopPropagation();
@@ -130807,8 +131288,12 @@ async function bootstrapViewer(data, viewerContext = {}) {
         event.detail >= 2 &&
         selectedText?.type === 'TEXT' &&
         worldPointInsideNodeRect(scenePoint.worldX, scenePoint.worldY, selectedText) &&
+        !state.localTextEditor &&
+        documentTextNodeAtClientPoint(event.clientX, event.clientY)?.id === selectedText.id &&
         openDocumentTextEditor(selectedText.id)
       ) {
+        placeTextCaretAtPointer(event);
+        sceneClickSequence = null;
         event.preventDefault();
         event.stopPropagation();
         return;
@@ -130887,20 +131372,29 @@ async function bootstrapViewer(data, viewerContext = {}) {
         const selected = selectedNode();
         const sequenceSelectionId = sceneClickSequence?.selectionId || null;
         sceneClickSequence = null;
-        if (selected?.id && sequenceSelectionId === selected.id) {
-          const point = scenePointFromClient(event.clientX, event.clientY);
-          if (
-            selected.type === 'TEXT' &&
-            worldPointInsideNodeRect(point.worldX, point.worldY, selected) &&
-            openDocumentTextEditor(selected.id)
-          ) {
+        if (state.localTextEditor || state.activeToolbarMode === 'handoff'
+            || event.altKey || event.shiftKey) return;
+        const local = mixedLocalObjectAtClientPoint(event.clientX, event.clientY);
+        if (local?.kind === 'text' && openLocalObjectTextEditor(local)) {
+          placeTextCaretAtPointer(event);
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        if (selected?.id) {
+          const textTargetId = documentTextNodeAtClientPoint(event.clientX, event.clientY)?.id || null;
+          const exactTargetId = textTargetId || exactDocumentSelectionIdAtClientPoint(event.clientX, event.clientY);
+          const drillTargetId = selectionDrillTargetTowardNode(selected.id, exactTargetId);
+          // Drill containers one level at a time. When the reached child
+          // is the label itself, start editing without another double click.
+          if (textTargetId && (selected.id === textTargetId || drillTargetId === textTargetId)
+              && openDocumentTextEditor(textTargetId)) {
+            placeTextCaretAtPointer(event);
             event.preventDefault();
             event.stopPropagation();
             return;
           }
-          const textTargetId = documentTextNodeAtClientPoint(event.clientX, event.clientY)?.id || null;
-          const exactTargetId = textTargetId || exactDocumentSelectionIdAtClientPoint(event.clientX, event.clientY);
-          const drillTargetId = selectionDrillTargetTowardNode(selected.id, exactTargetId);
+          if (sequenceSelectionId !== selected.id) return;
           if (drillTargetId && applyMoveToolDocumentClickSelection(drillTargetId, event, {
             center: false,
             scroll: true,
@@ -130936,6 +131430,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
     });
     el.sidebarNativePanel.addEventListener('pointerleave', () => setHoveredNode(null));
     el.sceneStage.addEventListener('pointermove', (event) => {
+      if (event.target.closest?.('[data-local-text-editor-shell="true"]')) {
+        el.sceneStage.style.cursor = '';
+        return;
+      }
       devModeMeasurementAltActive = event.altKey === true;
       if (devModeMeasurementEnabled()) {
         updateDevModeMeasurementAtClientPoint(event.clientX, event.clientY);
@@ -130996,7 +131494,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       const devModeBadgeHit = selectedDevModeBadgeAtClientPoint(event.clientX, event.clientY);
       if (devModeBadgeHit?.node?.id) {
-        applyCanvasHoverState(devModeBadgeHit.node, devModeBadgeHit.node.id);
+        applyCanvasHoverState(devModeBadgeHit.node.id, null);
         el.sceneStage.style.cursor = 'default';
         return;
       }
@@ -131016,7 +131514,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       const frameLabelHit = frameLabelAtClientPoint(event.clientX, event.clientY);
       if (frameLabelHit?.node?.id) {
-        applyCanvasHoverState(frameLabelHit.node, frameLabelHit.node.id);
+        applyCanvasHoverState(frameLabelHit.node.id, null);
         el.sceneStage.style.cursor = '';
         return;
       }
@@ -132072,12 +132570,14 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       const historyCursor = captureLocalHistoryCursor();
       pushLocalHistorySnapshot('duplicate selection');
+      const copiedLocalIds = new Set();
       const nextDocumentIds = duplicateDocumentRootIds(documentRoots, {
+        copiedLocalIds,
         history: false,
         offset: { x: 0, y: 0 },
         placeTopLevelFrameToRight: true,
       });
-      const duplicatedLocal = duplicateLocalObjectRootIds(localRoots, {
+      const duplicatedLocal = duplicateLocalObjectRootIds(localRoots.filter(id => !copiedLocalIds.has(id)), {
         history: false,
         offset: { x: 0, y: 0 },
       });
@@ -132208,23 +132708,28 @@ async function bootstrapViewer(data, viewerContext = {}) {
 
     function nudgeSelectionRecordMaps(rootIds, localRootIds, deltaX, deltaY) {
       const documentRecords = new Map();
+      const localIds = new Set();
       if (rootIds.length) {
         const { branchSnapshots } = branchSnapshotsForRootIds(rootIds);
+        // Only descendants of the selected branches move. Group ancestors
+        // added by the fit pass must not move any of their other children.
+        if (state.localObjects?.length) {
+          for (const id of localChildrenOfDocumentBranch(branchSnapshots, state.pageId)) localIds.add(id);
+        }
         moveNodeBranchSnapshotsWithGroupFits(rootIds, branchSnapshots, deltaX, deltaY)
           .forEach((entry) => documentRecords.set(entry.nodeId, entry.node));
       }
       const localRecords = new Map();
-      localRootIds.forEach((rootId) => {
-        localObjectBranchIds(rootId).forEach((objectId) => {
-          const record = localObjectForId(objectId);
-          if (record) {
-            localRecords.set(
-              objectId,
-              moveLocalObject(cloneLocalObject(record), deltaX, deltaY),
-            );
-          }
-        });
+      localRootIds.forEach(rootId => {
+        localObjectBranchIds(rootId).forEach(id => localIds.add(id));
       });
+      if (localIds.size) {
+        for (const record of state.localObjects) {
+          if (localIds.has(record.id)) {
+            localRecords.set(record.id, moveLocalObject(cloneLocalObject(record), deltaX, deltaY));
+          }
+        }
+      }
       return { documentRecords, localRecords };
     }
 
@@ -133801,8 +134306,14 @@ async function bootstrapViewer(data, viewerContext = {}) {
           return alignSelectedNode('vertical', 'Align V Center');
         case 'selection.align-bottom':
           return alignSelectedNode('vertical', 'Align Bottom');
-        case 'text.edit-selected':
-          return state.selectedId ? openDocumentTextEditor(state.selectedId) : false;
+        case 'text.edit-selected': {
+          const selection = selectedInspectorSelectionModel();
+          if (selection.isMulti) {
+            const nodes = mixedTextSelectionNodes(selection, isTextDesignSelection);
+            return openMixedDocumentTextEditor(nodes, { selectAllOnOpen: true });
+          }
+          return state.selectedId ? openDocumentTextEditor(state.selectedId, { selectAllOnOpen: true }) : false;
+        }
         case 'pen.finalize':
           finalizePenDraft(false, { returnToMove: true });
           return true;
@@ -134268,7 +134779,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         if (Array.isArray(state.selectedLayerTreeIds) && state.selectedLayerTreeIds.length > 1) {
           return false;
         }
-        return beginLayerRename(layerNode.id);
+        return beginLayerRename(layerNode.id, activeLayerTree);
       }
       return false;
     }
@@ -139736,11 +140247,16 @@ async function bootstrapViewer(data, viewerContext = {}) {
         inspectorPipelineAudit.previewEnds += 1;
       }
       restoreInspectorPositionPreviewSourceTransforms();
-      syncDocumentNodePreviewInteractionVisuals(null);
-      clearNativeToolGeometryPreview();
-      if (state.inspectorMutationPreview?.kind === 'position' || state.inspectorMutationPreview?.kind === 'motion') {
-        state.documentNodePreview = null;
+      // A queued inspector release must not reset a newer pointer transform
+      // or reveal the stale document underneath its retained preview.
+      const moveOwnsPreview = state.nodeDrag?.active || state.documentNodePreview?.settling;
+      if (!moveOwnsPreview) {
+        syncDocumentNodePreviewInteractionVisuals(null);
+        if (endedPreviewKind === 'position' || endedPreviewKind === 'motion') {
+          state.documentNodePreview = null;
+        }
       }
+      clearNativeToolGeometryPreview();
       state.inspectorMutationPreviewPositionSignature = '';
       state.inspectorMutationPreviewSceneBoundsSignature = '';
       state.inspectorMutationPreviewBaseDx = 0;
@@ -139768,7 +140284,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         node.classList.remove('document-node-preview-source--interactive-inspector-opacity');
       });
       document.querySelectorAll('.text-overlay-node--pending-layout-continuity').forEach((node) => node.remove());
-      if (endedPreviewKind === 'position') {
+      if (!moveOwnsPreview && endedPreviewKind === 'position') {
         if (endedPreviewOwnedMultiSelection) {
           refreshDocumentSelectionFrameDom();
         } else {
@@ -141889,6 +142405,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         content.style.textDecorationColor = String(node.textDecorationColor || 'currentColor');
         content.style.textAlign = textPaintAlign;
         content.style.direction = direction;
+        content.style.unicodeBidi = textUnicodeBidi(node);
         content.style.transform = textTransform;
         content.style.width = autoResize === 'WIDTH_AND_HEIGHT' || decodedLinePlacement ? 'max-content' : '100%';
         content.style.minWidth = autoResize === 'WIDTH_AND_HEIGHT' || decodedLinePlacement ? 'max-content' : '0';
@@ -145369,7 +145886,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       const mixedTextInput = event.target.closest('[data-design-input="mixed-text-content"]');
       if (mixedTextInput) {
-        commitSelectedNodeMutation((node) => ({ ...node, text: mixedTextInput.value }), mixedTextInput, {
+        commitSelectedNodeMutation((node) => ({
+          ...node, ...textContentMutationPatch(node, mixedTextInput.value, textContentForNode(node)),
+        }), mixedTextInput, {
           kind: 'text',
           historyLabel: 'text content',
           preserveSceneDocumentRaster: true,

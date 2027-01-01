@@ -179,3 +179,28 @@ test('malformed cyclic tree cannot loop in query traversal or duplicate visible 
   const snapshot = h.snapshot({ query: 'needle', expandedIds: ['a', 'b'] });
   assert.equal(snapshot.rows[0].id, 'a'); assert.equal(new Set(snapshot.rows.map(row => row.id)).size, snapshot.rows.length);
 });
+
+test('a pending reveal opens only its restored path, then respects intentional collapse', () => {
+  const h = harness([
+    { id: 'artboard' }, { id: 'nav', parentId: 'artboard' },
+    { id: 'label', parentId: 'nav' }, { id: 'unrelated' },
+    { id: 'detail', parentId: 'unrelated' }, { id: 'virtual', parentId: 'nav', layerVirtual: true },
+  ]);
+  Object.assign(h.selection, { primary: 'label', direct: ['label'], painted: ['label'] });
+  const reveal = { selectionOptions: { revealId: 'label' } };
+  const restored = h.snapshot({ expandedIds: ['unrelated'], ...reveal });
+  assert.deepEqual(restored.rows.map(row => row.id), ['artboard', 'nav', 'label', 'virtual', 'unrelated', 'detail']);
+  assert.deepEqual(new Set(restored.validExpandedIds), new Set(['page', 'unrelated', 'artboard', 'nav']));
+  assert.equal(restored.selection.revealId, 'label');
+  const collapsed = h.snapshot({ expandedIds: restored.validExpandedIds.filter(id => id !== 'artboard') });
+  assert.deepEqual(collapsed.rows.map(row => row.id), ['artboard', 'unrelated', 'detail']);
+  assert.equal(collapsed.selection.primaryId, 'label');
+  assert.deepEqual(h.snapshot({ ...reveal, query: 'missing' }).validExpandedIds, ['page']);
+  Object.assign(h.selection, { primary: 'virtual', direct: ['virtual'], painted: ['virtual'] });
+  assert.deepEqual(h.snapshot(reveal).validExpandedIds, ['page'], 'a stale request must not open another branch');
+  const options = { selectionOptions: { revealId: 'virtual' } };
+  assert.ok(h.snapshot(options).rows.some(row => row.id === 'virtual'));
+  h.deps.drawModeLayerPreview = () => null;
+  const draw = h.projector.drawTree({ layerTree: h.tree, pageId: 'page', rootIds: ['artboard'], matches: { get: () => true }, ...options });
+  assert.ok(draw.rows.some(row => row.id === 'virtual'));
+});

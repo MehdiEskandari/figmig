@@ -4,6 +4,7 @@ import {
   layoutVariableNumericDetachIsWired,
 } from '../inspector/layout-variable-binding-utils.js';
 import { nativeLineHeightIsEditable } from './native-line-presentation-utils.js';
+import { normalizeTextAutoResizeMode } from './native-text-tool-utils.js';
 import { selectionSpacingValues } from './selection-spacing-utils.js';
 import {
   autoLayoutCommandCapability,
@@ -183,10 +184,8 @@ export function createInspectorLayoutPresentation(deps) {
   function dimension(node, axis, { sizing = false, text = false, ...options } = {}) {
     const value = numeric(node?.[axis]) ? node[axis] : 0,
       mode = sizingForAxis(node, axis, autoLayoutInfo(node));
-    const textHug =
-      axis === 'width'
-        ? upper(node.textAutoResize) === 'WIDTH_AND_HEIGHT'
-        : upper(node.textAutoResize) !== 'NONE';
+    const textMode = normalizeTextAutoResizeMode(node.textAutoResize);
+    const textHug = axis === 'width' ? textMode === 'WIDTH_AND_HEIGHT' : textMode !== 'NONE';
     return field(node, axis, {
       prefix: axis === 'width' ? 'W' : 'H',
       label: sizing
@@ -198,7 +197,7 @@ export function createInspectorLayoutPresentation(deps) {
           : 'Height',
       value,
       display: text ? fmt(rounded(value)) : fmt(value),
-      editorValue: text ? rounded(value) : value,
+      editorValue: text && (textHug || sizing) ? rounded(value) : value,
       compactMode: sizing
         ? mode === 'HUG'
           ? 'Hug'
@@ -209,7 +208,7 @@ export function createInspectorLayoutPresentation(deps) {
           ? 'Hug'
           : '',
       menu: sizing ? { kind: 'sizing', axis } : null,
-      persistent: !text && !sizing,
+      persistent: !sizing && (!text || !textHug),
       ...options,
     });
   }
@@ -345,7 +344,7 @@ export function createInspectorLayoutPresentation(deps) {
           );
       const add = none && can('add'),
         remove = all && can('remove'),
-        textMode = shared(nodes.map((value) => value.textAutoResize || 'WIDTH_AND_HEIGHT'));
+        textMode = shared(nodes.map((value) => normalizeTextAutoResizeMode(value.textAutoResize)));
       const activeText = textMode.mixed
         ? ''
         : textMode.value === 'WIDTH_AND_HEIGHT'
@@ -454,6 +453,7 @@ export function createInspectorLayoutPresentation(deps) {
     const text = route === 'text',
       textOnPath = node.textOnPath === true || upper(node.shapeType) === 'TEXT_ON_PATH';
     const sizing = fillChild || activeLayout;
+    const textMode = text ? normalizeTextAutoResizeMode(node.textAutoResize) : null;
     const fields = [
       dimension(node, 'width', { sizing, text }),
       dimension(node, 'height', {
@@ -482,9 +482,9 @@ export function createInspectorLayoutPresentation(deps) {
       textResize:
         text && !textOnPath
           ? textResizeChoices(
-              upper(node.textAutoResize) === 'WIDTH_AND_HEIGHT'
+              textMode === 'WIDTH_AND_HEIGHT'
                 ? 'Auto width'
-                : upper(node.textAutoResize) === 'HEIGHT'
+                : textMode === 'HEIGHT'
                   ? 'Auto height'
                   : 'Fixed size',
             )

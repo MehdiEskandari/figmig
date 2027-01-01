@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createAsideLayoutUtils } from './aside-layout-utils.js';
+import * as actualConstants from './constants.js';
 
 const CONST = {
   SIDEBAR_PAGES_MIN_HEIGHT: 0,
@@ -197,4 +198,36 @@ test('Inspector numeric port preserves camera and publishes after compensation w
     layout.resizeInspectorLayout(320, 'preview', context); current = false; flush(); assert.equal(layout.resizeInspectorLayout(241, 'commit', context), false);
     current = true; layout.resizeInspectorLayout(330, 'preview', context); layout.disposeInspectorLayout(); assert.equal(callbacks.size, 0); assert.equal(layout.resizeInspectorLayout(241, 'cancel', context), false);
   } finally { global.window = previousWindow; }
+});
+
+test('the production split shows a full page and leaves room for Layers at the opposite limit', () => {
+  const state = { sidebarPagesHeight: 0 };
+  const sidebar = { height: 898, bottom: 898 };
+  const tabs = { top: 104 };
+  const el = {
+    sidebar: { getBoundingClientRect: () => sidebar },
+    pageTabs: { style: {}, getBoundingClientRect: () => tabs },
+    sidebarPanelHeader: { getBoundingClientRect: () => ({ height: 40 }) },
+  };
+  const layout = createAsideLayoutUtils({
+    state, el, CONST: actualConstants,
+    utils: { clamp: (value, min, max) => Math.min(Math.max(value, min), max) },
+  });
+  layout.syncSidebarPagesLayout();
+  assert.ok(state.sidebarPagesHeight >= 33, 'a page button and its border are visible');
+  assert.equal(layout.normalizedSidebarPagesHeight(-1000), 33);
+  assert.equal(layout.normalizedSidebarPagesHeight(undefined), 180);
+  const max = layout.normalizedSidebarPagesHeight(10000);
+  assert.ok(sidebar.bottom - tabs.top - max >= 40 + 1 + 4 + 32, 'divider, Layers heading, inset and first row');
+  state.sidebarPagesHeight = 440;
+  el.pageTabs.style.display = 'none';
+  sidebar.bottom = 100;
+  layout.syncSidebarPagesLayout();
+  assert.equal(layout.normalizedSidebarPagesHeight(state.sidebarPagesHeight), 440);
+  el.pageTabs.style.display = '';
+  layout.syncSidebarPagesLayout();
+  assert.equal(state.sidebarPagesHeight, 440, 'a transitional rect above the list cannot overwrite the split');
+  sidebar.bottom = 202;
+  layout.syncSidebarPagesLayout();
+  assert.equal(state.sidebarPagesHeight, 33, 'an actually short window still keeps a full row');
 });

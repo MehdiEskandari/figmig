@@ -179,6 +179,8 @@ export function fontWeightForStyle(fontStyle, fallback = 400) {
   if (!normalized) {
     return Math.max(Number(fallback) || 400, 100);
   }
+  const numeric = normalized.match(/^(\d+(?:\.\d+)?)(?: italic)?$/);
+  if (numeric && Number(numeric[1]) >= 1 && Number(numeric[1]) <= 1000) return Number(numeric[1]);
   if (/\b(thin|hairline)\b/.test(normalized)) return 100;
   if (/\b(extra|ultra)\s*light\b/.test(normalized)) return 200;
   if (/\blight\b/.test(normalized)) return 300;

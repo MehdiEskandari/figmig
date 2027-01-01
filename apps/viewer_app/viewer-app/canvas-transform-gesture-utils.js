@@ -43,6 +43,20 @@ export function resizePointerPosition(gesture, event, camera, project) {
   return resizeGripPoint(grip, project(event.clientX, event.clientY));
 }
 
+// A pending scene redraw can shift the painted root between samples. Project
+// from the original press until an actual camera change (e.g. edge auto-pan).
+export function dragPointerPosition(gesture, event, camera, project) {
+  const { pressCamera } = gesture;
+  if (pressCamera?.scale > 0 && pressCamera.scale === camera.scale
+    && pressCamera.panX === camera.panX && pressCamera.panY === camera.panY) {
+    return {
+      worldX: gesture.startX + (event.clientX - gesture.startClientX) / camera.scale,
+      worldY: gesture.startY + (event.clientY - gesture.startClientY) / camera.scale,
+    };
+  }
+  return project(event.clientX, event.clientY);
+}
+
 // Pointerup can carry the last displacement or a modifier change without
 // another pointermove. Skip replay of an already presented sample.
 export function transformPointerSample(event) {

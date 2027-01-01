@@ -38,7 +38,7 @@ test('only numeric Figma node paths translate separators; internal and opaque id
 const viewerSource = fs.readFileSync(new URL('../viewer-app.js', import.meta.url), 'utf8');
 function locationRuntime() {
   const start = viewerSource.indexOf('    function normalizedViewerLocationId(value)');
-  const end = viewerSource.indexOf('    function applyPendingLocalHistoryReloadSelection()', start);
+  const end = viewerSource.indexOf('    function setFileName(', start);
   assert.ok(start > 0 && end > start);
   const state = { pageId: '0:1', viewport: {}, selectedId: '0:1' };
   const pages = [
@@ -129,6 +129,7 @@ test('unhydrated internal node IDs keep their exact spelling until their later r
   f.nodeById.set('local-node-later-one', { id: 'local-node-later-one', pageId: 'local-page-muaqp6i5-25w8' });
   assert.equal(f.context.applyViewerLocationState({ center: false }), true);
   assert.equal(f.state.selectedId, 'local-node-later-one');
+  assert.equal(f.state.pendingScrollNodeId, 'local-node-later-one');
   assert.equal(vm.runInContext('pendingViewerLocationSelectionId', f.context), '');
 });
 
@@ -211,4 +212,25 @@ test('route changes stop before switching pages when inspector cancellation fail
   assert.equal(f.state.pageId, '0:1');
   assert.equal(f.state.selectedId, '0:1');
   assert.deepEqual(f.transitions, []);
+});
+
+test('matching reload history retains the requested layer reveal without recentering the camera', () => {
+  const f = locationRuntime();
+  f.window.location.hash = '#page=0-1&selection=5-291';
+  assert.equal(f.context.applyViewerLocationState({ center: true }), true);
+  assert.equal(f.state.pendingScrollNodeId, '5:291');
+  Object.assign(f.context, {
+    layerTreeCacheByPageId: new Map(),
+    buildLayerTreeForPage: () => ({ byId: f.nodeById }),
+    currentPage: () => f.pageById.get(f.state.pageId),
+  });
+  for (const selectedLayerTreeId of ['5:291', 'retired-virtual-id', null]) {
+    f.context.pendingLocalHistoryReloadSelection = { pageId: '0:1', selectedId: '5:291', selectedLayerTreeId };
+    assert.equal(f.context.applyPendingLocalHistoryReloadSelection(), true);
+    assert.equal(f.state.pendingScrollNodeId, '5:291');
+    assert.equal(f.state.pendingCenterNodeId, null);
+  }
+  f.context.pendingLocalHistoryReloadSelection = { pageId: '0:1', selectedId: 'another-node' };
+  assert.equal(f.context.applyPendingLocalHistoryReloadSelection(), false);
+  assert.equal(f.state.pendingScrollNodeId, '5:291');
 });

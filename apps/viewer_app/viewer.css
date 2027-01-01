@@ -42150,6 +42150,11 @@
       border-color: transparent;
       box-shadow: none;
     }
+    /* The stage resolves the nearest handle in screen space. A tiny
+       selection can put several different DOM cursors on the same pixel. */
+    .viewport.is-tool-move:not(.is-move-scale) .document-selection-frame [data-document-handle]:not([data-document-handle="start"]):not([data-document-handle="end"]) {
+      cursor: inherit !important;
+    }
     .local-resize-handle[data-local-handle="start"],
     .local-resize-handle[data-local-handle="end"] {
       cursor: pointer;
@@ -42205,9 +42210,12 @@
       vector-effect: non-scaling-stroke;
     }
     .local-text-editor {
+      -webkit-user-select: text;
+      user-select: text;
       position: relative;
       z-index: 1;
       display: block;
+      flex-shrink: 0;
       min-width: 40px;
       min-height: 24px;
       padding: 0;
@@ -42227,7 +42235,7 @@
       box-shadow: 0 0 0 1px rgba(13, 153, 255, 0.28);
       font-feature-settings: "ss02" on, "liga" on, "calt" on;
       font-kerning: normal;
-      font-synthesis: none;
+      font-synthesis: style;
       text-rendering: geometricPrecision;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
@@ -42242,7 +42250,7 @@
       user-select: none;
       font-feature-settings: "ss02" on, "liga" on, "calt" on;
       font-kerning: normal;
-      font-synthesis: none;
+      font-synthesis: style;
       text-rendering: geometricPrecision;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;

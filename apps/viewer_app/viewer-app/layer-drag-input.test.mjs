@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { viewerFunctionSource } from './viewer-function-test-support.mjs';
-import { createLayerDragInput, transformPointerSample, transformReleaseNeedsUpdate } from './canvas-transform-gesture-utils.js';
+import { canvasNodeAlwaysSnapsToPixelGrid, firstSnapGuideAtOrAfter, snapGuideIndex, snapMoveDeltaToPixelGrid } from './canvas-snapping-utils.js';
+import { createLayerDragInput, dragPointerPosition, transformPointerSample, transformReleaseNeedsUpdate } from './canvas-transform-gesture-utils.js';
 
 const source = readFileSync(new URL('../viewer-app.js', import.meta.url), 'utf8');
 const sample = (clientX, options = {}) => ({
@@ -17,16 +18,23 @@ function harness() {
   const drag = {
     pointerId: 1, objectId: 'a', rootIds: ['a'], active: false,
     startX: 100, startY: 100, startClientX: 100, startClientY: 100,
-    snapshotById: new Map([['a', snapshot]]),
+    snapshot, snapshotById: new Map([['a', snapshot]]),
+    snapOriginRect: { ...snapshot, width: 10, height: 10 },
+    snapCandidates: [],
   };
-  const state = { localDrag: drag };
+  const state = { localDrag: drag, snapToPixelGrid: false, viewport: { scale: 1, panX: 0, panY: 0 } };
   const frames = new Map(), writes = [], lifecycle = [];
   const stage = { isConnected: true };
   const noop = () => {};
   const deps = {
-    state, transformPointerSample, transformReleaseNeedsUpdate,
+    state, dragPointerPosition, transformPointerSample, transformReleaseNeedsUpdate,
+    canvasNodeAlwaysSnapsToPixelGrid, firstSnapGuideAtOrAfter, snapGuideIndex, snapMoveDeltaToPixelGrid,
+    normalizedInteractionRect: r => r && ({ ...r, w: r.width, h: r.height }),
+    canvasMathHost: () => null,
+    setAndSyncSmartGuides: guides => { state.guides = guides; },
+    clearAndSyncSmartGuides: () => { state.guides = []; },
     updateNodeDrag(event) { state.nodeDrag.active = true; writes.push(event); },
-    CONST: { MOVE_MARQUEE_DRAG_THRESHOLD_PX: 4 },
+    CONST: { MOVE_MARQUEE_DRAG_THRESHOLD_PX: 4, SMART_GUIDE_SNAP_THRESHOLD_PX: 4 },
     scenePointFromClient: (worldX, worldY) => ({ worldX, worldY }),
     localObjectForId: () => layer,
     moveLocalObject: (item, dx, dy) => ({ ...item, x: item.x + dx, y: item.y + dy }),
@@ -44,6 +52,8 @@ function harness() {
     cloneLocalObject: item => ({ ...item }),
   };
   const methods = ['updatePrimaryPointerInteraction', 'constrainMoveDeltaWithEvent',
+    'roundMetric', 'normalizedSnapRect', 'snapMoveDeltaForRect', 'translateWorldRect',
+    'smartGuideSnapThresholdWorld', 'bestSnapForAxis', 'snapRectPoints', 'snapCandidateGuides',
     'updateLocalDrag', 'finishLocalDrag', 'localDragBranchChanged', 'cancelLocalDrag'];
   const api = Function(...Object.keys(deps), methods.map(name => viewerFunctionSource(source, name)).join('\n')
     + '\nreturn {updatePrimaryPointerInteraction, finishLocalDrag, cancelLocalDrag};')(...Object.values(deps));
@@ -67,6 +77,31 @@ function harness() {
   const up = (x, options) => finish(sample(x, { type: 'pointerup', buttons: 0, ...options }));
   return { ...input, state, stage, drag, layer, writes, frames, lifecycle, flush, up, cancel };
 }
+
+test('local moves use the same guides as document layers and clear on cancel or Control release', () => {
+  for (const cancel of [true, false]) {
+    const t = harness();
+    t.drag.snapCandidates = [{ id: 'target', rect: { x: 60, y: 120, width: 40, height: 18 } }];
+    t.move(sample(106));
+    assert.deepEqual(t.writes, [[50, 16]]);
+    assert.deepEqual(t.state.guides, [{ axis: 'x', value: 60, start: 16, end: 138 }]);
+    if (cancel) t.cancel();
+    else t.up(106, { ctrlKey: true });
+    assert.equal(t.layer.x, cancel ? 42 : 48);
+    assert.deepEqual(t.state.guides, []);
+  }
+});
+
+test('press projection is stable at fractional zoom and reprojects after edge auto-pan', () => {
+  const t = harness();
+  t.state.viewport.scale = 0.47;
+  t.drag.pressCamera = { ...t.state.viewport };
+  t.move(sample(109.4));
+  assert.equal(t.layer.x, 62);
+  t.state.viewport.panX = 12;
+  t.up(123.25);
+  assert.equal(t.layer.x, 65.25);
+});
 
 test('first movement activates immediately, high-rate motion publishes the last sample before paint', () => {
   const t = harness();

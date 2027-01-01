@@ -34,6 +34,8 @@ function navigationHarness() {
     calls.push(['selection', [...ids], options]); store.getState().publishSelection();
   };
   const layersUi = {
+    beginLayerRename: id => store.getState().beginRename(id),
+    publishLayersTree: () => store.getState().publishTree(),
     hasExpandedLayer: (...args) => store.getState().hasExpanded(...args),
     changeLayerDisclosure: (...args) => store.getState().changeDisclosure(...args),
     serializeLayerDisclosure: () => store.getState().serializeDisclosure(),
@@ -50,14 +52,17 @@ function navigationHarness() {
     viewerShortcutLayerNavigationOptions: event => ({ range: !!event?.shiftKey, additive: !!(event?.metaKey || event?.ctrlKey) }),
     renderSidebarPanel: () => { calls.push('render'); store.getState().publishTree(); },
     persistSidebarUiPrefs: () => calls.push('persist'),
-    beginLayerRename: id => store.getState().beginRename(id),
+    getLayersContext: () => ({ active: true }),
     focusCanvasApplicationTarget: () => calls.push('canvas-focus'),
     sidebarLayerDragAudit: { clickCount: 0, modifierClickCount: 0 },
     publishScenePerformanceAuditSnapshot() {},
     viewerSessionAllowsMutation: () => true,
     pageById: new Map([['page-a', {}], ['page-b', {}]]),
   });
-  vm.runInContext(`${functionSource('runLayerNavigationShortcutCommand')}\n${functionSource('runLayersCommand')}\n${functionSource('seedExpanded')}`, runtime);
+  for (const name of ['runLayerNavigationShortcutCommand', 'runLayersCommand', 'seedExpanded',
+    'layerSelectionTrail', 'expandLayerSelectionTrail', 'beginLayerRename']) {
+    vm.runInContext(functionSource(name), runtime);
+  }
   store.getState().connect({
     context: () => ({ scopeKey: 'document', pageId: state.pageId, active: true, query: '' }),
     tree(expanded) {
@@ -133,6 +138,14 @@ test('native persistence, restore and seed use the page-scoped React disclosure 
   h.runtime.persistSidebarUiPrefs();
   const saved = JSON.parse(storage.get('sidebar'));
   assert.deepEqual(saved.layerDisclosure.pages, { 'page-a': ['page-a', 'parent'], 'page-b': ['other-parent'] });
+  const prefs = JSON.parse(storage.get('sidebar'));
+  for (const invalid of [0, null, -20, '']) {
+    storage.set('sidebar', JSON.stringify({ ...prefs, sidebarPagesHeight: invalid }));
+    h.state.sidebarPagesHeight = 180;
+    h.runtime.restoreSidebarUiPrefs();
+    assert.equal(h.state.sidebarPagesHeight, 180, 'old invalid heights do not hide an expanded Pages list');
+  }
+  storage.set('sidebar', JSON.stringify(prefs));
   h.layersUi.restoreLayerDisclosure([]); h.runtime.restoreSidebarUiPrefs();
   assert.equal(h.layersUi.hasExpandedLayer('page-a', 'parent'), true);
   assert.equal(h.layersUi.hasExpandedLayer('page-b', 'other-parent'), true);
@@ -206,4 +219,63 @@ test('arrow navigation works on the tab-focused row with no existing canvas sele
   const target = { closest: () => ({ dataset: { nodeId: 'parent' } }) };
   assert.equal(h.run('layer.navigate-down', { key: 'ArrowDown', target }), true);
   assert.equal(h.state.selectedId, 'last');
+});
+
+test('rename reveals a selected child of a collapsed group and targets the child', () => {
+  const h = navigationHarness();
+  h.store.getState().toggleDisclosure('parent');
+  h.select(['second']);
+  h.store.getState().toggleDisclosure('parent');
+  assert.equal(h.store.getState().rows.has('second'), false);
+  assert.equal(h.run('layer.rename-selected'), true);
+  assert.equal(h.store.getState().rename.id, 'second');
+  assert.deepEqual(h.state.selectedLayerTreeIds, ['second']);
+  assert.equal(h.layersUi.hasExpandedLayer('page-a', 'parent'), true);
+  h.store.getState().cancelRename();
+  h.store.getState().toggleDisclosure('parent');
+  assert.equal(h.runtime.beginLayerRename('second'), true, 'canvas context menu shares the same reveal');
+  assert.equal(h.store.getState().rename.id, 'second');
+});
+
+test('direct text edit and drag focus publish only the missing branch or row highlight', () => {
+  const h = navigationHarness();
+  const publications = [];
+  Object.assign(h.layersUi, {
+    publishLayersTree() { publications.push('tree'); h.store.getState().publishTree(); },
+    publishLayersSelection() { publications.push('selection'); h.store.getState().publishSelection(); },
+  });
+  Object.assign(h.runtime, {
+    selectionController: { commit(next) { Object.assign(h.state, next); } },
+    captureInspectorSelectionState: () => ({}), setAutoLayoutHover() {}, rememberTextToolTypography() {},
+    getLayersContext: () => ({ active: true }),
+    syncSelectionSurfaces() { assert.fail('the gesture already owns the canvas and inspector'); },
+  });
+  for (const name of ['selectionTrail', 'expandSelectionTrail', 'focusDocumentSelection']) {
+    vm.runInContext(functionSource(name), h.runtime);
+  }
+  assert.equal(h.runtime.focusDocumentSelection('second', { render: false, scroll: true }), true);
+  assert.deepEqual(publications, ['tree']);
+  assert.equal(h.state.visibleTreeIds.includes('second'), true);
+  assert.equal(h.state.pendingScrollNodeId, 'second');
+  h.runtime.focusDocumentSelection('first', { render: false, scroll: true });
+  assert.equal(h.state.pendingScrollNodeId, 'first');
+  h.runtime.focusDocumentSelection('first', { render: false, scroll: false });
+  assert.deepEqual(publications, ['tree', 'selection']);
+});
+
+test('selecting a large expanded frame reads disclosure only on containers and terminates cyclic links', () => {
+  const h = navigationHarness();
+  const tree = h.runtime.tree;
+  const children = Array.from({ length: 2048 }, (_, i) => 'leaf-' + i);
+  for (const id of children) tree.byId.set(id, { id, parentId: 'parent' });
+  tree.childrenById.set('parent', [...children, 'parent']);
+  let checks = 0;
+  h.layersUi.hasExpandedLayer = () => { checks++; return true; };
+  for (const name of ['currentDirectLayerSelectionIdSet', 'addExpandedLayerSelectionDescendants', 'currentLayerSelectionIdSet']) {
+    vm.runInContext(functionSource(name), h.runtime);
+  }
+  assert.equal(h.runtime.currentLayerSelectionIdSet(tree, 'parent').size, children.length + 1);
+  assert.equal(checks, 1);
+  tree.byId.get('parent').parentId = children[0];
+  assert.deepEqual([...h.runtime.layerSelectionTrail(tree, children[0])], [children[0], 'parent']);
 });

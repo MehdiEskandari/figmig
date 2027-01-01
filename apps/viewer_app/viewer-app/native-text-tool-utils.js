@@ -151,6 +151,20 @@ export function nativeTextLineHeightPx(fontSize = NATIVE_TEXT_TOOL_DEFAULTS.font
   return (safeFontSize * safePercent) / 100;
 }
 
+const textHardBreak = /\r\n|[\n\r\u2028\u2029]/;
+const textSegmenter = typeof Intl.Segmenter === 'function'
+  ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+
+function textGraphemes(text) {
+  if (!textSegmenter || /^[\x00-\x7f]*$/.test(text)) return Array.from(text);
+  return Array.from(textSegmenter.segment(text), entry => entry.segment);
+}
+
+function textTracking(text, spacing) {
+  if (!spacing) return 0;
+  return Math.max(textGraphemes(text).length - 1, 0) * spacing;
+}
+
 export function nativeTextAutoSizeMetrics(options = {}) {
   const text = String(options.text || '');
   const fontSize = Math.max(Number(options.fontSize) || NATIVE_TEXT_TOOL_DEFAULTS.fontSize, 1);
@@ -159,15 +173,15 @@ export function nativeTextAutoSizeMetrics(options = {}) {
     fontSize,
   );
   const letterSpacingPx = Number(options.letterSpacingPx) || 0;
-  const lines = text.split(/\r?\n/);
+  const lines = text.split(textHardBreak);
   const measureLine = typeof options.measureLine === 'function'
     ? options.measureLine
     : (line) => Math.max(String(line || ' ').length, 1) * fontSize * 0.5;
-  const measuredWidth = Math.max(...lines.map((line) => {
+  const measuredWidth = lines.reduce((widest, line) => {
     const label = line || ' ';
     const baseWidth = Math.max(Number(measureLine(label)) || 0, 0);
-    return baseWidth + (Math.max(Array.from(label).length - 1, 0) * letterSpacingPx);
-  }));
+    return Math.max(widest, baseWidth + textTracking(label, letterSpacingPx));
+  }, 0);
   return {
     width: Math.max(measuredWidth, 1),
     height: Math.max(lines.length, 1) * lineHeightPx,
@@ -328,13 +342,13 @@ function nativeTextMeasuredWidth(label, options) {
     ? options.measureLine
     : (line) => Math.max(String(line || ' ').length, 1) * fontSize * 0.5;
   return Math.max(Number(measureLine(text)) || 0, 0)
-    + (Math.max(Array.from(text).length - 1, 0) * letterSpacingPx);
+    + textTracking(text, letterSpacingPx);
 }
 
 function nativeTextWrappedLineCount(text, width, options) {
   const maxWidth = Math.max(Number(width) || 1, 1);
   let lineCount = 0;
-  for (const paragraph of String(text || '').split(/\r?\n/)) {
+  for (const paragraph of String(text || '').split(textHardBreak)) {
     if (!paragraph) {
       lineCount += 1;
       continue;
@@ -343,7 +357,9 @@ function nativeTextWrappedLineCount(text, width, options) {
     let current = '';
     for (const token of tokens) {
       const candidate = current + token;
-      if (nativeTextMeasuredWidth(candidate, options) <= maxWidth) {
+      // pre-wrap hangs trailing spaces. Wait for the next word before
+      // deciding whether to advance, including at the end of a paragraph.
+      if (/^[ \t]+$/.test(token) || nativeTextMeasuredWidth(candidate, options) <= maxWidth) {
         current = candidate;
         continue;
       }
@@ -355,7 +371,7 @@ function nativeTextWrappedLineCount(text, width, options) {
         continue;
       }
       let fragment = '';
-      for (const character of Array.from(current)) {
+      for (const character of textGraphemes(current)) {
         const fragmentCandidate = fragment + character;
         if (fragment && nativeTextMeasuredWidth(fragmentCandidate, options) > maxWidth) {
           lineCount += 1;

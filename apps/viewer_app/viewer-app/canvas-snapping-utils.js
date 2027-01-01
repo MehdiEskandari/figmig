@@ -22,6 +22,47 @@ export function canvasNodeAlwaysSnapsToPixelGrid(nodeOrType) {
   return ALWAYS_PIXEL_GRID_NODE_TYPES.has(String(type || '').trim().toUpperCase());
 }
 
+// Each move or resize owns an immutable snapshot. Index it once and discard
+// the index with the gesture, even if the gesture is cancelled on blur.
+const guideIndexes = new WeakMap();
+
+export function snapGuideIndex(candidates, axis, pointsForRect) {
+  let indexes = guideIndexes.get(candidates);
+  if (!indexes) {
+    const distinct = { x: new Map(), y: new Map() };
+    for (const candidate of candidates) {
+      const points = pointsForRect(candidate?.rect);
+      if (!points) continue;
+      for (const key of ['x', 'y']) {
+        const values = distinct[key];
+        for (const { value, priority } of points[key]) {
+          if (!Number.isFinite(value)) continue;
+          const current = values.get(value);
+          if (!current || priority < current.priority || (priority === current.priority
+            && String(candidate.id).localeCompare(String(current.candidate.id)) < 0)) {
+            values.set(value, { value, priority, candidate });
+          }
+        }
+      }
+    }
+    const sorted = map => [...map.values()].sort((a, b) => a.value - b.value);
+    indexes = { x: sorted(distinct.x), y: sorted(distinct.y) };
+    guideIndexes.set(candidates, indexes);
+  }
+  return indexes[axis];
+}
+
+export function firstSnapGuideAtOrAfter(guides, value) {
+  let lo = 0;
+  let hi = guides.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (guides[mid].value < value) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
 export function snapMoveDeltaToPixelGrid(originRect, dx, dy, options = {}) {
   const next = {
     dx: roundedMetric(dx),

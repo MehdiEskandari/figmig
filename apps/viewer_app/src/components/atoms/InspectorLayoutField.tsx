@@ -26,6 +26,10 @@ export function InspectorLayoutField({
           layoutMenuKey(menu.descriptor) === layoutMenuKey(field.menu),
       ),
     );
+  // The first width sample can change Auto width to Auto height. Keep
+  // the input under the same parent until editing ends, preserving focus,
+  // composition and pointer capture through that layout transition.
+  const persistent = edit?.field.persistent ?? field.persistent;
   const enabled = scope?.editable === true && field.editable,
     editing = !!edit,
     dimension = field.row === "dimensions",
@@ -41,7 +45,7 @@ export function InspectorLayoutField({
     dimension
       ? field.menu
         ? "design-layout-field--dimension design-layout-field--combo"
-        : field.persistent
+        : persistent
           ? "design-layout-field--scalar"
           : "design-layout-field--text-dimension"
       : field.row === "gap"
@@ -59,10 +63,10 @@ export function InspectorLayoutField({
         ? "design-layout-field--has-label"
         : "",
     field.compactMode ? "design-layout-field--has-compact-mode" : "",
-    field.persistent && !bound
+    persistent && !bound
       ? "design-field--persistent-editor design-layout-field--persistent-editor"
       : "",
-    editing && !scrub && (!field.persistent || edit.explicit)
+    editing && !scrub && (!persistent || edit.explicit)
       ? "is-inline-editing"
       : "",
     !enabled ? "is-disabled" : "",
@@ -231,7 +235,7 @@ export function InspectorLayoutField({
       className={
         bound && dimension
           ? "design-layout-field-menu-button"
-          : field.persistent
+          : persistent
           ? "design-layout-persistent-menu-trigger"
           : field.compactMode
             ? "design-layout-field-compact-mode"
@@ -348,7 +352,7 @@ export function InspectorLayoutField({
           </>
         ) : (
           <>
-            {field.persistent ? input : <strong>{field.display}</strong>}
+            {persistent ? input : <strong>{field.display}</strong>}
             {menuControl ||
               (field.compactMode && (
                 <span className="design-layout-field-compact-mode">
@@ -359,7 +363,7 @@ export function InspectorLayoutField({
           </>
         )}
       </div>
-      {!field.persistent && !bound && input}
+      {!persistent && !bound && input}
     </div>
   );
 }

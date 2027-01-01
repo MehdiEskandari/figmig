@@ -1,4 +1,5 @@
 import { inspectorLayoutNumericTarget } from './inspector-layout-transaction.js';
+import { normalizeTextAutoResizeMode } from './native-text-tool-utils.js';
 
 const dimensions = new Set(['width', 'height']);
 const constraints = new Set(['minWidth', 'maxWidth', 'minHeight', 'maxHeight']);
@@ -8,7 +9,7 @@ const pairs = new Set(['horizontal', 'vertical']);
  * operation and record sink remains an injected native owner. No DOM target is
  * manufactured and the complete lifecycle travels through every branch. */
 export function createInspectorLayoutScalarWriter({
-  readSelection, numericValue, autoSizeText, isLocalAutoHeightText, isNativeTool,
+  readSelection, numericValue, autoSizeText, isNativeTool,
   generatedPath, requiresReflow, directReflow, isPadding,
   commitSingle, commitSelection, commitGroup, commitTranslations,
   spacingTranslations, componentSpacingEntries, commitBranch,
@@ -24,7 +25,7 @@ export function createInspectorLayoutScalarWriter({
       dimensionSources.set(captured, sizes);
     }
     const key = record.sourceLocalObjectId ? `local:${record.sourceLocalObjectId}` : `document:${record.id}`;
-    if (!sizes.has(key)) sizes.set(key, { width: record.width, height: record.height });
+    if (!sizes.has(key)) sizes.set(key, record);
     return sizes.get(key);
   }
   return (captured, value, lifecycle) => {
@@ -56,10 +57,22 @@ export function createInspectorLayoutScalarWriter({
       Math.min(Number.isFinite(maximum) ? maximum : Infinity, value));
     if (property === 'gridColumnSpan' || property === 'gridRowSpan') value = Math.max(1, Math.round(value));
     const dimension = dimensions.has(property), constraint = constraints.has(property), pair = pairs.has(property);
-    const autoHeight = dimension && property === 'width' && isLocalAutoHeightText(node);
     const mutator = record => {
-      let next = numericValue(record, property, value, dimension ? dimensionSource(captured, record) : null);
-      if (constraint || autoHeight) next = autoSizeText(record, next);
+      const source = dimension ? dimensionSource(captured, record) : null;
+      const text = dimension && String(record.type || record.kind).toUpperCase() === 'TEXT';
+      if (text && source[property] === value) return source;
+      let next = numericValue(record, property, value, source);
+      if (text && !next.affineTransformOwned && !Number(next.rotation)) {
+        // A manual width fixes that axis, keeping automatic height if
+        // available. Editing height explicitly fixes both axes. Evaluate
+        // each selected record, never apply the primary layer's mode to all.
+        const autoHeight = property === 'width'
+          && normalizeTextAutoResizeMode(source.textAutoResize) !== 'NONE'
+          && next.height === record.height && !record.textOnPath;
+        next = { ...next, textAutoResize: autoHeight ? 'HEIGHT' : 'NONE',
+          localWidth: next.width, localHeight: next.height };
+        if (autoHeight) next = autoSizeText(source, next);
+      } else if (constraint) next = autoSizeText(record, next);
       return selection.isMulti && dimension && isNativeTool(record) ? generatedPath(next) : next;
     };
     const mutationOptions = { ...options,

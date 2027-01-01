@@ -31,7 +31,23 @@ export function createInspectorTypographyPresentation({
   styleNameForRef = () => '', resolveStyle = () => null, rangeSummary = () => '',
   variableById, nodeById, variableDisplayName = variable => String(variable?.name || ''),
 }) {
-  function styleLabel(node) { return String(node?.fontStyle || 'Regular').trim() || 'Regular'; }
+  function styleLabel(node) {
+    // Imported and API-created text can carry only a numeric weight.
+    // Range formatting can also change the weight without changing the
+    // base face name. Match the canvas while preserving custom face names.
+    const face = String(node?.fontStyle || '').trim();
+    const weight = Number(node?.fontWeight);
+    if (!Number.isFinite(weight) || weight <= 0) return face || 'Regular';
+    const normalized = face.toLowerCase().replace(/[\s_-]+/g, '');
+    if (face && !['normal', 'oblique'].includes(normalized)
+      && !FONT_STYLES.some(style => style.toLowerCase().replaceAll(' ', '') === normalized)
+      && !/^\d+(?:\.\d+)?(?:italic)?$/.test(normalized)) return face;
+    const italic = /italic|oblique/i.test(face);
+    if (weight % 100 === 0 && weight >= 100 && weight <= 900) {
+      return FONT_STYLES[weight / 100 - 1 + (italic ? 9 : 0)];
+    }
+    return String(weight) + (italic ? ' Italic' : '');
+  }
   function fontStyleBindingId(node) {
     return String(node?.fontStyleVariableId || node?.boundFontStyleVariableId
       || variableBindingAliasIdForField(node, 'FONT_STYLE') || '');

@@ -973,7 +973,7 @@ test('Layers drag/drop commits through the owner-qualified mixed hierarchy', () 
     'function structuralMutationFinalize(selectedId, options = {})',
   );
   const dropTarget = viewerFunctionSource(viewerSource, 'sidebarLayerDropTargetFromPoint');
-  const adapter = sourceBetween('const layersUi = createLayersReactAdapter({', 'const beginLayerRename =');
+  const adapter = sourceBetween('const layersUi = createLayersReactAdapter({', 'function beginLayerRename(');
   assert.match(reparent, /reparentMixedHierarchyKey\(hierarchy, sourceKeys\[0\], targetParentKey, displayIndex\)/);
   assert.match(reparent, /reparentMixedHierarchyKeys\(hierarchy, sourceKeys, targetParentKey, displayIndex\)/);
   assert.match(reparent, /layerNodeLockState\(targetLayerNode, layerTree\.byId\)\.effectiveLocked/);

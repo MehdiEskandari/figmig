@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import * as CONST from '../core/constants.js';
+import { createNodeOrderUtils } from '../core/node-order.js';
+import { explicitAutoLayoutMode } from './auto-layout-child-utils.js';
+import { layerTreeSceneIndexForStoredSibling } from './layer-tree-order-utils.js';
+import { sectionParentAcceptsSection } from './section-lifecycle-utils.js';
+import {
+  documentRecordReparentedToParent, documentDuplicateSelectionOffset, documentDuplicateSiblingOrder,
+  translatedDocumentDuplicateRecord, duplicatedDocumentPrimaryRootId,
+} from './document-duplicate-placement.js';
+import { dragPointerPosition } from './canvas-transform-gesture-utils.js';
 import { viewerFunctionSource } from './viewer-function-test-support.mjs';
 
 const source = readFileSync(new URL('../viewer-app.js', import.meta.url), 'utf8');
@@ -99,9 +109,11 @@ test('Alt pressed and released mid-drag keeps a preview and the pointer displace
   const noop = () => {};
   const env = {
     nodeById, state, localHistory: { undo: [{}] },
-    transformPointerSample: e => e, scenePointFromClient: (worldX, worldY) => ({ worldX, worldY }),
+    dragPointerPosition, transformPointerSample: e => e, scenePointFromClient: (worldX, worldY) => ({ worldX, worldY }),
     movableDocumentRootIdsForSelection: ids => ids, duplicateDocumentRootIds: () => ['b'],
-    captureLocalHistoryCursor: () => ({ undoLength: 0 }), duplicatedDocumentPrimaryRootId: () => 'b',
+    withRealtimeNodeMirrorSuppressed: run => run(),
+    captureLocalHistoryCursor: () => ({ undoLength: 0 }), pushLocalHistorySnapshot: noop,
+    duplicatedDocumentPrimaryRootId: () => 'b',
     branchSnapshotsForRootIds: () => ({ branchNodeIds: ['b'], branchSnapshots: new Map([['b', copy]]) }),
     finalizeInsertedDocumentSelection: () => { state.documentNodePreview = null; },
     restoreLocalHistorySnapshot: () => { state.documentNodePreview = null; }, restoreLocalHistoryCursor: noop,
@@ -112,7 +124,7 @@ test('Alt pressed and released mid-drag keeps a preview and the pointer displace
     roundMetric: n => n, renderCanvas: noop, syncDocumentNodePreviewInteractionVisuals: noop,
     syncDocumentSelectionFrameDomForNode: noop, updateInspectorGeometryPreviewForNode: noop,
   };
-  const update = lift(env, ['documentMovePreviewForDrag', 'activateAltDuplicateNodeDrag', 'rollbackAltDuplicateNodeDrag',
+  const update = lift(env, ['documentMovePreviewForDrag', 'captureDuplicateDragWrites', 'activateAltDuplicateNodeDrag', 'rollbackAltDuplicateNodeDrag',
     'restoreAltDuplicateNodeDragToOriginal', 'updateNodeDrag'], 'updateNodeDrag');
   for (const [altKey, owner, x] of [[true, 'b', 64], [false, 'a', 79]]) {
     update({ pointerId: 3, clientX: x, clientY: 18, altKey });
@@ -189,4 +201,350 @@ test('release removes a fallback eraser and move DOM without submitting the part
   assert.deepEqual(removed, ['eraser', 'document-node-preview-root']);
   assert.equal(env.state.documentNodePreview, null);
   assert.equal(end(), false);
+});
+
+test('late inspector cleanup leaves a newer move or its settling cover untouched', () => {
+  for (const settling of [false, true]) {
+    const preview = { settling, dx: 84, dy: 17 };
+    const state = {
+      nodeDrag: settling ? null : { active: true }, documentNodePreview: preview,
+      inspectorMutationPreview: { kind: 'position' },
+    };
+    const noop = () => {};
+    const env = {
+      state, inspectorPipelineAudit: { previewEnds: 0 },
+      selectedInspectorSelectionModel: () => ({ isMulti: false }),
+      restoreInspectorPositionPreviewSourceTransforms: noop, clearNativeToolGeometryPreview: noop,
+      cancelInteractiveInspectorLayoutPreviewPrewarm: noop, interactiveInspectorLayoutPreviewCache: {},
+      immediateInspectorPreviewPublication: {}, document: { querySelectorAll: () => [], getElementById: () => null },
+      syncDocumentNodePreviewInteractionVisuals: () => assert.fail('move transform reset'),
+      syncDocumentSelectionFrameDomForNode: () => assert.fail('selection reset'),
+    };
+    lift(env, ['endInspectorMutationPreview'], 'endInspectorMutationPreview')();
+    assert.equal(state.documentNodePreview, preview);
+    assert.equal(state.inspectorMutationPreview, null);
+  }
+});
+
+test('a second move started before raster handoff covers both stale positions', () => {
+  const branchNodeIds = new Set(['a']);
+  const state = { documentNodePreview: { settling: true, branchNodeIds, sourceRect: { x: 10, y: 1, w: 20, h: 14 } } };
+  const env = {
+    state, nodeById: new Map([['a', { pageId: 'p' }]]),
+    documentNodePreviewBranchSourceRect: () => ({ x: 30, y: 5, w: 20, h: 14 }),
+    normalizedRenderRect: r => r,
+  };
+  const preview = lift(env, ['roundMetric', 'unionRenderRects', 'documentMovePreviewForDrag'], 'documentMovePreviewForDrag');
+  assert.deepEqual(preview({ nodeId: 'a', branchNodeIds }).sourceRect, { x: 10, y: 1, w: 40, h: 18 });
+});
+
+function frameMoveHarness() {
+  const p = { id: 'p' };
+  const state = { pageId: p.id, viewport: { scale: 0.47, panX: 20, panY: 40 } };
+  const matrix = (x, y) => ({ m00: 1, m01: 0, m02: x, m10: 0, m11: 1, m12: y });
+  const rect = (id, type, x, y, index, parentId = p.id) => ({
+    id, parentId, pageId: p.id, type, index, x, y, width: 120, height: 100,
+    childCount: 0, absoluteTransform: matrix(x, y), localTransform: matrix(x, y),
+  });
+  const layers = [
+    rect('frame', 'FRAME', 100, 4, 0), rect('inner', 'FRAME', 112, 6, 0, 'frame'),
+    { ...rect('local-node-a', 'RECTANGLE', 0, 10, 1), width: 10, height: 10 },
+    { ...rect('title', 'TEXT', 12, 14, 2), width: 10, height: 10, localWidth: 10, localHeight: 10 },
+  ];
+  const nodeById = new Map(layers.map(n => [n.id, n]));
+  const childrenById = new Map([['p', ['title', 'local-node-a', 'frame']], ['frame', ['inner']], ['inner', []]]);
+  const noop = () => {};
+  const history = [];
+  const env = {
+    CONST, state, nodeById, childrenById, pageById: new Map([[p.id, p]]),
+    pageBounds: () => ({ x: 100, y: 4 }),
+    currentPage: () => p, pageNodeIds: new Map([[p.id, [...nodeById.keys()]]]), documentContentRevision: 7,
+    compareNodeTreeOrder: createNodeOrderUtils({ getNodeById: id => nodeById.get(id) }).compareNodeTreeOrder,
+    explicitAutoLayoutMode, sectionParentAcceptsSection, layerTreeSceneIndexForStoredSibling, documentRecordReparentedToParent,
+    nodeEffectivelyVisible: n => n.visible !== false, nodeEffectivelyLocked: n => !!n.locked,
+    normalizedInteractionRect: r => r && ({ ...r, w: r.width, h: r.height }),
+    affineDocumentNodeWorldPointHit: () => true, maskInteractionContextAtWorldPoint: noop, canvasMathHost: () => null,
+    isFigmaConnectorNode: () => false, visibleRectForNode: n => n, displayRectForNode: n => n,
+    setDragDropTarget: id => { state.dragDropTargetId = id; }, clearDragDropTarget: () => { state.dragDropTargetId = null; },
+    cloneNodeRecord: structuredClone, syncNodeRecord: (id, node) => nodeById.set(id, node),
+    pushLocalHistorySnapshot: label => history.push(label), withLocalHistorySuppressed: run => run(),
+    syncSceneMetadata: noop, clearDerivedNodeCaches: noop, buildComponentBrowserEntries: noop, sceneGraphView: null,
+    layersUi: { changeLayerDisclosure: noop }, setDocumentCommandSelection: noop,
+    persistLocalScene: noop, renderSidebarPanel: noop, renderInspector: noop, renderCanvas: noop,
+  };
+  const api = lift(env, [
+    'documentNodeSelectableForMove', 'documentNodeIsDragDropContainer', 'freeformDragContainer', 'isSelectionAncestorNode',
+    'dragDropTargetIsValid', 'dragDropTargetAtWorldPoint', 'updateNodeDragDropTarget', 'roundMetric',
+    'normalizedSnapRect', 'translateWorldRect', 'validDragDropTargetRect', 'intersectRects', 'isNativeToolDocumentNode',
+    'normalizedNativeToolGeometryNode', 'moveNodeRecord', 'transformWithTranslatedOrigin', 'reparentNodeBranchEntriesForDrop',
+    'nodeRecordParentChanged', 'nodeRecordGeometryChanged', 'normalizeSiblingOrder', 'syncNodeDragDropCommit',
+    'preserveViewportAfterBoundsOriginShift',
+  ], '({ target: updateNodeDragDropTarget, commit: syncNodeDragDropCommit, valid: dragDropTargetIsValid })');
+  function gesture(ids = ['title', 'local-node-a']) {
+    const n = nodeById.get(ids[0]);
+    return {
+      active: true, startX: n.x + 3, startY: n.y + 3, snapOriginRect: { ...n },
+      dragRootIds: ids, sourceParentIds: new Map(ids.map(id => [id, nodeById.get(id).parentId])),
+      branchNodeIds: new Set(ids), branchSnapshots: new Map(ids.map(id => [id, structuredClone(nodeById.get(id))])),
+    };
+  }
+  return { ...api, gesture, nodeById, childrenById, state, history, env };
+}
+
+test('nested drop uses the preview position, keeps text and native geometry and restores front order on exit', () => {
+  const { target, commit, nodeById, childrenById, state, history, gesture } = frameMoveHarness();
+  const first = gesture();
+  assert.equal(target(first, 120, 0), 'inner');
+  assert.equal(target(first, 0, 0), null);
+  assert.equal(state.dragDropTargetId, null);
+  assert.equal(commit(first, 120, 0, target(first, 120, 0), { x: 0, y: 4 }), true);
+  assert.deepEqual(state.viewport, { scale: 0.47, panX: 67, panY: 40 });
+  assert.deepEqual(childrenById.get('inner'), ['local-node-a', 'title']);
+  assert.deepEqual(childrenById.get('p'), ['frame']);
+  assert.equal(nodeById.get('inner').childCount, 2);
+  assert.equal(nodeById.get('title').localTransform.m02, 20);
+  assert.equal(nodeById.get('local-node-a').absoluteTransform.m02, 120);
+  const next = gesture();
+  assert.equal(target(next, -120, 0), 'p');
+  assert.equal(commit(next, -120, 0, 'p'), true);
+  assert.deepEqual(childrenById.get('p'), ['title', 'local-node-a', 'frame']);
+  assert.equal(nodeById.get('inner').childCount, 0);
+  assert.equal(nodeById.get('title').localTransform.m02, 12);
+  assert.equal(nodeById.get('local-node-a').x, 0);
+  assert.equal(history.length, 2);
+});
+
+test('canvas drops reject group extraction, instance internals, locked frames, mixed parents and cycles', () => {
+  const { valid, nodeById, gesture } = frameMoveHarness();
+  assert.equal(valid('inner', gesture(['frame'])), false);
+  assert.equal(valid('inner', {
+    ...gesture(), altDuplicateCreated: true, originalBranchNodeIds: new Set(['frame', 'inner']),
+  }), false);
+  assert.equal(valid('inner', gesture(['title', 'inner'])), false);
+  nodeById.get('inner').locked = true;
+  assert.equal(valid('inner', gesture()), false);
+  nodeById.get('inner').locked = false;
+  nodeById.get('frame').type = 'INSTANCE';
+  assert.equal(valid('inner', gesture()), false);
+  nodeById.get('frame').type = 'GROUP';
+  assert.equal(valid('p', gesture(['inner'])), false);
+  nodeById.get('frame').type = 'FRAME';
+  nodeById.get('frame').layoutMode = 'GRID';
+  assert.equal(valid('p', gesture(['inner'])), false);
+});
+
+test('dragging a document frame keeps nested local pen anchors and handles with the preview and commit', () => {
+  const localObjects = [
+    { id: 'ink', pageId: 'p', parentId: 'box', kind: 'pen', points: [{ x: 8, y: 1, controlOut: { x: 2, y: 3 } }] },
+    { id: 'box', pageId: 'p', parentId: 'frame', kind: 'frame', x: 4, y: 0 },
+    { id: 'outside', pageId: 'p', parentId: 'p', kind: 'text', x: 0, y: 0 },
+  ];
+  const state = { pageId: 'p', localObjects };
+  const drag = { nodeId: 'frame', branchNodeIds: new Set(['frame']) };
+  const env = {
+    state, nodeById: new Map([['frame', { pageId: 'p' }]]),
+    localObjectLookupForPage: () => new Map(localObjects.map(item => [item.id, item])),
+    canvasMathHost: () => null, documentNodePreviewBranchSourceRect: () => ({ x: 0, y: 0, w: 60, h: 40 }),
+    worldRectForItem: () => ({ x: 4, y: 0, w: 10, h: 10 }), normalizedRenderRect: r => r,
+    replaceLocalObjectsState: (items, options) => {
+      assert.equal(options.persist, false);
+      state.localObjects = items;
+    },
+  };
+  const api = lift(env, ['localChildrenOfDocumentBranch', 'moveDocumentDragLocalChildren', 'moveLocalObject', 'translateWorldRect',
+    'roundMetric', 'unionRenderRects', 'documentMovePreviewForDrag'],
+  '({ preview: documentMovePreviewForDrag, apply: moveDocumentDragLocalChildren })');
+  assert.deepEqual([...api.preview(drag).branchNodeIds], ['frame', 'ink', 'box']);
+  assert.deepEqual([...drag.branchNodeIds], ['frame']);
+  assert.equal(state.localObjects, localObjects);
+  api.apply(drag, 20, -8);
+  assert.deepEqual(state.localObjects[0].points[0], { x: 28, y: -7, controlOut: { x: 22, y: -5 } });
+  assert.equal(state.localObjects[1].x, 24);
+  assert.equal(state.localObjects[2], localObjects[2]);
+  assert.equal(localObjects[0].points[0].x, 8);
+});
+
+function mixedFrameGesture() {
+  const { env, gesture, state, nodeById, childrenById, commit } = frameMoveHarness();
+  const noop = () => {};
+  state.localObjects = [
+    { id: 'ink', pageId: 'p', parentId: 'box', kind: 'pen', locked: true,
+      points: [{ x: 127, y: 17, controlIn: { x: 121, y: 19 } }] },
+    { id: 'box', pageId: 'p', parentId: 'inner', kind: 'frame', x: 115, y: 9 },
+    { id: 'outside', pageId: 'p', parentId: 'p', kind: 'text', x: 2, y: 0 },
+  ];
+  const drag = state.nodeDrag = {
+    ...gesture(['frame']), nodeId: 'frame', originalNodeId: 'frame', pointerId: 7,
+    selectionIds: ['frame'], originalSelectionIds: ['frame'], altDuplicateRequested: true,
+  };
+  drag.originalDragRootIds = ['frame'];
+  drag.originalBranchNodeIds = new Set(['frame', 'inner']);
+  drag.originalBranchSnapshots = new Map([...drag.originalBranchNodeIds].map(id => [id, structuredClone(nodeById.get(id))]));
+  drag.originalSourceParentIds = new Map([['frame', 'p']]);
+  const batches = [];
+  const undo = Array.from({ length: CONST.LOCAL_HISTORY_LIMIT }, (_, n) => ({ n }));
+  const history = { undo: undo.slice(), redo: [{ n: 81 }] };
+  let staging = false;
+  Object.assign(env, {
+    documentDuplicateSelectionOffset, documentDuplicateSiblingOrder, translatedDocumentDuplicateRecord,
+    duplicatedDocumentPrimaryRootId, duplicatedDocumentBranchDrafts: new WeakMap(),
+    localHistory: history, nodeKind: n => n.type, canCreateInstanceFromNode: () => false,
+    autoLayoutInfo: () => null, localObjectKindLabel: kind => kind, performanceAuditBeaconEnabled: false,
+    rewriteClipboardNodeReferences: n => n, normalizeLocalObjectRecord: item => item,
+    sanitizeLocalObjectParentId: id => id, movableDocumentRootIdsForSelection: ids => ids,
+    replaceLocalObjectsState: records => { state.localObjects = records; },
+    localObjectLookupForPage: () => new Map(state.localObjects.map(item => [item.id, item])),
+    localObjectBranchIds: () => ['box', 'ink'], groupAncestorFitEntriesForDraft: () => [],
+    worldRectForItem: () => ({ x: 120, y: 10, w: 12, h: 12 }), normalizedRenderRect: r => r,
+    documentNodePreviewBranchSourceRect: () => ({ x: 100, y: 4, w: 120, h: 100 }),
+    finalizeInsertedDocumentSelection: noop, snapOriginRectForDocumentRootIds: noop,
+    clearAndSyncSmartGuides: noop, renderQuickToolbar: noop, updateInspectorGeometryPreviewForNode: noop,
+    syncNodeDragDropCommit: commit, scheduleDocumentBranchCommitRefresh: noop,
+    pushLocalHistorySnapshot() {
+      history.undo.push(structuredClone({ nodeById, childrenById, locals: state.localObjects }));
+      if (history.undo.length > CONST.LOCAL_HISTORY_LIMIT) history.undo.shift();
+      history.redo = [];
+    },
+    restoreLocalHistorySnapshot(snapshot, options) {
+      assert.equal(options.persist, false);
+      for (const [target, original] of [[nodeById, snapshot.nodeById], [childrenById, snapshot.childrenById]]) {
+        target.clear();
+        for (const [id, value] of original) target.set(id, value);
+      }
+      state.localObjects = snapshot.locals;
+      return true;
+    },
+    withRealtimeNodeMirrorSuppressed(run) {
+      staging = true;
+      try { return run(); } finally { staging = false; }
+    },
+    syncNodeRecord(id, record) {
+      if (!staging) batches.push([id]);
+      nodeById.set(id, record);
+    },
+    syncNodeBranchRecordsFast(entries) {
+      entries.forEach(({ nodeId, node }) => env.syncNodeRecord(nodeId, node));
+      return true;
+    },
+    mirrorNodeMutationBatchToRealtime: (entries, before) => batches.push({ entries, before }),
+  });
+  const api = lift(env, [
+    'documentNodeCommandEligible', 'branchSnapshotsForRootIds', 'collectBranchNodeIds', 'moveNodeBranchSnapshots',
+    'moveNodeBranchSnapshotsWithGroupFits', 'roundMetric', 'moveLocalObject', 'moveNodeRecord', 'translateWorldRect',
+    'transformWithTranslatedOrigin', 'isNativeToolDocumentNode', 'normalizedNativeToolGeometryNode',
+    'nudgeSelectionRecordMaps', 'cloneLocalObject', 'localChildrenOfDocumentBranch', 'moveDocumentDragLocalChildren',
+    'nextDuplicatedLocalObjectId', 'cloneLocalBranchRecords', 'duplicateDocumentRootIds', 'duplicateNodeBranch',
+    'normalizeSiblingOrder', 'duplicatedDocumentBranchDraftMap', 'rewriteDuplicatedDocumentBranchReferences',
+    'captureLocalHistoryCursor', 'restoreLocalHistoryCursor', 'activateAltDuplicateNodeDrag', 'rollbackAltDuplicateNodeDrag',
+    'captureDuplicateDragWrites', 'documentMovePreviewForDrag', 'unionRenderRects', 'finishNodeDrag', 'commitNodeDrag', 'cancelNodeDrag',
+    'restoreAltDuplicateNodeDragToOriginal',
+  ], '({ nudgeSelectionRecordMaps, duplicateDocumentRootIds, activateAltDuplicateNodeDrag, documentMovePreviewForDrag, finishNodeDrag, cancelNodeDrag, restoreAltDuplicateNodeDragToOriginal })');
+  function activate() {
+    assert.equal(api.activateAltDuplicateNodeDrag(drag), true);
+    state.documentNodePreview = { ...api.documentMovePreviewForDrag(drag), dx: 36, dy: -9 };
+    assert.deepEqual(batches, []);
+  }
+  return { ...api, activate, state, drag, history, undo, batches, nodeById, childrenById };
+}
+
+test('keyboard nudge shifts each local descendant once, including a nested locked path', () => {
+  const t = mixedFrameGesture();
+  const { documentRecords, localRecords } = t.nudgeSelectionRecordMaps(['frame'], [], 10, -1);
+  assert.deepEqual(t.nudgeSelectionRecordMaps(['frame'], ['box'], 10, -1).localRecords, localRecords);
+  assert.equal(documentRecords.get('frame').x, 110);
+  assert.equal(documentRecords.get('inner').x, 122);
+  assert.equal(localRecords.size, 2);
+  assert.equal(localRecords.get('box').x, 125);
+  assert.deepEqual(localRecords.get('ink').points[0], { x: 137, y: 16, controlIn: { x: 131, y: 18 } });
+  assert.equal(t.state.localObjects[0].points[0].x, 127);
+});
+
+test('frame duplication remaps document and local parent IDs, including children listed before parents', () => {
+  const t = mixedFrameGesture();
+  const [copy] = t.duplicateDocumentRootIds(['frame'], { placeTopLevelFrameToRight: true });
+  const [innerCopy] = t.childrenById.get(copy);
+  const [, , , ink, box] = t.state.localObjects;
+  assert.equal(ink.parentId, box.id);
+  assert.equal(box.parentId, innerCopy);
+  assert.equal(ink.points[0].x, 127 + 160);
+  assert.equal(t.nodeById.get(innerCopy).x, 112 + 160);
+  assert.deepEqual(t.childrenById.get('p'), ['title', 'local-node-a', copy, 'frame']);
+});
+
+test('Option-drag Escape at the history limit removes the entire preview without publishing it', () => {
+  const t = mixedFrameGesture();
+  t.activate();
+  assert.equal(t.state.localObjects.length, 5);
+  assert.equal(t.cancelNodeDrag(), true);
+  assert.equal(t.state.localObjects.length, 3);
+  assert.equal(t.nodeById.size, 4);
+  assert.deepEqual(t.history.undo, t.undo);
+  assert.deepEqual(t.history.redo, [{ n: 81 }]);
+  assert.deepEqual(t.batches, []);
+});
+
+test('releasing Option before pointerup moves the original descendants without retaining the copy', () => {
+  const t = mixedFrameGesture();
+  t.activate();
+  assert.equal(t.restoreAltDuplicateNodeDragToOriginal(t.drag), true);
+  assert.equal(t.drag.nodeId, 'frame');
+  assert.equal(t.state.documentNodePreview.dx, 36);
+  assert.deepEqual(t.batches, []);
+  assert.equal(t.finishNodeDrag({ pointerId: 7, altKey: false }), true);
+  assert.equal(t.nodeById.size, 4);
+  assert.equal(t.nodeById.get('frame').x, 136);
+  assert.equal(t.nodeById.get('inner').x, 148);
+  assert.equal(t.state.localObjects.length, 3);
+  assert.equal(t.state.localObjects[0].points[0].x, 163);
+});
+
+test('Option-drag sends one batch at the final displacement, preserving the original frame and local path', () => {
+  const t = mixedFrameGesture();
+  t.activate();
+  const copy = t.drag.nodeId;
+  assert.equal(t.finishNodeDrag({ pointerId: 7, altKey: true }), true);
+  assert.equal(t.nodeById.get(copy).x, 136);
+  assert.equal(t.nodeById.get('frame').x, 100);
+  assert.equal(t.state.localObjects[0].points[0].x, 127);
+  assert.equal(t.state.localObjects[3].points[0].x, 163);
+  assert.equal(t.batches.length, 1);
+  assert.equal(t.batches[0].before.get(copy), null);
+  assert.equal(t.batches[0].entries.find(e => e.nodeId === copy).node.x, 136);
+});
+
+test('tiny selections reserve a draggable center in screen space while the corners remain resizable', () => {
+  const state = { viewport: { scale: 1 } };
+  const { allowSelectionHandleHit: hit, allowQuadHandleHit: quad, radiusHandlesFit: knobs } = lift({ state },
+    ['pointInsideScreenRect', 'allowSelectionHandleHit', 'allowQuadHandleHit', 'radiusHandlesFit', 'localChromeInverseScale'],
+    '{allowSelectionHandleHit, allowQuadHandleHit, radiusHandlesFit}');
+  for (const size of [2, 4, 8, 12, 16, 24]) {
+    const rect = { x: 10, y: 20, width: size, height: size };
+    assert.equal(hit(rect, 10 + size / 2, 20 + size / 2), false);
+    assert.equal(hit(rect, 10, 20), true);
+    assert.equal(knobs(rect), false);
+  }
+  const rotated = [{x: 4, y: 0}, {x: 8, y: 4}, {x: 4, y: 8}, {x: 0, y: 4}];
+  assert.equal(quad(rotated, 4, 4), false);
+  assert.equal(quad(rotated, 4, 0), true);
+  state.viewport.scale = 4;
+  assert.equal(knobs({ width: 8, height: 8 }), true);
+});
+
+test('hit tests only visit the current cell, preserving repeated owners and falling back on seams and stale scenes', () => {
+  const nodes = [{id:'a'}, {id:'b'}, {id:'b'}];
+  const page = {id:'p'};
+  const cache = {pageId: 'p', rev: 8, documentSceneNodes: nodes,
+    documentPreviewSpatialBuckets: new Map([['-1,1', nodes.slice(1)]])};
+  const query = lift({CONST, renderDeriveCache:cache, documentContentRevision:8, currentDocumentSceneNodes:nodes},
+    ['documentHitSceneNodes'], 'documentHitSceneNodes');
+  const point = {x:-20, y:CONST.SCENE_DOC_SPATIAL_CELL + 50};
+  assert.deepEqual(query(page, point), [nodes[1], nodes[2]]);
+  assert.deepEqual(query(page, {x: 10, y: 7}), []);
+  assert.equal(query(page, {x: -0.01, y: 7}), nodes);
+  assert.equal(query({id:'other'}, point), nodes);
+  cache.rev = 7;
+  assert.equal(query(page, point), nodes);
+  cache.rev = 8;
+  cache.documentSceneNodes = [...nodes];
+  assert.equal(query(page, point), nodes);
 });

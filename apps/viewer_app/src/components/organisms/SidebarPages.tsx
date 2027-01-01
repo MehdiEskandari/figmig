@@ -8,7 +8,10 @@ import { SidebarPageRow } from '../molecules/SidebarPageRow';
 import { SidebarSizeHandle } from '../molecules/SidebarSizeHandle';
 export function SidebarPages() {
   const state = useStore(store), list = useRef<HTMLDivElement>(null), capture = useRef<{ element: HTMLElement; pointerId: number } | null>(null), lastRevealed = useRef(''), focusedSequence = useRef(0);
-  const visible = sidebarVisibility(state.ui, state.snapshot).pages, expanded = state.ui.pagesExpanded;
+  const visible = !state.snapshot.minimized && sidebarVisibility(state.ui, state.snapshot).pages;
+  const expanded = state.ui.pagesExpanded;
+  const resizingPages = state.resize?.kind === 'pages';
+  const lastHeight = useRef(state.snapshot.pagesHeight.value);
   const rowBounds = () => Array.from(list.current?.querySelectorAll<HTMLElement>('.page-button-row') || []).map(row => {
     const { top, bottom } = row.getBoundingClientRect();
     return { pageId: row.querySelector<HTMLButtonElement>('[data-page-id]')?.dataset.pageId || '', top, bottom };
@@ -19,11 +22,17 @@ export function SidebarPages() {
     document.body.classList.toggle('is-page-reordering', !!state.reorder?.active);
   }, [state.reorder]);
   useEffect(() => () => { releaseCapture(); document.body.classList.remove('is-page-reordering'); }, []);
-  useLayoutEffect(() => { lastRevealed.current = ''; }, [state.snapshot.scopeKey]);
+  // Reopen on the active page, even if the user previously scrolled away.
+  // Leave manual scrolling alone on ordinary sidebar publications.
+  useLayoutEffect(() => { lastRevealed.current = ''; }, [state.snapshot.scopeKey, visible, expanded]);
   useLayoutEffect(() => { if (visible && expanded) store.getState().measureLayout(); }, [visible, expanded, state.snapshot.width.value]);
   useLayoutEffect(() => {
+    if (!resizingPages) {
+      if (state.snapshot.pagesHeight.value < lastHeight.current) lastRevealed.current = '';
+      lastHeight.current = state.snapshot.pagesHeight.value;
+    }
     if (visible && expanded && shouldRevealActivePageRow(state.snapshot.activePageId, lastRevealed.current) && revealActivePageRow(list.current)) lastRevealed.current = state.snapshot.activePageId;
-  }, [visible, expanded, state.snapshot.activePageId, state.snapshot.pages, state.snapshot.pagesHeight.value]);
+  }, [visible, expanded, resizingPages, state.snapshot.activePageId, state.snapshot.pages, state.snapshot.pagesHeight.value]);
   useLayoutEffect(() => {
     if (!state.focus.sequence || focusedSequence.current === state.focus.sequence || !visible || !expanded) return;
     let target: HTMLInputElement | HTMLButtonElement | undefined;
@@ -33,6 +42,9 @@ export function SidebarPages() {
       const buttons = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('[data-page-id]') || []);
       target = buttons.find(button => button.dataset.pageId === state.focus.pageId) || buttons.find(button => button.dataset.pageId === state.snapshot.activePageId);
     }
+    // Creation can replace the active button with a rename input before
+    // the active-page reveal runs. Only scroll this list, never the canvas.
+    if (target) revealActivePageRow(list.current, { target });
     target?.focus({ preventScroll: true });
     if (target && document.activeElement === target) {
       if (target instanceof HTMLInputElement) target.select();

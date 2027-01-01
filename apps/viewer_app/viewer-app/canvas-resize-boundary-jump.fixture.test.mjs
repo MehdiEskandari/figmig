@@ -315,7 +315,7 @@ test('overlapping DOM resize targets resolve from pointer geometry rather than p
 
   assert.match(
     chromePointerDown,
-    /const resolvedHandle = selectionHandleAtClientPoint\(event\.clientX, event\.clientY\)\s*\|\| documentHandleEl\.dataset\.documentHandle;/,
+    /const resolvedHandle = selectionHandleAtClientPoint\(event\.clientX, event\.clientY\)\s*\|\| \(isFigmaNativeLineNode\(selectedNode\(\)\) \? documentHandleEl\.dataset\.documentHandle : null\);/,
   );
   assert.match(chromePointerDown, /startNodeResize\(resolvedHandle, event\)/);
 });

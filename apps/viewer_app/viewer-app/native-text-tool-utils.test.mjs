@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { RTL_TEXT_RE } from './scene-document-constants.js';
+import { viewerFunctionSource } from './viewer-function-test-support.mjs';
 import {
   NATIVE_TEXT_TOOL_DEFAULTS,
   captureNativeTextToolTypography,
@@ -541,4 +543,217 @@ test('viewer routes Text gesture completion through native insertion, selection,
   assert.match(pointerBody, /state\.activeTool === 'text'/);
   assert.match(pointerBody, /startDraft\(event\)/);
   assert.match(source, /function finishDocumentTextDraft[\s\S]*nativeTextCreationSpecFromGesture/);
+});
+
+test('inline sizes treat Unicode paragraph breaks, combining marks, emoji and trailing spaces like the visible line', () => {
+  const size = text => nativeTextResizeMetrics({
+    text, mode: 'HEIGHT', width: 20, fontSize: 12, lineHeightPx: 15,
+    measureLine: line => line.length * 10,
+  });
+  assert.equal(size('a\u2028b\u2029c\rd\r\ne').height, 75);
+  assert.equal(size('ab ').height, 15);
+  assert.equal(size('ab cd').height, 30);
+  assert.equal(size('👩‍💻x').height, 30, 'never wrap inside a joined emoji');
+  assert.equal(nativeTextAutoSizeMetrics({
+    text: 'ا\u0650ب', letterSpacingPx: 3, measureLine: () => 20,
+  }).width, 23, 'a combining mark does not create an extra tracking gap');
+});
+
+const viewerSource = await readFile(new URL('../viewer-app.js', import.meta.url), 'utf8');
+function viewerFunctions(context, ...names) {
+  const declarations = names.map(name => viewerFunctionSource(viewerSource, name)).join('\n');
+  return Function(...Object.keys(context), declarations + '\nreturn {' + names.join(',') + '};')(...Object.values(context));
+}
+
+const directionTools = viewerFunctions({
+  RTL_TEXT_RE, renderedTextContent: node => node.text,
+}, 'textDirectionForContent', 'explicitTextDirection', 'textDirectionForNode', 'textUnicodeBidi');
+
+test('auto direction follows the first strong letter, authored text direction wins', () => {
+  const { textDirectionForContent: direction, textDirectionForNode: nodeDirection, textUnicodeBidi } = directionTools;
+  assert.equal(direction('Choose your finish. سلام'), 'ltr');
+  assert.equal(direction('۱۲۳ — AirPods سلام'), 'ltr');
+  assert.equal(direction('📷 ۱۲۳ سلام AirPods'), 'rtl');
+  assert.equal(direction('\u200f42 ABC'), 'rtl');
+  assert.equal(direction('123'), 'ltr');
+  assert.equal(nodeDirection({ text: 'Apple', paragraphDirection: 'RTL' }), 'rtl');
+  assert.equal(nodeDirection({ text: 'سلام', textDirection: 'left-to-right' }), 'ltr');
+  assert.equal(nodeDirection({ text: 'سلام Apple' }), 'rtl');
+  assert.equal(textUnicodeBidi({ paragraphDirection: 'RTL' }), 'isolate');
+  assert.equal(textUnicodeBidi({ textDirection: 'AUTO' }), 'plaintext');
+});
+
+test('visible rich text and its textarea share direction, line height and wrapping while typing', () => {
+  class Element { style = {}; dataset = {}; }
+  class Textarea extends Element { closest() { return shell; } }
+  const input = new Textarea(), preview = new Element(), shell = new Element();
+  shell.querySelector = () => preview;
+  const editor = { documentNodeId: 'label', width: 120, height: 100, lineHeightPx: 20,
+    textStyleRuns: [{ start: 0, end: 1, fontWeight: 700 }] };
+  const { syncActiveTextEditorPresentationDom: sync } = viewerFunctions({
+    state: { localTextEditor: editor }, HTMLElement: Element, HTMLTextAreaElement: Textarea,
+    ...directionTools, currentPage: () => null, isTextOnPathNode: () => false,
+    el: { sceneStageContent: { querySelector: () => input } },
+    roundMetric: x => x, roundScaleMetric: x => x, letterSpacingCss: () => '0px',
+    normalizedTextMetricLetterSpacingAdjustmentPx: () => 0, normalizedTextMetricScaleX: () => 1,
+    documentDomTextOverlayAutoBaselineShift: () => 0, documentDomTextOverlayVerticalAlign: () => 'center',
+    sceneDocumentWrappedTextLines: node => node.text.split('\n'), sceneTextDecodedSingleLinePlacement: () => null,
+    textHorizontalAlign: () => 'center', sceneTextRichMarkup: node => node.text,
+  }, 'activeTextEditorOwnsPresentationRecord', 'syncActiveTextEditorPresentationDom');
+  for (const [text, direction, rows] of [['سلام abc', 'rtl', 1], ['abc سلام', 'ltr', 1], ['a\nb', 'ltr', 2], ['wrapped', 'ltr', 3]]) {
+    editor.text = text;
+    editor.wrappedLineCount = rows;
+    sync({ id: 'label', text });
+    assert.equal(input.dir, direction);
+    assert.equal(preview.dir, direction);
+    assert.equal(input.style.height, rows * 20 + 'px');
+    assert.equal(preview.style.height, input.style.height);
+    assert.equal(preview.style.top, (100 - rows * 20) / 2 + 'px');
+    assert.equal(shell.style.height, '100px');
+  }
+});
+
+test('a narrow centered document label retains its own line box and pending focus cannot steal selection', () => {
+  class Textarea {
+    dataset = { documentTextEditor: 'true', minWidth: '12', minHeight: '15' };
+    style = {};
+    scrollHeight = 15;
+    isConnected = true;
+    value = 'A';
+    focus(options) { this.focusOptions = options; }
+    select() { this.selected = true; }
+  }
+  const input = new Textarea();
+  const state = { localTextEditor: { selectAllOnOpen: true } };
+  let frame;
+  const dependencies = {
+    state, HTMLTextAreaElement: Textarea, document: { activeElement: null },
+    el: { sceneStageContent: { querySelector: () => input } },
+    window: { requestAnimationFrame: callback => { frame = callback; } },
+  };
+  const { syncSceneTransientEditors: sync } = viewerFunctions(dependencies, 'autosizeSceneTextarea', 'syncSceneTransientEditors');
+  sync();
+  assert.deepEqual(input.style, { width: '12px', height: '15px' });
+  input.isConnected = false;
+  frame();
+  assert.equal(input.selected, undefined);
+  assert.equal(state.localTextEditor.selectAllOnOpen, true);
+  input.isConnected = true;
+  sync();
+  state.localTextEditor.suspendAutoFocus = true;
+  frame();
+  assert.equal(input.focusOptions, undefined);
+  state.localTextEditor.suspendAutoFocus = false;
+  sync();
+  frame();
+  assert.equal(input.selected, true);
+  assert.equal(input.focusOptions.preventScroll, true);
+});
+
+test('commit preserves the live draft during stage replacement but accepts a real empty input', () => {
+  let textarea = null;
+  const { localTextEditorValue: value } = viewerFunctions({
+    state: { localTextEditor: { text: 'Choose your finish. سلام' } },
+    el: { sceneStageContent: { querySelector: () => textarea } },
+  }, 'localTextEditorValue');
+  assert.equal(value(), 'Choose your finish. سلام');
+  textarea = { value: '' };
+  assert.equal(value(), '');
+});
+
+test('reopening and replacing an auto-width label preserves the authored edge and tracked name', () => {
+  class Textarea {}
+  const state = {};
+  const nodeById = new Map();
+  const api = viewerFunctions({
+    state, nodeById, normalizeTextAutoResizeMode, HTMLTextAreaElement: Textarea,
+    textContentForNode: node => node.text, remapTextStyleRuns: () => [], isTextOnPathNode: () => false,
+    normalizedTextMetricLetterSpacingAdjustmentPx: () => 0, normalizedTextMetricScaleX: () => 1,
+    textNodeWithEditorMetricCalibration: node => node, roundMetric: x => x, captureLocalHistoryCursor: () => ({}),
+    nativeDocumentTextResizeMetrics: (node, text, mode) => ({mode, width: text.length * 10, height: 12, lineCount: 1}),
+    textEditorPresentationInteractionOptions: () => ({}),
+    syncNodeBranchRecordsFast: ([{node}]) => nodeById.set(node.id, node),
+  }, 'textHorizontalAlign', 'textEditorInsertionAnchorX', 'syncDocumentTextEditorInput');
+
+  for (const [align, x] of [['CENTER',90],['RIGHT',80],['LEFT',100]]) {
+    const node = {id:'a', type:'TEXT', textAutoResize:'WIDTH_AND_HEIGHT', textAlignHorizontal:align,
+      x:100, width:20, name:'ab', text:'ab'};
+    nodeById.set(node.id,node);
+    state.localTextEditor = { documentNodeId:node.id, textStyleRuns:[], syncNameToText:true,
+      originalText:node.text, insertionAnchorX:api.textEditorInsertionAnchorX(node) };
+    for (const value of ['', 'abcd']) {
+      assert.equal(api.syncDocumentTextEditorInput(Object.assign(new Textarea(), {value})),true);
+    }
+    assert.equal(nodeById.get(node.id).x, x);
+    assert.equal(nodeById.get(node.id).name, 'abcd');
+    assert.equal(state.localTextEditor.x, x);
+    assert.equal(api.textEditorInsertionAnchorX({...node, textAutoResize:'NONE'}),null);
+  }
+});
+
+test('mouse selection in the native editor cannot arm layer drag or consume the browser selection', () => {
+  const { inlineTextOwnsPointer } = viewerFunctions({}, 'inlineTextOwnsPointer');
+  const called = [];
+  const event = {
+    target: { closest: selector => selector === '[data-local-text-editor-shell="true"]' },
+    stopPropagation() { called.push('stop'); },
+    preventDefault() { assert.fail('keep native caret placement and word selection'); },
+  };
+  assert.equal(inlineTextOwnsPointer(event), true);
+  event.target = { closest: () => null };
+  assert.equal(inlineTextOwnsPointer(event), false);
+  assert.deepEqual(called, ['stop']);
+});
+
+test('click entry preserves the browser UTF-16 offset and removes the hit-test mirror', () => {
+  const state = { localTextEditor: {} };
+  const mirror = { style: {}, firstChild: {}, setAttribute() {},
+    getBoundingClientRect: () => ({ left: 698, right: 1152, top: 688, bottom: 726 }),
+    remove() { this.removed = true; } };
+  const input = {
+    value: 'Choose your finish. سلام', style: { cssText: 'letter-spacing:-3.9px' }, dir: 'ltr',
+    classList: { contains: () => false }, parentElement: { appendChild(child) { assert.equal(child, mirror); } },
+    setSelectionRange(start, end) { this.range = [start, end]; },
+  };
+  const document = { createElement: () => mirror, caretPositionFromPoint(x, y) {
+    assert.equal(x, 816);
+    assert.equal(y, 703);
+    return { offsetNode: mirror.firstChild, offset: 7 };
+  } };
+  const { placeTextCaretAtPointer } = viewerFunctions({
+    state, document, el: { sceneStageContent: { querySelector: () => input } },
+  }, 'placeTextCaretAtPointer');
+  placeTextCaretAtPointer({ clientX: 816, clientY: 703 });
+  assert.equal(mirror.removed, true);
+  assert.deepEqual(input.range, [7, 7]);
+  assert.deepEqual(state.localTextEditor, { selectionStart: 7, selectionEnd: 7 });
+  delete document.caretPositionFromPoint;
+  document.caretRangeFromPoint = () => ({ startContainer: mirror.firstChild, startOffset: 500 });
+  placeTextCaretAtPointer({ clientX: 1300, clientY: 726 });
+  assert.deepEqual(input.range, [input.value.length, input.value.length]);
+  document.caretRangeFromPoint = () => ({ startContainer: {}, startOffset: 2 });
+  placeTextCaretAtPointer({ clientX: 719, clientY: 711 });
+  assert.deepEqual(input.range, [input.value.length, input.value.length]);
+});
+
+test('multi-edit writes once and refuses a changed or locked selection', () => {
+  const nodes = [{ id: 'a', text: 'Turn up' }, { id: 'b', text: 'the color.' }];
+  const selection = { isMulti: true, entries: nodes.map(node => ({ owner: 'document', sourceId: node.id })) };
+  const changes = [];
+  const { commitMixedTextDraft } = viewerFunctions({
+    selectedInspectorSelectionModel: () => selection, nodeById: new Map(nodes.map(node => [node.id, node])),
+    textNodeEditableForInlineEdit: node => !!node && !node.locked, textContentForNode: node => node.text,
+    textContentMutationPatch: (_node, text) => ({ text }), remapTextStyleRuns: () => [], sceneTextEditableStyleRuns: () => [],
+    commitSelectedNodeMutation(fn) { changes.push(nodes.map(fn)); return true; },
+  }, 'commitMixedTextDraft');
+  const draft = { originalText: 'Turn up', multiEditDocumentNodeIds: ['a', 'b'] };
+  assert.equal(commitMixedTextDraft(draft, 'Turn up'), true);
+  assert.equal(changes.length, 0);
+  assert.equal(commitMixedTextDraft(draft, 'Sound'), true);
+  assert.deepEqual(changes[0].map(node => node.text), ['Sound', 'Sound']);
+  nodes[1].locked = true;
+  assert.equal(commitMixedTextDraft(draft, 'Voice'), false);
+  selection.entries[1].sourceId = 'c';
+  assert.equal(commitMixedTextDraft(draft, 'Voice'), false);
+  assert.equal(changes.length, 1);
 });

@@ -103,3 +103,16 @@ test('the shared native icon catalog contains only frozen SVG path data', () => 
   assert.ok(TYPOGRAPHY_ICON_PATHS.typeSettings);assert.ok(TYPOGRAPHY_ICON_PATHS.detachStyle);
   for (const value of Object.values(TYPOGRAPHY_ICON_PATHS)) assert.ok(typeof value === 'string' && !value.includes('<'));
 });
+
+test('numeric weights follow the painted face even without a style label or after range formatting', async () => {
+  const { nodeWithFontStyle } = await import('./typography-mutation-utils.js');
+  const service = presentation();
+  for (const [weight, face, expected] of [['700', undefined, 'Bold'], [600, 'Regular', 'Semi Bold'],
+    [700, 'Italic', 'Bold Italic'], [400, 'Book', 'Book'], ['650', undefined, '650']]) {
+    const record = node({ fontSize: 27, fontStyle: face, fontWeight: weight });
+    const label = service.read(record).fontStyle;
+    assert.equal(label, expected);
+    assert.ok(service.fontStyles(record).some(option => option.value === label));
+    assert.equal(nodeWithFontStyle(record, label).fontWeight, Number(weight));
+  }
+});

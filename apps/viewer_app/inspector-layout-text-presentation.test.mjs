@@ -1,6 +1,8 @@
 import test from 'node:test';
+import { createInspectorLayoutScalarWriter } from './viewer-app/inspector-layout-native-commands.js';
+import { nativeTextResizeMetrics } from './viewer-app/native-text-tool-utils.js';
 import assert from 'node:assert/strict';
-import { createLayoutTestPresentation, layoutReactApi as api, loadNativeLayoutReference, renderLayoutSnapshot } from './inspector/inspector-layout-react-test-support.mjs';
+import { createLayoutTestPresentation, layoutReactApi as api, loadNativeLayoutReference, renderLayoutComponent, renderLayoutSnapshot } from './inspector/inspector-layout-react-test-support.mjs';
 const { createLayoutSectionRenderer } = await loadNativeLayoutReference();
 
 const escapeHtml = value => String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -102,4 +104,63 @@ test('single Text child distinguishes rounded entry from authored scrub value ex
     assert.equal(field.editorValue, nativeInput(old, field.label).value);
     assert.equal(field.scrubValue, nativeInput(old, field.label).current);
   }
+});
+
+test('fixed text exposes direct width and height inputs with unrounded editable values', () => {
+  const node = text('nav', { textAutoResize: 'NONE', width: 300, height: 76.25 });
+  const { projector } = owners([node]);
+  const snapshot = projector.read({ node, route: 'text' });
+  assert.equal(snapshot.textResize.find(option => option.selected).value, 'Fixed size');
+  const current = view(snapshot);
+  for (const field of snapshot.fields) {
+    assert.equal(field.editable, true);
+    assert.equal(field.persistent, true);
+    assert.equal(field.scrubbable, true);
+    assert.equal(nativeInput(current, field.label).value, String(node[field.id]));
+  }
+  const auto = projector.read({ node: { ...node, textAutoResize: 'HEIGHT' }, route: 'text' });
+  assert.deepEqual(auto.fields.map(field => field.persistent), [true, false]);
+  assert.equal(auto.fields[1].compactMode, 'Hug');
+});
+
+test('typing dimensions honors each text resize mode and reversing a scrub restores the original box', () => {
+  const sources = ['NONE', 'HEIGHT', 'WIDTH_AND_HEIGHT'].map((mode, index) => text(String(index), {
+    textAutoResize: mode, width: 100, height: 24, text: 'abcd efgh', localWidth: 100, localHeight: 24,
+  }));
+  let records = sources;
+  const write = createInspectorLayoutScalarWriter({
+    readSelection: () => ({ node: records[0], selection: { entries: records, isMulti: true } }),
+    numericValue: (record, property, value) => ({ ...record, [property]: value }),
+    autoSizeText: (_source, next) => {
+      const metrics = nativeTextResizeMetrics({ ...next, mode: next.textAutoResize, fontSize: 16,
+        lineHeightPx: 24, measureLine: line => line.length * 10 });
+      return { ...next, height: metrics.height, localHeight: metrics.height };
+    },
+    isNativeTool: () => false, requiresReflow: () => true, directReflow: () => false,
+    isPadding: () => false, format: String,
+    commitSelection: (_selection, mutate) => { records = records.map(mutate); return true; },
+  });
+  const scrub = { target: { kind: 'property', property: 'width' } };
+  const lifecycle = { isCurrent: () => true };
+  for (const width of [55, 45]) {
+    assert.equal(write(scrub, width, lifecycle), true);
+    assert.deepEqual(records.map(node => node.localWidth), [width, width, width]);
+    assert.deepEqual(records.map(node => node.height), [24, 48, 48]);
+    assert.deepEqual(records.map(node => node.textAutoResize), ['NONE', 'HEIGHT', 'HEIGHT']);
+  }
+  assert.equal(write(scrub, 100, lifecycle), true);
+  assert.deepEqual(records, sources);
+  assert.equal(write({ target: { kind: 'property', property: 'height' } }, 60, lifecycle), true);
+  assert.ok(records.every(node => node.height === 60 && node.localHeight === 60 && node.textAutoResize === 'NONE'));
+});
+
+test('auto-width first digit retains the original input position through its mode transition', () => {
+  const node = text('label');
+  const { projector } = owners([node]);
+  const before = projector.read({ node, route: 'text' });
+  const snapshot = projector.read({ node: { ...node, textAutoResize: 'HEIGHT', width: 3 }, route: 'text' });
+  const edit = { field: before.fields[0], draft: '3', dirty: true, explicit: true, value: 3 };
+  const editing = renderLayoutComponent(api.InspectorLayoutBody, { snapshot, enabled: true }, { snapshot, edit });
+  assert.match(editing, /design-layout-field--text-dimension[^"]*is-inline-editing[^"]*" data-inspector-layout-field="width"/);
+  assert.match(view(snapshot), /design-layout-field--persistent-editor[^"]*" data-inspector-layout-field="width"/);
 });

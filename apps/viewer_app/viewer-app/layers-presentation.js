@@ -87,6 +87,16 @@ export function createLayersPresentation(deps) {
     return Object.freeze(patches);
   }
 
+  function revealSelectionPath(layerTree, expanded, query, { revealId }) {
+    // Restore only the pending primary path, after saved disclosure loads.
+    // Once React consumes the reveal, the selected row may be collapsed
+    // without unrelated redraws opening it again. Search owns its own paths.
+    if (!revealId || query || revealId !== deps.currentLayerSelectionId(layerTree)) return;
+    for (const id of deps.layerSelectionTrail(layerTree, revealId)) {
+      if (id !== revealId) expanded.add(id);
+    }
+  }
+
   /** @returns {LayerTreeSnapshot} */
   function tree({ layerTree, pageId, query = '', expandedIds = [], selectionOptions = {} }) {
     if (!pageId || !layerTree) return Object.freeze({ rows: Object.freeze([]), totalCount: 0, empty: 'no-page', validExpandedIds: Object.freeze([]), selection: emptySelection });
@@ -97,6 +107,7 @@ export function createLayersPresentation(deps) {
       const id = typeof value === 'string' ? value.trim() : '';
       if (id && !expanded.has(id) && layerTree.byId.has(id)) expanded.add(id);
     }
+    revealSelectionPath(layerTree, expanded, query, selectionOptions);
     const normalizedQuery = String(query).trim().toLowerCase();
     const matches = layerMatches(layerTree, normalizedQuery, deps.filterNode);
     const roots = deps.displayLayerOrder(layerTree.roots || []);
@@ -123,6 +134,7 @@ export function createLayersPresentation(deps) {
   function drawTree({ layerTree, pageId, query = '', expandedIds = [], rootIds = [], matches, selectionOptions = {} }) {
     if (!pageId || !layerTree) return Object.freeze({ rows: Object.freeze([]), totalCount: 0, empty: 'no-page', validExpandedIds: Object.freeze([]), selection: emptySelection });
     const expanded = new Set(expandedIds.filter(id => typeof id === 'string' && layerTree.byId.has(id)));
+    revealSelectionPath(layerTree, expanded, query, selectionOptions);
     const rows = [], seen = new Set(), stack = rootIds.slice().reverse().map(id => ({ id, depth: 0 }));
     while (stack.length) {
       const { id, depth } = stack.pop();

@@ -139,7 +139,13 @@ export function createSidebarStore() {
           if (!expected.isCurrent()) { publish(); return false; }
           publish();
           if (result === false) return false;
-          if (command.type === 'create-page' && typeof result === 'string' && createSession === nextRename && createUiEpoch === uiEpoch && pagesVisible()) get().beginRename(result);
+          if (command.type === 'create-page' && typeof result === 'string' && createSession === nextRename
+            && createUiEpoch === uiEpoch && pagesVisible() && get().snapshot.pages.some(page => page.id === result)) {
+            // The plus button stays available while Pages is collapsed.
+            // Expand only for this successful creation, never a retired result.
+            if (!get().ui.pagesExpanded) get().patchUi({ pagesExpanded: true });
+            if (expected.isCurrent() && createSession === nextRename) get().beginRename(result);
+          }
           return true;
         } catch {
           if (expected.isCurrent()) owner.showHint('Could not complete the page action. Try again.');
@@ -147,7 +153,7 @@ export function createSidebarStore() {
         } finally { if (expected.isCurrent()) { set({ pending: Object.freeze(get().pending.filter(item => item !== key)) }); publish(); } }
       },
       beginRename(pageId) {
-        if (!latest() || !pagesVisible() || !get().snapshot.canMutate) return;
+        if (!latest() || !pagesVisible() || !get().ui.pagesExpanded || !get().snapshot.canMutate) return;
         const page = get().snapshot.pages.find(row => row.id === pageId); if (!page) return;
         get().closeMenu(); nextRename++;
         set({ rename: Object.freeze({ pageId, draft: page.name, session: nextRename }), renameSession: nextRename, reorder: null, focus: focus('rename', pageId) });

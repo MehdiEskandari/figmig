@@ -27,28 +27,19 @@ export function createAsideLayoutUtils({
     // removed. Its 48px toolbar and hidden page-list rect are not page-panel
     // constraints; neither publication nor preference serialization may use
     // those transient bounds to replace the user's saved split height.
-    if (sidebarLayoutMinimized()) {
-      return { min, max: Math.max(min, CONST.SIDEBAR_PAGES_DEFAULT_HEIGHT, Number(state.sidebarPagesHeight) || 0) };
-    }
-    if (!el.sidebar || !el.pageTabs) {
-      return {
-        min,
-        max: Math.max(min, CONST.SIDEBAR_PAGES_DEFAULT_HEIGHT),
-      };
-    }
+    const unmeasured = () => ({
+      min, max: Math.max(min, CONST.SIDEBAR_PAGES_DEFAULT_HEIGHT, Number(state.sidebarPagesHeight) || 0),
+    });
+    if (sidebarLayoutMinimized() || !el.sidebar || !el.pageTabs
+      || el.pageTabs.hidden || el.pageTabs.style?.display === 'none') return unmeasured();
     const sidebarRect = el.sidebar.getBoundingClientRect();
     const pageTabsRect = el.pageTabs.getBoundingClientRect();
-    if (!(sidebarRect.height > 0)) {
-      return {
-        min,
-        max: Math.max(min, CONST.SIDEBAR_PAGES_DEFAULT_HEIGHT),
-      };
-    }
+    const availableHeight = sidebarRect.bottom - pageTabsRect.top;
+    if (!(sidebarRect.height > 0) || !Number.isFinite(availableHeight) || availableHeight <= 0) return unmeasured();
     const layersMinHeight = Math.max(
       Math.round(el.sidebarPanelHeader?.getBoundingClientRect?.().height || 0),
       CONST.SIDEBAR_LAYERS_MIN_HEIGHT,
     );
-    const availableHeight = Math.max(sidebarRect.bottom - pageTabsRect.top, 0);
     return {
       min,
       max: Math.max(min, Math.round(availableHeight - layersMinHeight)),

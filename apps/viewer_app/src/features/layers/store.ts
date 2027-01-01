@@ -189,8 +189,23 @@ export function createLayersStore({focusEnvironment=()=>({activeElement:typeof d
         set({ rows, rename, drag, ...(previous.rename && !rename ? { focus: focus('none') } : {}) });
       },
       hasExpanded(pageId,id){readContext();return expanded(pageId).has(id);},
-      changeDisclosure(change,{publish=false,persist=false}={}){readContext();const prior=expanded(change.pageId),next=new Set(change.replace??prior);for(const id of change.add||[])if(id)next.add(id);for(const id of change.remove||[])next.delete(id);
-        if(next.size===prior.size&&[...next].every(id=>prior.has(id)))return;const key=disclosureKey();set({[key]:new Map(get()[key]).set(change.pageId,next)});if(publish)publishTree();if(persist)engine?.persistDisclosure();},
+      changeDisclosure(change, { publish = false, persist = false } = {}) {
+        readContext();
+        const prior = expanded(change.pageId);
+        // Selecting a range can request the same already-open paths once per
+        // selected child. Avoid cloning and scanning the entire page each time.
+        if (!change.replace
+          && !change.add?.some(id => id && !prior.has(id))
+          && !change.remove?.some(id => prior.has(id))) return;
+        const next = new Set(change.replace ?? prior);
+        for (const id of change.add || []) if (id) next.add(id);
+        for (const id of change.remove || []) next.delete(id);
+        if (next.size === prior.size && [...next].every(id => prior.has(id))) return;
+        const key = disclosureKey();
+        set({ [key]: new Map(get()[key]).set(change.pageId, next) });
+        if (publish) publishTree();
+        if (persist) engine?.persistDisclosure();
+      },
       restoreDisclosure(entries){readContext();set({disclosure:new Map(entries.map(([pageId,ids])=>[pageId,new Set(ids.filter(Boolean))]))});},
       serializeDisclosure(){readContext();return [...get().disclosure].map(([pageId,ids])=>[pageId,[...ids]] as const);},
       prunePages(ids){readContext();const valid=new Set(ids);set({disclosure:new Map([...get().disclosure].filter(([id])=>valid.has(id))),drawDisclosure:new Map([...get().drawDisclosure].filter(([id])=>valid.has(id)))});},

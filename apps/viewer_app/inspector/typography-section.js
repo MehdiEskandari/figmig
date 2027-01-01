@@ -365,7 +365,7 @@ export function createTypographySectionRenderer(context) {
     const lineHeight = typeof node?.lineHeight === 'number'
       ? Number(node.lineHeight)
       : Math.round(Math.max(fontSize, 1) * 1.4);
-    const fontStyle = String(node?.fontStyle || 'Regular').trim().toUpperCase();
+    const fontStyle = designTypographyStyleLabel(node).toUpperCase();
     return TEXT_STYLE_PRESETS.find((preset) =>
       preset.fontSize === fontSize &&
       preset.lineHeight === lineHeight &&
@@ -1327,6 +1327,7 @@ export function createTypographySectionRenderer(context) {
     readMixedTypographyPresentation: typographyPresentation.readMixed,
     readTypographyFontFamilies: typographyPresentation.fontFamilies,
     readTypographyFontStyles: typographyPresentation.fontStyles,
+    readTypographyFontStyleLabel: typographyPresentation.styleLabel,
     readTypographySettings: settingsPresentation.read,
     readTypographyNumberVariables,
     readTypographyFontStyleVariables: (node, query) => readTypographyFontStyleVariables(node, variables, [...(variableCollectionById?.values?.() || [])], query),

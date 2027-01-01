@@ -168,7 +168,7 @@ test('Text on path creates editable text from a local Pen segment without consum
   const nodeById = new Map();
   const results = [];
   const api = load({
-    state,nodeById,...createLocalObjectUtils({state,nodeById}),currentPage:()=>page,
+    state,nodeById,localHistory:{undo:[],redo:[]},...createLocalObjectUtils({state,nodeById}),currentPage:()=>page,
     viewerSessionAllowsMutation:()=>true,prepareInspectorSessionMutation:()=>true,
     selectedNode:noop,canvasMathHost:noop,createLocalNodeId:()=> 'fresh', cloneHistoryValue:structuredClone,
     textOnPathSourceSnapshot,textOnPathSourceEligible,textOnPathData, localSolidPaint:noop,localDefaultInkColor:noop,
@@ -180,7 +180,7 @@ test('Text on path creates editable text from a local Pen segment without consum
     cloneVectorPathList:structuredClone,
   },'vectorCubicPointAt','vectorSegmentHitAtPoint','pathBoundsForPoints','relativePointsForPath','pathDataForPoints',
     'nativeVectorPathRecord','nativeDocumentNodeRecord','localPenTextPathTarget',
-    'documentTextOnPathTargetAtClientPoint','createDocumentTextOnPathAt');
+    'documentTextOnPathTargetAtClientPoint','captureTextCreation','createDocumentTextOnPathAt');
   assert.equal(api.createDocumentTextOnPathAt(move(60,15)),true);
   assert.equal(textOnPathData(results[0]),'M 0 0 L 100 0 L 100 100');
   assert.equal(results[1].documentNodeId,'fresh');
@@ -205,6 +205,40 @@ test('Text on path creates editable text from a local Pen segment without consum
   item.locked = false;
   item.visible = false;
   assert.equal(target(60,90),null);
+});
+
+test('dismissing empty Text restores only its own creation and the original document path', () => {
+  for (const mode of ['new', 'path', 'newer history', 'peer text']) {
+    const source = mode === 'path' ? {id:'a', type:'VECTOR', vectorPaths:[{svgPath:'M0 0 L12 0'}]} : null;
+    const nodeById = new Map([['a',{id:'a',type:'TEXT',text:mode === 'peer text' ? 'Remote' : ''}]]);
+    const state = {localTextEditor:{documentNodeId:'a',createdByTextTool:!source}};
+    const localHistory = {undo:['previous'],redo:['redo']};
+    const creation = load({localHistory},'captureTextCreation').captureTextCreation('a',source);
+    creation.entry = {};
+    localHistory.undo.push(creation.entry);
+    localHistory.redo = [];
+    if (mode === 'newer history') localHistory.undo.push('other');
+    let selected;
+    const api = load({
+      state, localHistory, nodeById, pendingTextCreation:creation, localTextEditorValue:()=>'',
+      finishTextEditorPresentationInteraction:noop, captureInspectorSelectionState:noop,
+      withLocalHistorySuppressed:fn=>fn(), deleteNodeBranch:id=>nodeById.delete(id),
+      syncNodeRecord:(id,value)=>nodeById.set(id,value), syncSceneMetadata:noop, clearDerivedNodeCaches:noop,
+      buildComponentBrowserEntries:noop, sceneGraphView:null, selectCurrentPageForInspector:noop,
+      focusDocumentSelection:id=>{selected=id;}, returnToMoveToolAfterCreation:noop, persistLocalScene:noop,
+      syncSelectionSurfaces:noop,
+    },'discardEmptyCreatedDocumentText');
+    assert.equal(api.discardEmptyCreatedDocumentText(),mode !== 'peer text');
+    if (mode === 'peer text') {
+      assert.equal(nodeById.get('a').text,'Remote');
+      continue;
+    }
+    assert.equal(state.localTextEditor,null);
+    assert.deepEqual(nodeById.get('a'),source || undefined);
+    assert.equal(selected,source?.id);
+    if (mode === 'newer history') assert.equal(localHistory.undo.at(-1),'other');
+    else assert.deepEqual(localHistory,{undo:['previous'],redo:['redo']});
+  }
 });
 
 test('live path text and the document render use identical curved runs with independent path IDs', () => {

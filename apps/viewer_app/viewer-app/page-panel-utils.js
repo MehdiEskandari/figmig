@@ -16,10 +16,14 @@ export function pagePanelRevealScrollTop({
   const height = Math.max(0, Number(viewportHeight) || 0);
   const top = Number(rowTop);
   const bottom = Number(rowBottom);
-  const padding = Math.max(0, Number(scrollPadding) || 0);
   if (!height || !Number.isFinite(top) || !Number.isFinite(bottom) || bottom < top) {
     return currentScrollTop;
   }
+  // The split can be as short as a single page. Keep the whole row visible
+  // before spending the remaining space on the usual scroll padding.
+  const spare = height - (bottom - top);
+  if (spare < 0) return Math.max(0, top);
+  const padding = Math.min(Math.max(0, Number(scrollPadding) || 0), Math.floor(spare / 2));
   const visibleTop = currentScrollTop + padding;
   const visibleBottom = currentScrollTop + height - padding;
   if (top < visibleTop) {
@@ -35,7 +39,7 @@ export function revealActivePageRow(pageTabs, options = {}) {
   if (!pageTabs || pageTabs.hidden || pageTabs.style?.display === 'none') {
     return false;
   }
-  const activeButton = pageTabs.querySelector?.('.page-button.is-active');
+  const activeButton = options.target || pageTabs.querySelector?.('.page-button.is-active');
   const activeRow = activeButton?.closest?.('.page-button-row') || activeButton;
   if (!activeRow || !pageTabs.clientHeight) {
     return false;

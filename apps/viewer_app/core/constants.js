@@ -18,8 +18,11 @@ export const INSPECTOR_MIN_WIDTH = 241;
 export const ASIDE_MAX_WIDTH = 500;
 export const WORKSPACE_MIN_WIDTH = 240;
 export const SIDEBAR_PAGES_DEFAULT_HEIGHT = 180;
-export const SIDEBAR_PAGES_MIN_HEIGHT = 0;
-export const SIDEBAR_LAYERS_MIN_HEIGHT = 40;
+// Hide Pages with its disclosure button. An expanded split always leaves
+// room for a 32px page row plus the border, and for the Layers header,
+// divider, top inset and one layer row at the other extreme.
+export const SIDEBAR_PAGES_MIN_HEIGHT = 33;
+export const SIDEBAR_LAYERS_MIN_HEIGHT = 40 + 1 + 4 + 32;
 export const SIDEBAR_UI_PREFS_KEY = 'figma-viewer:ui-prefs:v1';
 
 // =============================================================================

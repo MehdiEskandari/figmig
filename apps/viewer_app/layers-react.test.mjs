@@ -527,3 +527,25 @@ test('scroll refreshes one drag guide per frame, nested leaves keep it and a rea
   detach();
   assert.equal(events.size, 0);
 });
+
+test('range disclosure skips repeated open paths, preserves removal precedence and clears on replacement', () => {
+  const h = harness();
+  const pageId = h.context.pageId;
+  const ids = Array.from({ length: 2048 }, (_, i) => 'path-' + i);
+  h.state().changeDisclosure({ pageId, add: ids });
+  const original = h.state().disclosure;
+  const expanded = original.get(pageId);
+  let scans = 0;
+  expanded[Symbol.iterator] = function () { scans++; return Set.prototype.values.call(this); };
+  for (const id of ids) h.state().changeDisclosure({ pageId, add: [id] }, { publish: true, persist: true });
+  assert.equal(scans, 0);
+  assert.equal(h.state().disclosure, original);
+  assert.deepEqual(h.projects, []);
+  assert.deepEqual(h.calls, []);
+  h.state().changeDisclosure({ pageId, add: ['path-1', 'new'], remove: ['path-1', 'new'] });
+  assert.equal(h.state().hasExpanded(pageId, 'path-1'), false);
+  assert.equal(h.state().hasExpanded(pageId, 'new'), false);
+  assert.equal(h.state().hasExpanded(pageId, 'path-2'), true);
+  h.state().changeDisclosure({ pageId, replace: [] });
+  assert.equal(h.state().hasExpanded(pageId, 'path-2'), false);
+});

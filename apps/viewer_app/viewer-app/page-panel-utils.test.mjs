@@ -67,3 +67,25 @@ test('the active React Pages renderer keeps aria-current and the bounded reveal 
   assert.match(pages, /active=\{state\.snapshot\.activePageId === page\.id\}/);
   assert.match(pages, /shouldRevealActivePageRow\(state\.snapshot\.activePageId, lastRevealed\.current\)[\s\S]*revealActivePageRow\(list\.current\)/);
 });
+
+test('a one-row split keeps the entire row visible and never oscillates between padding edges', () => {
+  for (const viewportHeight of [32, 33, 40, 64, 79]) {
+    const row = { viewportHeight, rowTop: 160, rowBottom: 192 };
+    const next = pagePanelRevealScrollTop({ ...row, scrollTop: 0 });
+    assert.ok(next <= row.rowTop && next + viewportHeight >= row.rowBottom);
+    assert.equal(pagePanelRevealScrollTop({ ...row, scrollTop: next }), next);
+    const previous = pagePanelRevealScrollTop({ ...row, scrollTop: 300 });
+    assert.ok(previous <= row.rowTop && previous + viewportHeight >= row.rowBottom);
+  }
+});
+
+test('adding a page reveals its inline input before the active button exists', () => {
+  const list = {
+    style: {}, clientHeight: 32, scrollTop: 0,
+    getBoundingClientRect: () => ({ top: 120 }),
+    querySelector: () => null,
+  };
+  const target = { closest: () => ({ getBoundingClientRect: () => ({ top: 216, bottom: 248 }) }) };
+  assert.equal(revealActivePageRow(list, { target }), true);
+  assert.equal(list.scrollTop, 96);
+});

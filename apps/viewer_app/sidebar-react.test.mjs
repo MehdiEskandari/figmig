@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { SIDEBAR_PAGES_MIN_HEIGHT } from './core/constants.js';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
@@ -23,7 +24,7 @@ const deferred = () => { let resolve, reject; const promise = new Promise((yes, 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function harness(extra = {}, initialUi = {}) {
   const store = createSidebarStore(), calls = [], changes = [], sizes = [], contexts = [], hints = [];
-  const snapshot = { scopeKey: 'actor:document', activePageId: 'a', pages: [page('a'), page('b'), page('divider', '---')], canMutate: true, minimized: false, missingFontsOpen: false, findVisible: false, devMode: false, drawMode: false, variablesOpen: false, sectionTitle: 'Layers', sectionCount: '2 visible', overlayMode: 'focus', showPreview: false, width: { value: 298, min: 298, max: 501 }, pagesHeight: { value: 180, min: 0, max: 700 }, chromeWidth: 58, ...extra };
+  const snapshot = { scopeKey: 'actor:document', activePageId: 'a', pages: [page('a'), page('b'), page('divider', '---')], canMutate: true, minimized: false, missingFontsOpen: false, findVisible: false, devMode: false, drawMode: false, variablesOpen: false, sectionTitle: 'Layers', sectionCount: '2 visible', overlayMode: 'focus', showPreview: false, width: { value: 298, min: 298, max: 501 }, pagesHeight: { value: 180, min: SIDEBAR_PAGES_MIN_HEIGHT, max: 700 }, chromeWidth: 58, ...extra };
   let metadataKey = '', metadata;
   const engine = {
     scopeKey: () => snapshot.scopeKey,
@@ -180,7 +181,7 @@ test('external hiding settles a same-scope preview but cannot persist into a rep
 test('keyboard resize owns its axis, boundary keys and pixel step', () => {
   const h = harness(); assert.equal(h.state().resizeByKey('width', 'ArrowDown'), false); assert.equal(h.state().resizeByKey('width', 'ArrowRight'), true); assert.equal(h.snapshot.width.value, 308);
   h.state().resizeByKey('width', 'ArrowRight', 1); assert.equal(h.snapshot.width.value, 309); h.state().resizeByKey('width', 'End'); assert.equal(h.snapshot.width.value, 501); h.state().resizeByKey('width', 'Home'); assert.equal(h.snapshot.width.value, 298);
-  h.state().resizeByKey('pages', 'Home'); assert.equal(h.snapshot.pagesHeight.value, 0);
+  h.state().resizeByKey('pages', 'Home'); assert.equal(h.snapshot.pagesHeight.value, 33);
 });
 test('opening Find retires pointer/rename state and delegates focus without sharing its query', () => {
   const h = harness(); h.state().patchUi({ query: 'layer filter' }); h.state().beginRename('a'); h.state().beginResize('width', 1, 100); h.state().moveResize(1, 140); h.state().openFind(null);
@@ -232,4 +233,40 @@ test('sidebar sizes use the final pointer coordinate even with no move, while Es
   h.state().finishResize(3, true, 200);
   assert.equal(h.snapshot.pagesHeight.value, 270);
   assert.deepEqual(h.sizes.map(size => size.phase), ['commit','preview','commit','cancel']);
+});
+
+test('adding a page from the collapsed header expands only on success and renames a visible row', async () => {
+  const h = harness({}, { pagesExpanded: false });
+  h.state().beginRename('a');
+  assert.equal(h.state().rename, null, 'a hidden page cannot own a rename');
+  h.engine.execute = () => false;
+  assert.equal(await h.state().run({ type: 'create-page' }), false);
+  assert.equal(h.state().ui.pagesExpanded, false);
+  h.engine.execute = () => {
+    h.snapshot.pages.push(page('new', 'Page 4'));
+    h.snapshot.activePageId = 'new';
+    return 'new';
+  };
+  assert.equal(await h.state().run({ type: 'create-page' }), true);
+  assert.equal(h.state().ui.pagesExpanded, true);
+  assert.equal(h.state().rename?.pageId, 'new');
+  assert.equal(h.state().focus.target, 'rename');
+  assert.equal(h.state().focus.pageId, 'new');
+  h.state().patchUi({ pagesExpanded: false });
+  h.state().patchUi({ pagesExpanded: true });
+  assert.equal(h.state().rename, null);
+});
+
+test('dragging the Pages split above its header remains recoverable with pointer and keyboard', () => {
+  const h = harness();
+  assert.equal(h.state().beginResize('pages', 7, 100), true);
+  h.state().finishResize(7, false, -250);
+  assert.equal(h.snapshot.pagesHeight.value, 33);
+  h.state().patchUi({ pagesExpanded: false });
+  h.state().patchUi({ pagesExpanded: true });
+  assert.equal(h.state().resizeByKey('pages', 'ArrowDown'), true);
+  assert.equal(h.snapshot.pagesHeight.value, 43);
+  h.state().beginResize('pages', 8, 100);
+  h.state().finishResize(8, false, 237);
+  assert.equal(h.snapshot.pagesHeight.value, 180);
 });
