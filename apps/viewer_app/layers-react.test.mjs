@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { createLayersReactAdapter } from './viewer-app/layers-react-adapter.js';
-const {outputFiles}=await build({stdin:{contents:"export * from './src/features/layers/store'; export * from './src/features/layers/policy'; export {LayersPanel} from './src/components/organisms/LayersPanel'; export {createElement} from 'react'; export {renderToStaticMarkup} from 'react-dom/server';",resolveDir:fileURLToPath(new URL('.',import.meta.url))},bundle:true,write:false,platform:'node',format:'esm',jsx:'automatic',banner:{js:`import {createRequire} from 'node:module'; const require=createRequire(${JSON.stringify(fileURLToPath(import.meta.url))});`}});
-const {createLayersStore,layersStore,layerSelectionPaint,LayersPanel,createElement,renderToStaticMarkup}=await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+const {outputFiles}=await build({stdin:{contents:"export * from './src/features/layers/store'; export * from './src/features/layers/policy'; export {LayersPanel} from './src/components/organisms/LayersPanel'; export {layersRowRects} from './src/components/molecules/LayersRow'; export {createElement} from 'react'; export {renderToStaticMarkup} from 'react-dom/server';",resolveDir:fileURLToPath(new URL('.',import.meta.url))},bundle:true,write:false,platform:'node',format:'esm',jsx:'automatic',banner:{js:`import {createRequire} from 'node:module'; const require=createRequire(${JSON.stringify(fileURLToPath(import.meta.url))});`}});
+const {createLayersStore,layersStore,layerSelectionPaint,layerBranches,layersRowRects,LayersPanel,createElement,renderToStaticMarkup}=await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
 const row=(id,extra={})=>({id,parentId:null,depth:0,name:id,owner:'document',sourceId:id,glyph:{kind:'static',key:'frame'},hasChildren:false,expanded:false,mask:false,accent:false,visibility:'visible',lock:'unlocked',directlyHidden:false,directlyLocked:false,canRename:true,canDrag:true,canLock:true,canChangeVisibility:true,...extra});
 function harness(store=createLayersStore()) {
   const context={scopeKey:'actor:document:branch',pageId:'page-a',active:true,query:''};
@@ -268,4 +268,92 @@ test('tree notification sees a consistent selection and cannot overwrite a newer
   assert.equal(h.state().rows.get('a').selected, false);
   assert.equal(h.state().rows.get('b').selected, true);
   assert.equal(h.state().reveal.id, 'b');
+});
+
+
+test('collapsing a selected descendant keeps its visible ancestor as the keyboard stop', () => {
+  const h = harness();
+  h.rows.unshift(row('unrelated'));
+  h.select({ primaryId: 'b', paintedIds: ['b'], directIds: ['b'], ancestorIds: ['b', 'a'], focusOwned: true });
+  h.state().publishTree();
+  h.rows.splice(2, 1);
+  h.state().publishTree();
+  assert.equal(h.state().rows.get('a').tabIndex, 0);
+  assert.equal(h.state().rows.get('a').ancestor, true);
+  assert.equal(h.state().rows.get('unrelated').tabIndex, -1);
+  assert.equal(h.state().focus.id, 'a');
+  h.select({ primaryId: 'c', paintedIds: ['c'], directIds: ['c'], ancestorIds: [] });
+  h.state().publishSelection();
+  assert.equal(h.state().rows.get('a').ancestor, false);
+  assert.equal(h.state().rows.get('a').tabIndex, -1);
+  assert.equal(h.state().rows.get('c').tabIndex, 0);
+});
+
+test('one disclosure change preserves sibling branches and a deeply nested tree stays stack safe', () => {
+  const h = harness();
+  h.state().publishTree();
+  const before = h.state().branches;
+  h.rows.splice(1, 1);
+  h.state().publishTree();
+  assert.equal(h.state().branches[1], before[1]);
+  assert.notEqual(h.state().branches[0], before[0]);
+  assert.deepEqual(h.state().branches[0].children, []);
+  const deep = layerBranches(Array.from({ length: 6000 }, (_, depth) => ({ id: String(depth), depth })));
+  let node = deep[0], count = 0;
+  while (node) { count++; node = node.children[0]; }
+  assert.equal(count, 6000);
+});
+
+test('drag hit testing measures logarithmically and never confuses top padding with the list end', () => {
+  let reads = 0, scroll = 0;
+  const rows = Array.from({ length: 6000 }, (_, index) => ({
+    dataset: { nodeId: String(index), depth: '1' },
+    getBoundingClientRect() {
+      reads++;
+      const top = 10 + index * 24 - scroll;
+      return { top, bottom: top + 24, left: 0, height: 24 };
+    },
+  }));
+  const root = { querySelectorAll: () => rows };
+  assert.deepEqual(layersRowRects(root, 4), []);
+  assert.equal(layersRowRects(root, 355)[0].id, '14');
+  scroll = 240;
+  assert.equal(layersRowRects(root, 355)[0].id, '24');
+  assert.equal(layersRowRects(root, 160000)[0].id, '5999');
+  assert.ok(reads <= 52, 'at most 13 measured rows per probe for 6000 rows');
+});
+
+test('stable drag placement suppresses redraws but still resolves each event and clears an invalid target', () => {
+  const h = harness();
+  h.state().publishTree();
+  h.state().startDrag('a');
+  let renders = 0, probes = 0;
+  h.store.subscribe(() => renders++);
+  h.engine.resolveDrop = () => { probes++; return { ...h.target }; };
+  for (let i = 0; i < 120; i++) h.state().overDrag({ x: 10, y: 12 + i / 80 }, []);
+  assert.equal(probes, 120);
+  assert.equal(renders, 1);
+  h.engine.resolveDrop = () => null;
+  assert.equal(h.state().overDrag({ x: 1, y: 2 }, []), false);
+  assert.equal(h.state().drag.target, null);
+  assert.equal(renders, 2);
+});
+
+test('selection refresh updates linked neighbors, direct and inherited paint without retaining old rows', () => {
+  const h = harness();
+  h.state().publishTree();
+  h.select({ primaryId: 'a', paintedIds: ['a','b','c'], directIds: ['a','c'], ancestorIds: ['a'] });
+  h.state().publishSelection();
+  assert.equal(h.state().rows.get('b').linkedAbove, true);
+  assert.equal(h.state().rows.get('b').linkedBelow, true);
+  h.select({ primaryId: 'b', paintedIds: ['b'], directIds: ['b'], ancestorIds: ['a'] });
+  h.state().publishSelection();
+  const b = h.state().rows.get('b');
+  assert.equal(b.linkedAbove || b.linkedBelow, false);
+  assert.equal(b.directSelected, true);
+  assert.equal(h.state().rows.get('a').ancestor, true);
+  assert.equal(h.state().rows.get('c').selected, false);
+  const before = h.state();
+  h.state().publishSelection();
+  assert.equal(h.state(), before);
 });

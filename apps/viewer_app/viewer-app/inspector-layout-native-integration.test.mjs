@@ -1033,3 +1033,22 @@ test('local spacing Auto and numeric commands reach installed record, mixed refl
   for (const command of [{ kind: 'variable', property: 'itemSpacing', id: 'unavailable' }, { kind: 'create-variable', property: 'itemSpacing' }])
     assert.equal(execute(command, h.operation()), false);
 });
+
+test('entering the first text layer’s width in a mixed selection still resizes the other layer', () => {
+  const h = installedLayoutHarness();
+  const entries = [80, h.state.localObjects[0].width].map((width, index) => ({
+    inspectorNode: { id: String(index), type: 'TEXT', width, height: 30 },
+  }));
+  const mixed = h.env.inspectorLayoutPresentation.read({
+    route: 'text-multi', selection: { isMulti: true, entries },
+  }).fields.find(field => field.id === 'width');
+  assert.equal(mixed.value, null);
+  assert.equal(mixed.scrubValue, 80);
+  // Feed the mixed projection to the installed writer for the narrower local layer.
+  h.env.inspectorLayoutFieldForTarget = () => mixed;
+  const { op, token } = h.begin();
+  assert.equal(h.owner.preview(token, 80, op), true);
+  assert.equal(h.state.localObjects[0].width, 80);
+  assert.equal(h.owner.finish(token, 'cancel', op), true);
+  assert.equal(h.state.localObjects[0].width, entries[1].inspectorNode.width);
+});

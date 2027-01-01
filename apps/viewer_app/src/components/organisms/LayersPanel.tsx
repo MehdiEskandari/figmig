@@ -38,11 +38,11 @@ export function LayersPanel() {
     // drag lifecycle too, preserving drops into blank space after the last row.
     const over=(event:DragEvent)=>{
       if(!store.getState().drag||!root.current)return;event.stopPropagation();
-      if(store.getState().overDrag({x:event.clientX,y:event.clientY},layersRowRects(root.current))){event.preventDefault();if(event.dataTransfer)event.dataTransfer.dropEffect='move';}
+      if(store.getState().overDrag({x:event.clientX,y:event.clientY},layersRowRects(root.current, event.clientY, event.target))){event.preventDefault();if(event.dataTransfer)event.dataTransfer.dropEffect='move';}
     };
     const drop=(event:DragEvent)=>{
       if(!store.getState().drag||!root.current)return;event.stopPropagation();event.preventDefault();
-      store.getState().drop({x:event.clientX,y:event.clientY},layersRowRects(root.current));
+      store.getState().drop({x:event.clientX,y:event.clientY},layersRowRects(root.current, event.clientY, event.target));
     };
     panel.addEventListener('dragover',over);panel.addEventListener('drop',drop);
     return()=>{panel.removeEventListener('dragover',over);panel.removeEventListener('drop',drop);};

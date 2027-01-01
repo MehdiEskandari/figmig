@@ -50,6 +50,7 @@ function createNavigationHarness(camera = {}) {
     drawnCanvasCssHeight: height + initialMargin * 2,
   };
   const context = {
+    cameraPageBounds: null,
     performance: { now: () => 0 },
     URLSearchParams,
     document: { getElementById: () => ({ style: {} }) },
@@ -127,8 +128,8 @@ function createNavigationHarness(camera = {}) {
     'updateRenderHost', 'commitSceneCameraTransformStats', 'dispatchMultiplayerCursorViewportChange',
     'pauseSceneDocumentTileBackfillForInteraction', 'markSceneDocumentNavigationActive',
     'scheduleInteractiveSceneRefresh', 'refreshPartialDocumentGpuOverlayForNavigation',
-    'syncInteractiveDomChromeScale', 'syncCommentComposerViewportPlacement',
-    'syncCommentThreadViewportPlacement', 'syncCanvasScrollbars', 'syncDrawBrushCursorRing',
+    'syncInteractiveDomChromeScale', 'publishCommentsCanvas', 'publishCanvasPrototypeFlows',
+    'syncCanvasScrollbars', 'syncDrawBrushCursorRing',
     'syncZoomPresentation', 'syncCanvasApplicationAccessibilityTarget', 'drawSceneChromeLayer',
     'updateGpuBackedState', 'scheduleSceneDocumentCompositeTransform',
     'cancelSceneDocumentCompositeTransform', 'cancelSceneDocumentAssetRefreshBatch', 'parityTraceLog',

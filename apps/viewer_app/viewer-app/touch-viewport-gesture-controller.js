@@ -106,18 +106,26 @@ export function createTouchViewportGestureController({
   function handlePointerMove(event) {
     const pointer = pointers.get(event?.pointerId);
     if (!pointer || !gesture) return false;
-    const previousPointers = Array.from(pointers.values()).map((item) => ({ ...item }));
+    const previous = { x: pointer.x, y: pointer.y };
     const nextPoint = pointFromEvent(event);
     pointer.x = nextPoint.x;
     pointer.y = nextPoint.y;
+    if (previous.x === pointer.x && previous.y === pointer.y) {
+      stopTouchEvent(event);
+      return true;
+    }
 
     if (pointers.size >= 2) {
-      const previous = previousPointers.slice(0, 2);
-      const current = Array.from(pointers.values()).slice(0, 2);
-      const previousCenter = midpoint(previous[0], previous[1]);
-      const currentCenter = midpoint(current[0], current[1]);
-      const previousDistance = distance(previous[0], previous[1]);
-      const currentDistance = distance(current[0], current[1]);
+      const [first, second] = pointers.values();
+      if (pointer !== first && pointer !== second) {
+        stopTouchEvent(event);
+        return true;
+      }
+      const other = pointer === first ? second : first;
+      const previousCenter = midpoint(previous, other);
+      const currentCenter = midpoint(pointer, other);
+      const previousDistance = distance(previous, other);
+      const currentDistance = distance(pointer, other);
       const factor = previousDistance > 0 ? currentDistance / previousDistance : 1;
       const panX = currentCenter.x - previousCenter.x;
       const panY = currentCenter.y - previousCenter.y;
@@ -147,7 +155,6 @@ export function createTouchViewportGestureController({
       stopTouchEvent(event);
       return true;
     }
-    const previous = previousPointers.find((item) => item.pointerId === event.pointerId) || pointer;
     const panX = gesture.moved ? pointer.x - previous.x : travelX;
     const panY = gesture.moved ? pointer.y - previous.y : travelY;
     gesture.moved = true;
@@ -166,6 +173,12 @@ export function createTouchViewportGestureController({
 
   function finishPointer(event, cancelled = false) {
     if (!pointers.has(event?.pointerId) || !gesture) return false;
+    const pointer = pointers.get(event.pointerId);
+    if (!cancelled && !gesture.longPressed
+      && Number.isFinite(event.clientX) && Number.isFinite(event.clientY)
+      && (event.clientX !== pointer.x || event.clientY !== pointer.y)) {
+      handlePointerMove(event);
+    }
     pointers.delete(event.pointerId);
     try {
       viewport?.releasePointerCapture?.(event.pointerId);
@@ -212,10 +225,21 @@ export function createTouchViewportGestureController({
     return true;
   }
 
-  function destroy() {
+  function cancel() {
     clearLongPressTimer();
-    pointers.clear();
     gesture = null;
+    for (const id of pointers.keys()) {
+      try {
+        viewport?.releasePointerCapture?.(id);
+      } catch {
+        // A blur may already have released capture.
+      }
+    }
+    pointers.clear();
+  }
+
+  function destroy() {
+    cancel();
     if (!attached || !viewport?.removeEventListener) return;
     attached = false;
     const options = { capture: true };
@@ -240,6 +264,7 @@ export function createTouchViewportGestureController({
 
   return {
     attach,
+    cancel,
     destroy,
     snapshot,
     handlePointerDown,

@@ -97,7 +97,7 @@ function pageSwitchHarness() {
   pageById:new Map([['page-a',{id:'page-a'}],['page-b',{id:'page-b'}]]),data:{pages:[]},
   suppressCanvasRenderForPageSwitchCancellation:false,
   retirePrototypeInlinePreviewBeforeTransition:noop,
-  cancelCanvasTransformPointerSessions:noop,cancelCanvasMoveDragSessions:noop,
+  cancelCanvasTransformPointerSessions:noop,cancelCanvasMoveDragSessions:noop,cancelViewportNavigation:noop,
   // The production Quick Toolbar getter reads the canonical Inspector route.
   closeQuickActionsPanel:()=>{h.env.inspectorUiValue();},cancelRulerGuideDrag:noop,clearAndSyncSmartGuides:noop,
   cancelCanvasRenderSchedulingForPageSwitch:noop,

@@ -194,14 +194,19 @@ test('React Layout rejects invalid numeric drafts without native mutation or his
   }
 });
 
-test('Layout dimensions defer typing until terminal while padding remains live in one owned transaction', async () => {
+test('Layout dimensions and padding preview valid input without an early terminal', async () => {
   for (const property of ['width', 'height']) {
     const h = await createLayoutNumericTestHarness();
     try {
       assert.equal(h.store.getState().beginEdit(property), true);
       assert.equal(h.store.getState().setDraft('(150+3)*2'), true);
-      assert.equal(h.calls.length, 0, 'Native dimensions defer text entry, not scrub/arrow gestures');
-      assert.deepEqual(h.records(), h.original);
+      assert.equal(h.calls.length, 1);
+      assert.equal(h.record()[property], 306);
+      assert.equal(h.calls[0].metadata.interactive, true);
+      assert.deepEqual(h.terminals, []);
+      assert.equal(h.stored(), null);
+      assert.equal(h.store.getState().setDraft('306'), true);
+      assert.equal(h.calls.length, 1, 'same value does not repeat the preview');
       assert.equal(h.store.getState().finishEdit(), true);
       assert.equal(h.record()[property], 306);assert.equal(h.calls.length, 1);
       assert.equal(h.history.undo.length, 1);assert.deepEqual(h.terminals, ['commit']);
@@ -343,4 +348,33 @@ test('Layout constraints and real fixed Grid track input step by one/ten through
     assert.deepEqual(h.terminals, ['commit', 'commit', 'commit', 'commit']);
     assert.equal(h.history.undo.length, 4);
   } finally { h.dispose(); }
+});
+
+test('locked dimensions use each original ratio after a clamped first digit and restore history on Escape', async () => {
+  const records = [1440, 900].map((width, i) => ({
+    id: 'rect-' + i, pageId: 'page', type: 'RECTANGLE', x: 0, y: i * 1200,
+    width, height: 900, aspectRatioLocked: true,
+  }));
+  for (const cancel of [true, false]) {
+    const h = await createLayoutNumericTestHarness({ records, selectedIds: records.map(node => node.id) });
+    try {
+      assert.equal(h.store.getState().beginEdit('width'), true);
+      for (const draft of ['1', '10', '100', '1000']) {
+        assert.equal(h.store.getState().setDraft(draft), true);
+        assert.equal(h.history.undo.length, 1);
+      }
+      assert.deepEqual(h.records().map(node => [node.width, node.height]), [[1000, 625], [1000, 1000]]);
+      h.store.getState().finishEdit(cancel);
+      assert.deepEqual(h.terminals, [cancel ? 'cancel' : 'commit']);
+      assert.deepEqual(h.stored().records, h.records());
+      if (cancel) {
+        assert.deepEqual(h.records(), h.original);
+        assert.equal(h.history.undo.length, 0);
+        assert.equal(h.history.redo[0], h.initialRedo);
+      } else {
+        assert.equal(h.history.undo.length, 1);
+        assert.deepEqual(h.records().map(node => node.height), [625, 1000]);
+      }
+    } finally { h.dispose(); }
+  }
 });

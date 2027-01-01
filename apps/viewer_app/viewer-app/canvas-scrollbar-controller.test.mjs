@@ -278,7 +278,8 @@ test('window blur terminates scrollbar pointer ownership without document histor
   );
 
   assert.match(blur, /window\.addEventListener\('blur', \(\) => \{/);
-  assert.match(blur, /cancelViewportPanForFocusLoss\(\)/);
+  assert.match(blur, /cancelViewportNavigation\(\)/);
+  assert.match(viewerSource, /function cancelViewportNavigation\(\)[\s\S]*?cancelViewportPanForFocusLoss\(\)/);
   assert.match(blur, /finishCanvasScrollbarDrag\(\)/);
   assert.doesNotMatch(blur, /pushDocumentNodeChangesHistorySnapshot|pushLocalHistorySnapshot|persistLocalScene|mirror.*Realtime/);
 });

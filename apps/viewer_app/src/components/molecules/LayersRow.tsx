@@ -7,8 +7,33 @@ import { LayersGlyph } from '../atoms/LayersGlyph';
 import { LayersDisclosure } from '../atoms/LayersDisclosure';
 import { LayersRowControls } from './LayersRowControls';
 const isControl=(target:EventTarget|null)=>target instanceof Element&&!!target.closest('.layer-row-control,.layer-toggle,.layer-inline-input');
-export function layersRowRects(root:Element):readonly LayerRowRect[] {
-  return [...root.querySelectorAll<HTMLElement>('.layer-row[data-node-id]')].map(row=>{const rect=row.getBoundingClientRect();return {id:row.dataset.nodeId||'',left:rect.left,top:rect.top,bottom:rect.bottom,height:rect.height,depth:Number(row.dataset.depth)||0};});
+const rowSelector = '.layer-row[data-node-id]';
+
+function measureRow(row: HTMLElement): LayerRowRect {
+  const { left, top, bottom, height } = row.getBoundingClientRect();
+  return { id: row.dataset.nodeId || '', left, top, bottom, height, depth: Number(row.dataset.depth) || 0 };
+}
+
+// The native drop resolver needs only the hit row. Re-read its bounds after
+// scrolling. In blank space, locate the preceding row in display order.
+export function layersRowRects(root: Element, y: number, target?: EventTarget | null): readonly LayerRowRect[] {
+  const hit = target && target instanceof Element ? target.closest<HTMLElement>(rowSelector) : null;
+  if (hit && root.contains(hit)) {
+    const rect = measureRow(hit);
+    if (y >= rect.top && y <= rect.bottom) return [rect];
+  }
+  const rows = root.querySelectorAll<HTMLElement>(rowSelector);
+  let low = 0, high = rows.length - 1;
+  let previous: LayerRowRect | undefined;
+  while (low <= high) {
+    const index = (low + high) >>> 1;
+    const rect = measureRow(rows[index]!);
+    if (y < rect.top) high = index - 1;
+    else if (y > rect.bottom) { previous = rect; low = index + 1; }
+    else return [rect];
+  }
+  // An empty area above the first row is not a request to append at the end.
+  return previous ? [previous] : [];
 }
 export function LayersRow({id}:{id:string}) {
   const row=useStore(store,state=>state.rows.get(id));
@@ -21,9 +46,9 @@ export function LayersRow({id}:{id:string}) {
     onClick={event=>{if(!isControl(event.target))store.getState().select(id,{additive:event.metaKey||event.ctrlKey,range:event.shiftKey});}}
     onDoubleClick={event=>{if(isControl(event.target))return;event.preventDefault();event.stopPropagation();store.getState().beginRename(id);}}
     onContextMenu={event=>{if(isControl(event.target))return;event.preventDefault();event.stopPropagation();store.getState().contextMenu(id,event.clientX,event.clientY);}}
-    onPointerOver={()=>store.getState().hover(id)}
+    onPointerEnter={()=>store.getState().hover(id)}
     onDragStart={event=>{event.stopPropagation();if(isControl(event.target)||!store.getState().startDrag(id)){event.preventDefault();return;}event.dataTransfer.effectAllowed='move';try{event.dataTransfer.setData('text/plain',`${row.owner==='local'?'local':'document'}:${row.sourceId}`);}catch{/* Some embedded browsers restrict drag data; the scoped store owns the command. */}}}
-    onDragEnd={event=>{event.stopPropagation();if(event.dataTransfer.dropEffect==='none'){store.getState().cancelDrag();return;}const root=event.currentTarget.closest('[data-editor-layers]');store.getState().endDrag(pointer(event),root?layersRowRects(root):[]);}}>
+    onDragEnd={event=>{event.stopPropagation();if(event.dataTransfer.dropEffect==='none'){store.getState().cancelDrag();return;}const root=event.currentTarget.closest('[data-editor-layers]');store.getState().endDrag(pointer(event),root?layersRowRects(root,event.clientY):[]);}}>
     <div className="layer-row-content">
       <LayersDisclosure id={id} depth={row.depth} hasChildren={row.hasChildren} expanded={row.expanded} onToggle={()=>store.getState().toggleDisclosure(id)}/>
       <span className="layer-icon-wrap"><span className={`layer-icon layer-icon--${row.glyph.key}`} aria-hidden="true"><LayersGlyph glyph={row.glyph}/></span></span>

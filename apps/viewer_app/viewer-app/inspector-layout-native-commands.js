@@ -14,6 +14,19 @@ export function createInspectorLayoutScalarWriter({
   spacingTranslations, componentSpacingEntries, commitBranch,
   selectedTracks, setTrackValue, format,
 }) {
+  // Retain each layer's starting size for this transaction only. Intermediate
+  // previews may be rounded or clamped independently on the two axes.
+  const dimensionSources = new WeakMap();
+  function dimensionSource(captured, record) {
+    let sizes = dimensionSources.get(captured);
+    if (!sizes) {
+      sizes = new Map();
+      dimensionSources.set(captured, sizes);
+    }
+    const key = record.sourceLocalObjectId ? `local:${record.sourceLocalObjectId}` : `document:${record.id}`;
+    if (!sizes.has(key)) sizes.set(key, { width: record.width, height: record.height });
+    return sizes.get(key);
+  }
   return (captured, value, lifecycle) => {
     const target = inspectorLayoutNumericTarget(captured.target || captured.property);
     if (!target || !Number.isFinite(value) || !lifecycle.isCurrent()) return false;
@@ -45,7 +58,7 @@ export function createInspectorLayoutScalarWriter({
     const dimension = dimensions.has(property), constraint = constraints.has(property), pair = pairs.has(property);
     const autoHeight = dimension && property === 'width' && isLocalAutoHeightText(node);
     const mutator = record => {
-      let next = numericValue(record, property, value);
+      let next = numericValue(record, property, value, dimension ? dimensionSource(captured, record) : null);
       if (constraint || autoHeight) next = autoSizeText(record, next);
       return selection.isMulti && dimension && isNativeTool(record) ? generatedPath(next) : next;
     };
@@ -64,7 +77,9 @@ export function createInspectorLayoutScalarWriter({
         reflowAutoLayoutAncestors: true, historyLabel: dimension ? 'resize selection' : mutationOptions.historyLabel });
     }
     if (dimension && node.type === 'GROUP' && !node.sourceLocalObjectId) {
-      return commitGroup(node, property, value, null, mutationOptions) === true;
+      return commitGroup(node, property, value, null, {
+        ...mutationOptions, dimensionSource: dimensionSource(captured, node),
+      }) === true;
     }
     return !!commitSingle(mutator, null, mutationOptions);
   };

@@ -76,3 +76,51 @@ export function wheelGestureRequestsZoom(event, trackedModifierActive = false) {
     (!hasLiveModifierState && trackedModifierActive)
   );
 }
+
+// Accumulate CSS-pixel deltas until paint. A command that replaces the camera
+// (fit, page switch, restore) supersedes any motion from the previous view.
+export function createViewportPanQueue(state, onPan, frames = window) {
+  let pending = null;
+  let frame = null;
+
+  function current() {
+    return pending && pending.pageId === state.pageId
+      && pending.scale === state.viewport.scale
+      && pending.panX === state.viewport.panX && pending.panY === state.viewport.panY;
+  }
+
+  function cancel() {
+    if (frame !== null) frames.cancelAnimationFrame(frame);
+    frame = null;
+    pending = null;
+  }
+
+  function flush(inFrame = false) {
+    const delta = current() ? pending : null;
+    cancel();
+    if (!delta || (!delta.x && !delta.y)) return;
+    onPan(delta.x, delta.y, {
+      deferSceneRefresh: true,
+      sceneRefreshDelayMs: 90,
+      navigationAnimationFrame: inFrame,
+    });
+  }
+
+  function enqueue(x, y) {
+    if ((!x && !y) || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    if (!current()) {
+      const { scale, panX, panY } = state.viewport;
+      pending = { pageId: state.pageId, scale, panX, panY, x: 0, y: 0 };
+    }
+    pending.x += x;
+    pending.y += y;
+    if (frame === null) {
+      frame = frames.requestAnimationFrame(() => {
+        frame = null;
+        flush(true);
+      });
+    }
+  }
+
+  return { enqueue, flush, cancel };
+}

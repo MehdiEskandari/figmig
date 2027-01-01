@@ -330,7 +330,9 @@ test('Frame dimensions retain their persistent React editor and exactly one nati
     assert.match(html, /data-inspector-layout-focus="field:width"/);
     assert.equal(h.store.getState().beginEdit('width'), true);
     assert.equal(h.store.getState().setDraft('306'), true);
-    assert.equal(h.calls.length, 0, 'Text entry retains the native deferred dimension policy');
+    assert.equal(h.calls.length, 1, 'Frame geometry previews as the user types');
+    assert.equal(h.record().width, 306);
+    assert.deepEqual(h.terminals, [], 'Live preview does not commit before Enter or blur');
     assert.equal(h.store.getState().finishEdit(), true);
     assert.equal(h.record().width, 306);
     assert.deepEqual(h.record(), { ...h.original[0], width: 306 });

@@ -187,3 +187,23 @@ test('ArrowLeft collapses then moves to the parent; leaf boundaries and rename r
   h.store.getState().cancelRename(); h.state.selectedLayerTreeIds = ['first', 'second'];
   assert.equal(h.run('layer.rename-selected'), false); assert.equal(h.store.getState().rename, null);
 });
+
+test('vertical navigation follows the nearest visible parent when a selected row is collapsed', () => {
+  const h = navigationHarness();
+  h.store.getState().toggleDisclosure('parent');
+  h.select(['second']);
+  h.store.getState().toggleDisclosure('parent');
+  assert.equal(h.state.selectedId, 'second', 'collapsing should not change canvas selection');
+  assert.equal(h.run('layer.navigate-up', { key: 'ArrowUp' }), true, 'first visible group owns the boundary');
+  assert.equal(h.state.selectedId, 'second');
+  assert.equal(h.run('layer.navigate-down', { key: 'ArrowDown' }), true);
+  assert.equal(h.state.selectedId, 'last');
+});
+
+test('arrow navigation works on the tab-focused row with no existing canvas selection', () => {
+  const h = navigationHarness();
+  h.select([]);
+  const target = { closest: () => ({ dataset: { nodeId: 'parent' } }) };
+  assert.equal(h.run('layer.navigate-down', { key: 'ArrowDown', target }), true);
+  assert.equal(h.state.selectedId, 'last');
+});

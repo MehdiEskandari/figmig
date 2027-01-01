@@ -1,3 +1,4 @@
+import { transformPointerSample } from './canvas-transform-gesture-utils.js';
 import { viewerFunctionSource } from './viewer-function-test-support.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -255,7 +256,7 @@ function pointerRotationHarness(records, { startAngle = 0, center = { x: 50, y: 
   } };
   const noop = () => {};
   const context = {
-    state, nodeById, CONST: { DOCUMENT_RESIZE_MIN_SIZE: 0.01, DOCUMENT_ROTATION_SNAP_DEGREES: 15 },
+    state, nodeById, transformPointerSample, CONST: { DOCUMENT_RESIZE_MIN_SIZE: 0.01, DOCUMENT_ROTATION_SNAP_DEGREES: 15 },
     roundMetric: (value) => Math.round(value * 1000000) / 1000000,
     normalizeRotationDegrees: (value) => ((value % 360) + 360) % 360,
     rotateAffineRecord, rotateSelectionRootRecords, storedRotationDeltaFromPointerAngles,

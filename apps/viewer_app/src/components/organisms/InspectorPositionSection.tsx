@@ -53,9 +53,7 @@ export function InspectorPositionSection() {
             shiftKey: event.shiftKey,
             altKey: event.altKey,
             movementX: event.movementX,
-            pointerLocked:
-              document.pointerLockElement ===
-              root.current?.querySelector('[data-inspector-position-scrub="cornerRadius"]'),
+            pointerLocked: !!radiusTarget && document.pointerLockElement === radiusTarget,
           })
       ) {
         event.preventDefault();
@@ -66,6 +64,10 @@ export function InspectorPositionSection() {
       inspectorPositionStore
         .getState()
         .finishScrub(event.pointerId, event.type === 'pointercancel');
+    const cancel = () => {
+      const state = inspectorPositionStore.getState();
+      if (state.scrub?.sequence === scrub.sequence) state.finishScrub(scrub.pointerId, true);
+    };
     const key = (event: KeyboardEvent) => {
       if (
         event.key === 'Escape' &&
@@ -78,11 +80,13 @@ export function InspectorPositionSection() {
     window.addEventListener('pointermove', move, { passive: false });
     window.addEventListener('pointerup', end);
     window.addEventListener('pointercancel', end);
+    window.addEventListener('blur', cancel);
     window.addEventListener('keydown', key, true);
     return () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', end);
       window.removeEventListener('pointercancel', end);
+      window.removeEventListener('blur', cancel);
       window.removeEventListener('keydown', key, true);
       lock?.dispose();
     };

@@ -394,6 +394,7 @@ export function createInspectorLayoutStore({
         scope = current(),
         edit = get().edit;
       if (!owner || !scope?.editable || !edit || closing) return false;
+      if (edit.value === value && !edit.field.binding) return true;
       if (!session) {
         const context = commandContext(owner, scope),
           token = owner.begin(
@@ -408,7 +409,7 @@ export function createInspectorLayoutStore({
         }
         session = { owner, context, token };
       }
-      const active = session;
+      const active = session, before = ticket;
       if (
         !active.context.isCurrent() ||
         !owner.preview(active.token, value, active.context)
@@ -416,6 +417,9 @@ export function createInspectorLayoutStore({
         return false;
       if (!still(owner, scope) || session !== active) return false;
       set({ edit: { ...edit, value, invalid: false } });
+      // Native writes normally publish synchronously. A delayed publication
+      // must not leave the paired dimension behind while the ratio is locked.
+      if (ticket === before && edit.field.row === "dimensions") publish();
       return true;
     }
     function readCatalog(highlightFirst = false) {
@@ -662,10 +666,7 @@ export function createInspectorLayoutStore({
           return false;
         }
         if (!edit.field.live) return true;
-        const accepted = preview(clampLayoutValue(edit.field, parsed), "input");
-        if (accepted && get().edit)
-          set({ edit: { ...get().edit!, draft: value } });
-        return accepted;
+        return preview(clampLayoutValue(edit.field, parsed), "input");
       },
       finishEdit(cancel = false) {
         current();
@@ -697,9 +698,13 @@ export function createInspectorLayoutStore({
           if (context.isCurrent()) publish();
           return accepted;
         }
-        const parsed = engine?.parse(edit.draft) ?? null;
+        // A scrub label is rounded for display. Re-parsing it on pointerup
+        // would overwrite the last accepted geometry with a second value.
+        const parsed = get().scrub ? edit.value : engine?.parse(edit.draft) ?? null;
+        const before = ticket;
         if (cancel || parsed === null) {
           release(true);
+          if (before === ticket) publish();
           return false;
         }
         const value = clampLayoutValue(edit.field, parsed);
@@ -714,10 +719,12 @@ export function createInspectorLayoutStore({
           release(true);
           return false;
         }
+        const prior = ticket;
         const accepted = release(false);
         if (accepted) {
+          const pending = get().ui.pendingConstraint;
           updateUi({ pendingConstraint: null });
-          publish();
+          if (pending || prior === ticket) publish();
         }
         return accepted;
       },
@@ -819,6 +826,8 @@ export function createInspectorLayoutStore({
           edit.field.fixedScrub ? delta : weighted,
           modifiers,
         );
+        if (value === edit.value || (!session && value === scrub.initial))
+          return true;
         if (!preview(value, "scrub")) return false;
         if (get().edit)
           set({

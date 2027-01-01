@@ -16,7 +16,7 @@ export function DrawLayersRow({id}:{id:string}) {
     style={{'--draw-layer-depth':row.depth} as CSSProperties}
     onClick={event=>{event.stopPropagation();if(!control(event.target))store.getState().select(id,{additive:event.metaKey||event.ctrlKey,range:event.shiftKey});}}
     onContextMenu={event=>{if(control(event.target))return;event.preventDefault();event.stopPropagation();store.getState().contextMenu(id,event.clientX,event.clientY);}}
-    onPointerOver={()=>store.getState().hover(id)}>
+    onPointerEnter={()=>store.getState().hover(id)}>
     <div className="draw-layer-row-content">
       <button className="draw-layer-toggle" type="button" tabIndex={-1} disabled={!row.hasChildren} data-toggle-id={row.hasChildren?id:undefined}
         aria-label={row.expanded?'Collapse layer':'Expand layer'} aria-expanded={row.expanded}

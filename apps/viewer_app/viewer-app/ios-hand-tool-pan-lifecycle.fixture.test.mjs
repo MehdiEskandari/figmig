@@ -42,15 +42,12 @@ test('Space, persistent Hand, and middle pointer share one mutation-free pan own
   );
 
   assert.match(panOwner, /pointerId: event\.pointerId/);
-  assert.match(panOwner, /panX: state\.viewport\.panX/);
-  assert.match(panOwner, /panY: state\.viewport\.panY/);
   assert.match(panOwner, /state\.spacePanActive/);
   assert.match(panOwner, /state\.activeMoveTool === 'hand'/);
   assert.match(panOwner, /event\.button === 1/);
   assert.match(viewportPointer, /canPanViewportWithEvent\(event\)[\s\S]*startViewportPan\(event\)/);
-  assert.match(viewportMove, /state\.viewport\.panX = state\.dragging\.panX \+ \(event\.clientX - state\.dragging\.x\)/);
-  assert.match(viewportMove, /state\.viewport\.panY = state\.dragging\.panY \+ \(event\.clientY - state\.dragging\.y\)/);
-  assert.match(viewportMove, /interactivePan: true/);
+  assert.match(viewportMove, /moveViewportPan\(event\)/);
+  assert.match(panOwner, /viewportPanQueue\.enqueue\(dx, dy\)/);
   assert.doesNotMatch(panOwner + viewportPointer + viewportMove, /pushLocalHistorySnapshot|persistLocalScene|syncNodeRecord|writeSharedRecord/);
 });
 
@@ -71,7 +68,7 @@ test('temporary Hand release and focus-loss cancel cannot strand cursor or point
   assert.match(cancelOwner, /preserveCurrentCanvasOnPendingRaster: true/);
   assert.match(
     viewerSource,
-    /window\.addEventListener\('blur', \(\) => \{[\s\S]*?cancelViewportPanForFocusLoss\(\)/,
+    /window\.addEventListener\('blur', \(\) => \{[\s\S]*?cancelViewportNavigation\(\)/,
   );
   assert.ok(
     keyupHandler.indexOf("event.code === 'Space' && state.spacePanActive")

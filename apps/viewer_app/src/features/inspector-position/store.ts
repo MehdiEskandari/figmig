@@ -261,6 +261,7 @@ export function createInspectorPositionStore({
         release('cancel');
         return false;
       }
+      const before = readTicket;
       const accepted = active.owner.preview(active.token, value, active.context);
       if (session !== active || !active.context.isCurrent()) {
         if (session === active) release('cancel');
@@ -272,7 +273,8 @@ export function createInspectorPositionStore({
         return false;
       }
       if (get().edit) update({ edit: { ...get().edit!, lastValue: value, invalid: false } });
-      publish();
+      // The synchronous native preview already publishes the new position.
+      if (before === readTicket) publish();
       return true;
     }
     return {
@@ -367,8 +369,9 @@ export function createInspectorPositionStore({
         const editing = get().edit;
         if (!editing) return false;
         const incomplete = editing.invalid || !editing.draft.trim();
+        const before = readTicket;
         release(cancel || editing.composing || incomplete ? 'cancel' : 'commit');
-        publish();
+        if (before === readTicket) publish();
         return true;
       },
       step(property, key, shift = false) {
@@ -454,6 +457,7 @@ export function createInspectorPositionStore({
           weightedDelta,
           modifiers,
         );
+        if (value === get().edit?.lastValue) return true;
         if (engine && get().edit)
           update({ edit: { ...get().edit!, draft: engine.format(scrub.property, value) } });
         return preview(value, 'scrub');

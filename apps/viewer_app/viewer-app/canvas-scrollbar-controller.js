@@ -74,12 +74,11 @@ export function createCanvasScrollbarController({
     };
   }
 
-  function syncCanvasScrollbars() {
+  function syncCanvasScrollbars(stageRect = el.sceneStage?.getBoundingClientRect?.()) {
     const layer = el.canvasScrollbarLayer;
     if (!layer || !el.canvasScrollbarX || !el.canvasScrollbarY) {
       return;
     }
-    const stageRect = el.sceneStage?.getBoundingClientRect?.();
     const bounds = canvasScrollbarWorldBounds();
     const metricsX = canvasScrollbarMetrics('x', bounds, stageRect);
     const metricsY = canvasScrollbarMetrics('y', bounds, stageRect);

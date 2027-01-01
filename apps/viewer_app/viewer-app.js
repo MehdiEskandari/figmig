@@ -806,6 +806,7 @@ import { createViewportGeometryUtils } from './viewer-app/viewport-geometry-util
 import { createCanvasScrollbarController } from './viewer-app/canvas-scrollbar-controller.js';
 import { createZoomMenuUtils } from './viewer-app/zoom-menu-utils.js';
 import {
+  createViewportPanQueue,
   figmaWheelZoomFactor,
   wheelGestureRequestsZoom,
   wheelPanDeltas,
@@ -1197,6 +1198,13 @@ import {
   snapAspectResizeRecordToPixelGrid,
   storedRotationDeltaFromPointerAngles,
 } from './viewer-app/multi-selection-transform-utils.js';
+import {
+  resizeGrip,
+  resizePointerPosition,
+  transformPointerSample,
+  transformReleaseNeedsUpdate,
+  reconcileResizeChildren,
+} from './viewer-app/canvas-transform-gesture-utils.js';
 import {
   constrainedChildRecordForParentResize,
   constrainedDescendantEntriesForParentResize,
@@ -6941,7 +6949,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const spacing = target.kind === 'list-spacing' && target.owner === 'selection';
       const dimensions = current.selection.isMulti && target.kind === 'property'
         && (target.property === 'width' || target.property === 'height');
-      const captured = { target, property: target, command, mutation, value: field?.scrubValue ?? field?.value,
+      // The first mixed layer is a drag origin, not a shared value. Typing its
+      // width or height must still update every other layer in the selection.
+      const captured = { target, property: target, command, mutation, value: field?.value,
         previewSource: spacing ? 'inspector-selection-spacing'
           : dimensions ? 'inspector-selection-dimensions' : 'inspector-layout-continuous',
         minimum: field?.min, maximum: field?.max, selection: current.selection, node: current.node, targets,
@@ -32375,11 +32385,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const worldRect = selectedImageToolbarWorldRect();
       const selectedPaint = activeImageFillPaintForSelectedNode();
       const cropRect = cropTransformToWorldAreaRect(selectedPaint?.transform, worldRect);
-      const eventPoint = scenePointFromClient(event.clientX, event.clientY);
-      const startPoint = imageToolbarLastHoverPoint && event.buttons === 1
+      const start = imageToolbarLastHoverPoint && event.type?.endsWith('move') && event.buttons === 1
         ? imageToolbarLastHoverPoint
-        : eventPoint;
-      const point = clampImageToolbarAreaPoint(startPoint, worldRect);
+        : event;
+      const point = clampImageToolbarAreaPoint(scenePointFromClient(start.clientX, start.clientY), worldRect);
       if (!worldRect || !cropRect || !point) {
         return false;
       }
@@ -32633,11 +32642,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
         return false;
       }
       const worldRect = selectedImageToolbarWorldRect();
-      const eventPoint = scenePointFromClient(event.clientX, event.clientY);
-      const startPoint = imageToolbarLastHoverPoint && event.buttons === 1
+      const start = imageToolbarLastHoverPoint && event.type?.endsWith('move') && event.buttons === 1
         ? imageToolbarLastHoverPoint
-        : eventPoint;
-      const point = clampImageToolbarAreaPoint(startPoint, worldRect);
+        : event;
+      const point = clampImageToolbarAreaPoint(scenePointFromClient(start.clientX, start.clientY), worldRect);
       if (!worldRect || !point) {
         return false;
       }
@@ -32670,7 +32678,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
       ) {
         return;
       }
-      imageToolbarLastHoverPoint = scenePointFromClient(event.clientX, event.clientY);
+      // Only a missing down event needs this fallback. Resolve the world point
+      // against the camera at drag start, not an earlier hover transform.
+      imageToolbarLastHoverPoint = { clientX: event.clientX, clientY: event.clientY };
     }
 
     function updateImageToolbarSelectAreaDrag(event) {
@@ -32940,10 +32950,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       };
     }
 
-    // A resize owns one pointer-to-world transform for its complete gesture.
-    // Re-reading #scene-root on every move creates feedback on large pages:
-    // the preview can move/rebase the root between two pointer events, then
-    // the same screen direction resolves to the opposite world delta.
     const {
       syncCanvasScrollbars,
       beginCanvasScrollbarDrag,
@@ -33335,11 +33341,23 @@ async function bootstrapViewer(data, viewerContext = {}) {
         pointerId: event.pointerId,
         x: event.clientX,
         y: event.clientY,
-        panX: state.viewport.panX,
-        panY: state.viewport.panY,
       };
       el.viewport.classList.add('is-dragging');
       el.viewport.setPointerCapture(event.pointerId);
+    }
+
+    function moveViewportPan(event) {
+      const drag = state.dragging;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
+      // Relative motion keeps any wheel movement that occurred during a drag.
+      const dx = drag.x - event.clientX;
+      const dy = drag.y - event.clientY;
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+      if (!dx && !dy) return;
+      flushViewportWheelZoom();
+      viewportPanQueue.enqueue(dx, dy);
     }
 
     function cancelViewportPanForFocusLoss() {
@@ -33357,7 +33375,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         state.spacePanActive = false;
         renderQuickToolbar();
       }
-      if (drag) {
+      if (drag && !suppressCanvasRenderForPageSwitchCancellation) {
         renderCanvas(false, {
           skipInspector: true,
           preserveSceneDocumentRaster: true,
@@ -33573,6 +33591,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (!state.moveMarquee || state.moveMarquee.pointerId !== event.pointerId) {
         return false;
       }
+      state.moveMarquee.lastPointer = transformPointerSample(event);
       const point = scenePointFromClient(event.clientX, event.clientY);
       state.moveMarquee.currentWorldX = point.worldX;
       state.moveMarquee.currentWorldY = point.worldY;
@@ -33593,7 +33612,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
             'Deep select within rectangle',
           );
         }
-        renderCanvas(false);
+        if (event.type !== 'pointerup') syncMoveMarqueeOverlay(point.bounds);
       }
       return true;
     }
@@ -33602,8 +33621,12 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (!state.moveMarquee || (event && state.moveMarquee.pointerId !== event.pointerId)) {
         return false;
       }
+      if (event?.type === 'pointerup' && transformReleaseNeedsUpdate(state.moveMarquee, event)) {
+        updateMoveMarquee(event);
+      }
       const nextRect = moveMarqueeWorldRect();
       const wasActive = !!state.moveMarquee.active;
+      clearMoveMarqueeOverlay();
       state.moveMarquee = null;
       if (gradientEditSceneInteractionSuppressed()) {
         state.suppressSceneClick = true;
@@ -33628,10 +33651,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
         return false;
       }
       const pointerId = state.moveMarquee.pointerId;
+      clearMoveMarqueeOverlay();
       state.moveMarquee = null;
       state.suppressSceneClick = true;
       releasePointerCaptureSafe(el.viewport, pointerId);
-      renderCanvas(false);
       return true;
     }
 
@@ -45193,7 +45216,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if ((state.documentTextPathStartDrag || state.documentRadiusDrag || state.localRadiusDrag) && buttons !== 0) {
         return;
       }
-      const documentHandle = radiusHandleAtClientPoint(
+      const documentHandle = documentHovered && radiusHandleAtClientPoint(
         selectionFrame,
         '[data-document-radius-handle]',
         clientX,
@@ -45208,7 +45231,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         );
         return;
       }
-      const localHandle = radiusHandleAtClientPoint(
+      const localHandle = localHovered && radiusHandleAtClientPoint(
         localObjectEl,
         '[data-local-radius-handle]',
         clientX,
@@ -50978,16 +51001,30 @@ async function bootstrapViewer(data, viewerContext = {}) {
       ring.classList.toggle('draw-brush-cursor-ring--pencil', drawTool === 'pencil');
     }
 
-    function renderMoveMarquee(sceneBounds) {
+    function clearMoveMarqueeOverlay() {
+      document.getElementById('move-marquee-overlay')?.remove();
+    }
+
+    function syncMoveMarqueeOverlay(sceneBounds) {
       const rect = moveMarqueeWorldRect();
-      if (!rect) {
-        return '';
+      if (!rect) return;
+      let root = document.getElementById('move-marquee-overlay');
+      if (!root) {
+        const board = el.sceneStageContent?.querySelector('#scene-root .scene-board');
+        if (!board) return;
+        root = document.createElement('div');
+        root.id = 'move-marquee-overlay';
+        root.className = 'local-draft-root';
+        const box = document.createElement('div');
+        box.className = 'selection-marquee';
+        root.appendChild(box);
+        board.appendChild(root);
       }
-      return `
-        <div class="local-draft-root">
-          <div class="selection-marquee" style="left:${sceneOffsetX(rect.x, sceneBounds)}px;top:${sceneOffsetY(rect.y, sceneBounds)}px;width:${Math.max(rect.width, 1)}px;height:${Math.max(rect.height, 1)}px;"></div>
-        </div>
-      `;
+      const style = root.firstElementChild.style;
+      style.left = `${sceneOffsetX(rect.x, sceneBounds)}px`;
+      style.top = `${sceneOffsetY(rect.y, sceneBounds)}px`;
+      style.width = `${Math.max(rect.width, 1)}px`;
+      style.height = `${Math.max(rect.height, 1)}px`;
     }
 
     function renderVectorLasso(sceneBounds) {
@@ -52800,10 +52837,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (!baseRect) {
         return { dx: roundMetric(dx), dy: roundMetric(dy), guides: [] };
       }
-      const allowX = options.allowX !== false;
-      const allowY = options.allowY !== false;
       let nextDx = Number(dx) || 0;
       let nextDy = Number(dy) || 0;
+      const allowX = nextDx !== 0 && options.allowX !== false;
+      const allowY = nextDy !== 0 && options.allowY !== false;
       const guides = [];
       const objectSnapEnabled = (
         state.snapToObjects !== false
@@ -52870,6 +52907,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         !resizeState ||
         !point ||
         options.keepAspect ||
+        resizeState.grip?.projected ||
         isAspectRatioLocked(resizeState.snapshot) ||
         options.fromCenter
       ) {
@@ -52891,7 +52929,11 @@ async function bootstrapViewer(data, viewerContext = {}) {
         && candidates.length > 0
       );
       const handle = String(resizeState.handle || '');
-      const axes = resizeSnapAxesForHandle(handle);
+      const handleAxes = resizeSnapAxesForHandle(handle);
+      const axes = {
+        x: handleAxes.x && point.worldX !== resizeState.grip?.worldX,
+        y: handleAxes.y && point.worldY !== resizeState.grip?.worldY,
+      };
       const snapKeys = resizeSnapKeysForHandle(handle);
       const minSize = Math.max(Number(options.minSize) || CONST.DOCUMENT_RESIZE_MIN_SIZE, CONST.DOCUMENT_RESIZE_MIN_SIZE);
       const origin = resizeState.rect || {
@@ -53644,6 +53686,17 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return worldPointInSelectedAutoLayoutOwnedArea(node, point.worldX, point.worldY);
     }
 
+    function resizeLineEndpoints(node) {
+      const nativeKind = String(node.nativeToolKind || node.shapeType || '').toLowerCase();
+      const nativeEndpoints = nativeKind === 'line' ? nativeLineWorldEndpoints(node) : null;
+      const current = documentLineHandleMetrics(node);
+      const nodeX = Number(node.x) || 0;
+      const nodeY = Number(node.y) || 0;
+      const start = nativeEndpoints?.start || { x: nodeX + current.x1, y: nodeY + current.y1 };
+      const end = nativeEndpoints?.end || { x: nodeX + current.x2, y: nodeY + current.y2 };
+      return { start, end };
+    }
+
     function resizeNodeRecord(node, handle, point, modifiers = {}) {
       if (!node || !Number.isFinite(Number(node.width)) || !Number.isFinite(Number(node.height))) {
         return node;
@@ -53655,12 +53708,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         if (!Number.isFinite(worldX) || !Number.isFinite(worldY)) {
           return node;
         }
-        const nativeEndpoints = nativeKind === 'line' ? nativeLineWorldEndpoints(node) : null;
-        const current = documentLineHandleMetrics(node);
-        const nodeX = Number(node.x) || 0;
-        const nodeY = Number(node.y) || 0;
-        const start = nativeEndpoints?.start || { x: nodeX + current.x1, y: nodeY + current.y1 };
-        const end = nativeEndpoints?.end || { x: nodeX + current.x2, y: nodeY + current.y2 };
+        const { start, end } = resizeLineEndpoints(node);
         let nextStart = start;
         let nextEnd = end;
         if (handle === 'start') {
@@ -53703,6 +53751,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       node = materializeAxisAlignedResizeFlips(node, { minSize, roundMetric });
       if (node.affineTransformOwned === true) {
         let affineNode = resizeAffineRecordFromWorldPoint(node, handle, point, {
+          flipObjectsWhileResizing: state.flipObjectsWhileResizing !== false,
           keepAspect: modifiers.keepAspect || isAspectRatioLocked(node),
           fromCenter: modifiers.fromCenter,
           minSize,
@@ -53879,7 +53928,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       ) {
         return false;
       }
-      const groupAfter = nodeWithDetachedLayoutNumericValue(groupBefore, property, value);
+      const groupAfter = nodeWithDetachedLayoutNumericValue(groupBefore, property, value, options.dimensionSource);
       if (!groupAfter || documentRecordsEquivalent(groupBefore, groupAfter)) {
         if (target && options.label !== undefined) {
           updateInlineDesignFieldDisplay(target, options.label, options.currentValue ?? value);
@@ -54020,6 +54069,13 @@ async function bootstrapViewer(data, viewerContext = {}) {
         startClientY: event.clientY,
         active: false,
         snapshot: resizeSnapshot,
+        pressCamera: { scale: state.viewport.scale, panX: state.viewport.panX, panY: state.viewport.panY },
+        grip: resizeGrip(
+          materializeAxisAlignedResizeFlips(resizeSnapshot, { minSize: CONST.DOCUMENT_RESIZE_MIN_SIZE, roundMetric }),
+          handle,
+          scenePointFromClient(event.clientX, event.clientY),
+          handle === 'start' || handle === 'end' ? resizeLineEndpoints(resizeSnapshot)[handle] : null,
+        ),
         historyCursor,
         historyCaptured: localStyleLiveGeometry && !scaleMode,
         localStyleLiveGeometry,
@@ -54273,7 +54329,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         );
         const resizeNode = state.nodeResize.selectionNodeId ? nodeById.get(state.nodeResize.selectionNodeId) : null;
         const immediateNativeToolResize = !multiResize && isNativeToolDocumentNode(resizeNode, currentPage());
-        if (!immediateNativeToolResize && distance < CONST.MOVE_MARQUEE_DRAG_THRESHOLD_PX) {
+        if (!distance || (!immediateNativeToolResize && distance < CONST.MOVE_MARQUEE_DRAG_THRESHOLD_PX)) {
           return true;
         }
         state.nodeResize.active = true;
@@ -54300,7 +54356,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
           'Crop (images)/Ignore constraints (frames)',
         );
       }
-      const rawPoint = scenePointFromClient(event.clientX, event.clientY);
+      state.nodeResize.lastPointer = transformPointerSample(event);
+      const rawPoint = resizePointerPosition(state.nodeResize, event, state.viewport, scenePointFromClient);
       const point = scaleMode
         ? rawPoint
         : resizePointWithSnap(state.nodeResize, rawPoint, {
@@ -54449,6 +54506,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
               nextResizeNode,
               state.nodeResize.constraintResizeBranchSnapshots,
             );
+      if (!scaleMode && !state.nodeResize.groupResize) {
+        reconcileResizeChildren(state.nodeResize, childEntries);
+      }
       let resizedNode = null;
       if (state.nodeResize.localStyleLiveGeometry) {
         const presentationOptions = {
@@ -54505,7 +54565,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         const nextSceneBounds = page ? pageBounds(page) : null;
         if (previousSceneBounds && nextSceneBounds && !sceneBoundsMatch(previousSceneBounds, nextSceneBounds)) {
           preserveViewportAfterBoundsOriginShift(previousSceneBounds, nextSceneBounds);
-          syncSceneStageDomBounds(page, sceneDomBounds(page));
+          syncSceneStageDomBounds(page, nextSceneBounds);
           syncSceneRootTransformStyle();
           syncSceneSnapshotBoundsForPageBounds(nextSceneBounds, el.sceneStage?.getBoundingClientRect?.() || null);
         }
@@ -54554,6 +54614,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
         return false;
       }
       const resizeState = state.nodeResize;
+      if (event?.type === 'pointerup' && transformReleaseNeedsUpdate(resizeState, event)) {
+        updateNodeResize(event);
+      }
       releasePointerCaptureSafe(el.sceneStage, resizeState.pointerId);
       if (resizeState?.scaleMode) {
         scaleToolAudit.finishes += 1;
@@ -54577,6 +54640,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
       clearAndSyncSmartGuides();
       if (el.sceneStage) {
         el.sceneStage.style.cursor = '';
+      }
+      if (!hadResize && resizeState.historyCaptured) {
+        restoreLocalHistoryCursor(resizeState.historyCursor);
       }
       if (!hadResize && resizedNode?.type === 'TEXT') {
         endInspectorMutationPreview();
@@ -54915,6 +54981,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (!state.nodeRotate || state.nodeRotate.pointerId !== event.pointerId) {
         return false;
       }
+      state.nodeRotate.lastPointer = transformPointerSample(event);
       if (!state.nodeRotate.active) {
         const distance = Math.hypot(
           event.clientX - state.nodeRotate.startClientX,
@@ -55033,6 +55100,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
     function finishNodeRotate(event) {
       if (!state.nodeRotate || (event && state.nodeRotate.pointerId !== event.pointerId)) {
         return false;
+      }
+      if (event?.type === 'pointerup' && transformReleaseNeedsUpdate(state.nodeRotate, event)) {
+        updateNodeRotate(event);
       }
       const rotateState = state.nodeRotate;
       releasePointerCaptureSafe(el.sceneStage, rotateState.pointerId);
@@ -56583,6 +56653,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (!state.nodeDrag || state.nodeDrag.pointerId !== event.pointerId) {
         return false;
       }
+      state.nodeDrag.lastPointer = transformPointerSample(event);
       const point = scenePointFromClient(event.clientX, event.clientY);
       let activatedThisFrame = false;
       state.nodeDrag.altDuplicateRequested = event.altKey === true;
@@ -56694,6 +56765,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
     function finishNodeDrag(event) {
       if (!state.nodeDrag || (event && state.nodeDrag.pointerId !== event.pointerId)) {
         return false;
+      }
+      if (event?.type === 'pointerup' && transformReleaseNeedsUpdate(state.nodeDrag, event)) {
+        updateNodeDrag(event);
       }
       const commitAudit = performanceAuditBeaconEnabled
         ? { startedAt: roundMetric(performance.now(), 3) }
@@ -58006,6 +58080,17 @@ async function bootstrapViewer(data, viewerContext = {}) {
           event.pointerId,
         ),
         handle,
+        startClientX: event.clientX,
+        startClientY: event.clientY,
+        pressCamera: { scale: state.viewport.scale, panX: state.viewport.panX, panY: state.viewport.panY },
+        grip: resizeGrip(
+          object,
+          handle,
+          scenePointFromClient(event.clientX, event.clientY),
+          connectorEndpoint
+            ? (handle === 'start' ? { x: object.x1, y: object.y1 } : { x: object.x2, y: object.y2 })
+            : null,
+        ),
         snapshot: cloneLocalObject(object),
         historyCursor,
         scaleMode,
@@ -58873,8 +58958,12 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (!state.localResize || state.localResize.pointerId !== event.pointerId) {
         return false;
       }
-      const point = scenePointFromClient(event.clientX, event.clientY);
       const resizeState = state.localResize;
+      if (!resizeState.lastPointer && !transformReleaseNeedsUpdate(resizeState, event)) {
+        return true;
+      }
+      resizeState.lastPointer = transformPointerSample(event);
+      const point = resizePointerPosition(resizeState, event, state.viewport, scenePointFromClient);
       const scaleMode = resizeState.scaleMode === true;
       const scalePatchStartedAt = scaleMode ? performance.now() : 0;
       if (scaleMode) {
@@ -58988,6 +59077,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
         return false;
       }
       const resizeState = state.localResize;
+      if (event?.type === 'pointerup' && transformReleaseNeedsUpdate(resizeState, event)) {
+        updateLocalResize(event);
+      }
       if (resizeState.scaleMode) {
         scaleToolAudit.finishes += 1;
       }
@@ -59016,9 +59108,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
           },
         );
       }
-      if (resizeState.scaleMode && !changed) {
-        restoreLocalHistoryCursor(resizeState.historyCursor);
-      } else if (resizeState.connectorEndpoint && !changed) {
+      if (!changed) {
         restoreLocalHistoryCursor(resizeState.historyCursor);
       } else {
         persistLocalScene();
@@ -59558,6 +59648,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (!state.localDrag || state.localDrag.pointerId !== event.pointerId) {
         return false;
       }
+      state.localDrag.lastPointer = transformPointerSample(event);
       const point = scenePointFromClient(event.clientX, event.clientY);
       state.localDrag.altDuplicateRequested = event.altKey === true;
       if (!state.localDrag.altDuplicateRequested && state.localDrag.altDuplicateCreated) {
@@ -59684,7 +59775,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (!state.localDrag || (event && state.localDrag.pointerId !== event.pointerId)) {
         return false;
       }
-      if (state.localDrag.altDuplicateCreated && event?.altKey !== true) {
+      if ((event?.type === 'pointerup' && transformReleaseNeedsUpdate(state.localDrag, event))
+        || (event && state.localDrag.altDuplicateCreated && event.altKey !== true)) {
         updateLocalDrag(event);
       }
       const dragState = state.localDrag;
@@ -59724,13 +59816,15 @@ async function bootstrapViewer(data, viewerContext = {}) {
     function cancelCanvasMoveDragSessions() {
       const cancelledDocumentDrag = cancelNodeDrag();
       const cancelledLocalDrag = cancelLocalDrag();
-      return cancelledDocumentDrag || cancelledLocalDrag;
+      const cancelledMarquee = cancelMoveMarquee();
+      return cancelledDocumentDrag || cancelledLocalDrag || cancelledMarquee;
     }
 
     function cancelCanvasTransformPointerSessions() {
       const cancelledResize = cancelNodeResize();
       const cancelledRotate = cancelNodeRotate();
-      return cancelledResize || cancelledRotate;
+      const cancelledLocalResize = cancelLocalResize();
+      return cancelledResize || cancelledRotate || cancelledLocalResize;
     }
 
     function localTextEditorValue() {
@@ -63854,8 +63948,16 @@ async function bootstrapViewer(data, viewerContext = {}) {
         || normalizedInteractionRect(storedPageBounds(page));
     }
 
+    // Only shared by readers of the same synchronous camera transform. The
+    // next transform must see edits, visibility changes and new page origins.
+    let cameraPageBounds = null;
     function pageBounds(page) {
-      return documentPageBounds(page);
+      if (!cameraPageBounds || !page) return documentPageBounds(page);
+      if (!cameraPageBounds.has(page)) {
+        cameraPageBounds.set(page, documentPageBounds(page));
+      }
+      // Overlay bounds expand in place and must not change the document origin.
+      return { ...cameraPageBounds.get(page) };
     }
 
     function documentPageBounds(page) {
@@ -63900,7 +64002,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
     }
 
     function overlayPageBounds(page) {
-      const bounds = documentPageBounds(page);
+      const bounds = pageBounds(page);
       if (!page?.id) {
         return bounds;
       }
@@ -63946,7 +64048,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
     }
 
     function sceneDomBounds(page) {
-      const documentBounds = documentPageBounds(page);
+      const documentBounds = pageBounds(page);
       return {
         x: roundMetric(documentBounds.x || 0),
         y: roundMetric(documentBounds.y || 0),
@@ -67114,6 +67216,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       try {
         cancelCanvasTransformPointerSessions();
         cancelCanvasMoveDragSessions();
+        cancelViewportNavigation();
         closeQuickActionsPanel();
         cancelRulerGuideDrag();
         clearAndSyncSmartGuides();
@@ -83760,11 +83863,16 @@ async function bootstrapViewer(data, viewerContext = {}) {
       };
     }
 
-    function nodeWithDetachedLayoutNumericValue(node, property, value) {
+    function nodeWithDetachedLayoutNumericValue(node, property, value, dimensionSource = null) {
       const unboundNode = nodeWithoutLayoutVariableBindings(node, property);
       if (property === 'width' || property === 'height') {
         const minimum = isFigmaNativeLineNode(unboundNode) && property === 'height' ? 0 : 0.01;
-        const resizedNode = resizedNodeWithAspectLock(unboundNode, property, Math.max(Number(value) || 0, minimum));
+        // A one-digit preview can hit the minimum size. Keep the ratio from
+        // the start of the edit, while retaining the current record's metadata.
+        const basis = dimensionSource && isAspectRatioLocked(unboundNode)
+          ? { ...unboundNode, width: dimensionSource.width, height: dimensionSource.height }
+          : unboundNode;
+        const resizedNode = resizedNodeWithAspectLock(basis, property, Math.max(Number(value) || 0, minimum));
         if (resizedNode?.affineTransformOwned === true) {
           return resizeAffineRecordDimensions(
             resizedNode,
@@ -122267,6 +122375,16 @@ async function bootstrapViewer(data, viewerContext = {}) {
     }
 
     function updateSceneTransform(options = {}) {
+      const previousBounds = cameraPageBounds;
+      cameraPageBounds = options.interactivePan || options.interactiveZoom ? new Map() : null;
+      try {
+        return applySceneTransform(options);
+      } finally {
+        cameraPageBounds = previousBounds;
+      }
+    }
+
+    function applySceneTransform(options) {
       const transformStart = performance.now();
       const transformStats = {
         deferSceneRefresh: options.deferSceneRefresh === true,
@@ -122318,6 +122436,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const insets = canvasChromeInsets();
       const viewportPanX = state.viewport.panX;
       const viewportPanY = state.viewport.panY;
+      // Measure before writing the transform, once for both axes and tiles.
+      const stageRect = options.stageRect ?? el.sceneStage?.getBoundingClientRect?.();
       syncInteractiveDomChromeScale();
       root.style.transform = `translate(${viewportPanX + insets.left}px, ${viewportPanY + insets.top}px) scale(${state.viewport.scale})`;
       publishCommentsCanvas();
@@ -122336,15 +122456,18 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const chromeSyncStart = performanceAuditBeaconEnabled ? performance.now() : 0;
       if (performanceAuditBeaconEnabled) transformStats.commentsMs = performance.now() - chromeSyncStart;
       const scrollbarStart = performanceAuditBeaconEnabled ? performance.now() : 0;
-      syncCanvasScrollbars();
+      syncCanvasScrollbars(stageRect);
       if (performanceAuditBeaconEnabled) transformStats.scrollbarsMs = performance.now() - scrollbarStart;
       syncDrawBrushCursorRing();
-      if (!state.pageSwitchSettling) {
-        syncZoomPresentation();
+      // Translation alone changes neither zoom nor selection semantics.
+      if (options.interactivePan !== true || options.interactiveZoom === true) {
+        if (!state.pageSwitchSettling) {
+          syncZoomPresentation();
+        }
+        const accessibilityStart = performanceAuditBeaconEnabled ? performance.now() : 0;
+        syncCanvasApplicationAccessibilityTarget({ announce: true });
+        if (performanceAuditBeaconEnabled) transformStats.accessibilityMs = performance.now() - accessibilityStart;
       }
-      const accessibilityStart = performanceAuditBeaconEnabled ? performance.now() : 0;
-      syncCanvasApplicationAccessibilityTarget({ announce: true });
-      if (performanceAuditBeaconEnabled) transformStats.accessibilityMs = performance.now() - accessibilityStart;
       const transformOnlyZoom = deferSceneRefresh && options.interactiveZoom === true;
       let skipInteractiveTileSnapshotRefresh = false;
       if (
@@ -122355,7 +122478,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       ) {
         const page = currentPage();
         const bounds = page ? pageBounds(page) : null;
-        const stageRect = el.sceneStage.getBoundingClientRect();
         const viewportWorldBounds = bounds && stageRect
           ? worldViewportRect(bounds, stageRect)
           : null;
@@ -123494,6 +123616,22 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return delta;
     }
 
+    const viewportPanQueue = createViewportPanQueue(state, panViewportBy);
+    // Flush before document capture handlers hit-test crops, prototype links
+    // and resize handles, including handlers that stop propagation.
+    window.addEventListener('pointerdown', (event) => {
+      if (!el.viewport.contains(event.target)) return;
+      viewportPanQueue.flush();
+      flushViewportWheelZoom();
+    }, true);
+
+    function cancelViewportNavigation() {
+      viewportPanQueue.cancel();
+      cancelPendingViewportWheelZoom();
+      touchViewportGestureController.cancel();
+      cancelViewportPanForFocusLoss();
+    }
+
     let pendingViewportWheelZoom = null;
     let pendingViewportWheelZoomFlush = false;
     let pendingViewportWheelZoomFrame = 0;
@@ -123537,7 +123675,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       };
       // Opposite notches about different anchors can compose to a pure pan.
       // A scale-only no-op must not discard that translation.
-      if (pending.keyboardZoom && Math.abs(affineDenominator) <= 1e-9) {
+      if (Math.abs(affineDenominator) <= 1e-9) {
         if (Math.abs(pending.affineOffsetX) + Math.abs(pending.affineOffsetY) > 1e-9) {
           panViewportBy(-pending.affineOffsetX, -pending.affineOffsetY, navigationOptions);
         }
@@ -123682,6 +123820,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       updateSceneTransform({
         ...options,
+        stageRect: rect,
         predictivePanDx: Number(options.predictivePanDx) || (previousPanX - state.viewport.panX),
         predictivePanDy: Number(options.predictivePanDy) || (previousPanY - state.viewport.panY),
       });
@@ -123714,7 +123853,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
             : Math.min(Number(options.sceneRefreshDelayMs) || 90, 90),
         }
         : options;
-      setZoomScale(state.viewport.scale * zoomFactor, clientX, clientY, {
+      return setZoomScale(state.viewport.scale * zoomFactor, clientX, clientY, {
         ...refreshOptions,
         deferSceneRefresh: deferTileZoom ? true : refreshOptions.deferSceneRefresh,
         sceneRefreshDelayMs: deferTileZoom
@@ -126663,7 +126802,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       const localTextEditor = localTextEditorMarkup(domOverlayBounds);
       const draftObject = renderDraftObject(domOverlayBounds);
       const drawBrushCursorRing = renderDrawBrushCursorRing();
-      const moveMarquee = renderMoveMarquee(bounds);
       const vectorLasso = renderVectorLasso(bounds);
       const dragDropTargetPreview = renderDragDropTargetPreview(bounds);
       const smartGuides = renderSmartGuides(bounds);
@@ -126712,7 +126850,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
             ${localObjects}
             ${localTextEditor}
             <div class="local-draft-slot" data-local-draft-slot="true">${draftObject}</div>
-            ${moveMarquee}
             ${vectorLasso}
             ${dragDropTargetPreview}
             ${smartGuides}
@@ -126798,6 +126935,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
         }
       }
       window.FigmaViewerLoadingAuditMark?.('sceneStageDomReturnedAt');
+      // A stage replacement (e.g. edge auto-pan) also replaces the overlay.
+      if (state.moveMarquee?.active) syncMoveMarqueeOverlay(bounds);
+      else clearMoveMarqueeOverlay();
       markRenderCanvasPhase('sceneStageDomMs');
       updateSceneTransform({
         tileSnapshotFresh: true,
@@ -130230,10 +130370,14 @@ async function bootstrapViewer(data, viewerContext = {}) {
     });
 
     document.addEventListener('pointermove', (event) => {
-      if (clientPointInsideElement(event.clientX, event.clientY, el.viewport)) {
-        syncSelectionRadiusHandleHover(event.clientX, event.clientY, event.buttons);
-      } else {
-        clearSelectionRadiusHandleHover();
+      // Hover hit tests read layout for each corner. A captured drag already
+      // owns the pointer and updates its own handles and tooltip.
+      if (!event.buttons) {
+        if (clientPointInsideElement(event.clientX, event.clientY, el.viewport)) {
+          syncSelectionRadiusHandleHover(event.clientX, event.clientY, event.buttons);
+        } else {
+          clearSelectionRadiusHandleHover();
+        }
       }
       updateImageToolbarHoverPoint(event);
       if (event.buttons === 0) {
@@ -133256,11 +133400,28 @@ async function bootstrapViewer(data, viewerContext = {}) {
 
     function runLayerNavigationShortcutCommand(commandId, event = null) {
       const activeLayerTree = state.sidebarTab === 'layers' ? buildLayerTreeForPage(currentPage()) : null;
-      const currentId = state.sidebarTab === 'layers'
+      let currentId = state.sidebarTab === 'layers'
         ? currentLayerSelectionId(activeLayerTree) || state.selectedId
         : state.selectedId;
       const visible = state.visibleTreeIds || [];
-      const index = visible.indexOf(currentId);
+      let index = visible.indexOf(currentId);
+      // A collapsed group keeps its selected child on the canvas. Navigate
+      // from the visible row without changing the selection on disclosure.
+      if (activeLayerTree && index < 0 && commandId !== 'layer.rename-selected') {
+        const focusedId = event?.target?.closest?.('.layer-row[data-node-id], .draw-layer-row[data-node-id]')?.dataset?.nodeId;
+        if (focusedId) index = visible.indexOf(focusedId);
+        if (index < 0 && currentId) {
+          const seen = new Set([currentId]);
+          let parentId = activeLayerTree.byId.get(currentId)?.parentId;
+          while (parentId && !seen.has(parentId)) {
+            index = visible.indexOf(parentId);
+            if (index >= 0) break;
+            seen.add(parentId);
+            parentId = activeLayerTree.byId.get(parentId)?.parentId;
+          }
+        }
+        if (index >= 0) currentId = visible[index];
+      }
       if (commandId === 'layer.navigate-down' && index !== -1 && index < visible.length - 1) {
         if (state.sidebarTab === 'layers') {
           navigateLayerTreeSelection(visible[index + 1], activeLayerTree, viewerShortcutLayerNavigationOptions(event));
@@ -133529,8 +133690,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       cancelCanvasTransformPointerSessions();
       cancelCanvasMoveDragSessions();
       cancelRulerGuideDrag();
-      cancelViewportPanForFocusLoss();
-      cancelPendingViewportWheelZoom();
+      cancelViewportNavigation();
       finishCanvasScrollbarDrag();
       cancelActiveScalePointerInteraction();
       viewportZoomModifierActive = false;
@@ -133611,7 +133771,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         const keyboardZoom = viewportZoomModifierActive || event.metaKey || Number(event.deltaMode) > 0;
         const factor = figmaWheelZoomFactor(event.deltaY, {
           deltaMode: event.deltaMode,
-          pagePx: el.viewport.clientHeight,
+          pagePx: event.deltaMode === 2 ? el.viewport.clientHeight : undefined,
           // Chromium synthesizes ctrlKey for trackpad pinch. Only a physical
           // modifier key (or Cmd, which pinch does not synthesize) selects the
           // compressed scroll curve; touch pinch keeps its direct response.
@@ -133620,6 +133780,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
         if (factor === 1) {
           return;
         }
+        viewportPanQueue.flush();
         queueViewportWheelZoom(event.clientX, event.clientY, factor, { keyboardZoom });
         return;
       }
@@ -133627,14 +133788,11 @@ async function bootstrapViewer(data, viewerContext = {}) {
         return;
       }
       flushViewportWheelZoom();
-      const panDelta = wheelPanDeltas(event, {
+      const panDelta = wheelPanDeltas(event, event.deltaMode === 2 ? {
         pageWidth: el.viewport.clientWidth,
         pageHeight: el.viewport.clientHeight,
-      });
-      panViewportBy(panDelta.x, panDelta.y, {
-        deferSceneRefresh: true,
-        sceneRefreshDelayMs: 90,
-      });
+      } : undefined);
+      viewportPanQueue.enqueue(panDelta.x, panDelta.y);
     }, { passive: false });
 
     const touchViewportGestureController = createTouchViewportGestureController({
@@ -133673,13 +133831,23 @@ async function bootstrapViewer(data, viewerContext = {}) {
       onPinch: ({ centerX, centerY, factor, panX, panY }) => {
         state.viewport.panX += panX;
         state.viewport.panY += panY;
-        zoomAt(centerX, centerY, factor, {
+        const zoomed = zoomAt(centerX, centerY, factor, {
           deferSceneRefresh: true,
           interactiveZoom: true,
           sceneRefreshDelayMs: 120,
           predictivePanDx: -panX,
           predictivePanDy: -panY,
         });
+        // The centroid can move at fixed distance or at either zoom limit.
+        if (!zoomed && (panX || panY)) {
+          updateSceneTransform({
+            deferSceneRefresh: true,
+            interactivePan: true,
+            sceneRefreshDelayMs: 90,
+            predictivePanDx: -panX,
+            predictivePanDy: -panY,
+          });
+        }
       },
       onLongPress: ({ clientX, clientY }) => {
         if (commentsUi.isComposing() || state.commentRegionDraft) return;
@@ -133790,29 +133958,17 @@ async function bootstrapViewer(data, viewerContext = {}) {
     });
 
     el.viewport.addEventListener('pointermove', (event) => {
-      if (state.moveMarquee) {
-        updateMoveMarquee(event);
-        return;
-      }
       if (state.documentTextPathStartDrag || state.documentRadiusDrag || state.localRadiusDrag || state.localResize || state.nodeResize || state.nodeRotate || state.nodeDrag || state.localDrag || state.draftObject) {
         return;
       }
-      if (!state.dragging || state.dragging.pointerId !== event.pointerId) {
-        return;
-      }
-      state.viewport.panX = state.dragging.panX + (event.clientX - state.dragging.x);
-      state.viewport.panY = state.dragging.panY + (event.clientY - state.dragging.y);
-      updateSceneTransform({
-        deferSceneRefresh: true,
-        interactivePan: true,
-        sceneRefreshDelayMs: 90,
-      });
+      moveViewportPan(event);
     });
 
     function endDrag(event) {
       stopInteractionEdgeAutoPan(event?.pointerId ?? null);
       if (event?.type === 'pointercancel') {
         if (state.dragging && (!event || state.dragging.pointerId === event.pointerId)) {
+          viewportPanQueue.flush();
           state.dragging = null;
           el.viewport.classList.remove('is-dragging');
           renderCanvas(false);
@@ -133824,6 +133980,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
         finishMoveMarquee(event);
         return;
       }
+      if (event?.type === 'pointerup') moveViewportPan(event);
+      viewportPanQueue.flush();
       state.dragging = null;
       el.viewport.classList.remove('is-dragging');
       renderCanvas(false);
@@ -142387,7 +142545,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       clearPaintMutationRefresh();
       cancelCanvasRenderSchedulingForPageSwitch();
-      cancelPendingViewportWheelZoom();
+      cancelViewportNavigation();
       cancelRealtimeIngressCanonicalRefresh();
       endRealtimeIngressPreview();
       if (profileState.nodeSnapshot && profileState.targetNodeId) {

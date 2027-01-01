@@ -12,7 +12,7 @@ function finiteNumber(value, fallback = 0) {
 }
 
 function roundedMetric(value) {
-  return Math.round(finiteNumber(value) * 10000) / 10000;
+  return Math.round(finiteNumber(value) * 10000) / 10000 || 0;
 }
 
 export function canvasNodeAlwaysSnapsToPixelGrid(nodeOrType) {
@@ -34,8 +34,10 @@ export function snapMoveDeltaToPixelGrid(originRect, dx, dy, options = {}) {
   }
   const originX = Number(originRect.x);
   const originY = Number(originRect.y);
+  // Keep the original subpixel coordinate on an untouched or locked axis.
   if (
-    options.allowX !== false
+    next.dx !== 0
+    && options.allowX !== false
     && options.blockX !== true
     && Number.isFinite(originX)
   ) {
@@ -43,7 +45,8 @@ export function snapMoveDeltaToPixelGrid(originRect, dx, dy, options = {}) {
     next.snappedX = true;
   }
   if (
-    options.allowY !== false
+    next.dy !== 0
+    && options.allowY !== false
     && options.blockY !== true
     && Number.isFinite(originY)
   ) {

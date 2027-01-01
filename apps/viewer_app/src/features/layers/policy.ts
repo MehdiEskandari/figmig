@@ -1,13 +1,47 @@
 import type { LayerBranch, LayerDrawPreview, LayerGlyph, LayerRowMetadata, LayerRowPaint, LayerSelectionSnapshot } from './types';
 
 export const EMPTY_ROW_PAINT: LayerRowPaint = Object.freeze({ selected:false,directSelected:false,ancestor:false,linkedAbove:false,linkedBelow:false,tabIndex:-1 });
-export function layerSelectionPaint(order:readonly string[], selection:LayerSelectionSnapshot):ReadonlyMap<string,LayerRowPaint> {
-  const selected=new Set(selection.paintedIds),direct=new Set(selection.directIds),ancestors=new Set(selection.ancestorIds);
-  const focus=order.includes(selection.primaryId)?selection.primaryId:order[0];
-  return new Map(order.map((id,index)=>[id,{
-    selected:selected.has(id),directSelected:direct.has(id),ancestor:!selected.has(id)&&ancestors.has(id),
-    linkedAbove:selected.has(id)&&selected.has(order[index-1]||''),linkedBelow:selected.has(id)&&selected.has(order[index+1]||''),tabIndex:id===focus?0:-1,
-  }]));
+// The order is immutable for the life of a projection. Selection and field
+// updates reuse this index, including when a collapsed child has no visible row.
+const positions = new WeakMap<readonly string[], ReadonlyMap<string, number>>();
+function layerPositions(order: readonly string[]) {
+  let index = positions.get(order);
+  if (!index) {
+    index = new Map(order.map((id, i) => [id, i]));
+    if (Object.isFrozen(order)) positions.set(order, index);
+  }
+  return index;
+}
+
+export function visibleLayerFocus(order: readonly string[], selection: LayerSelectionSnapshot) {
+  const index = layerPositions(order);
+  if (index.has(selection.primaryId)) return selection.primaryId;
+  // The native trail is ordered from the selected layer toward the page.
+  return selection.ancestorIds.find(id => index.has(id)) ?? order[0];
+}
+
+/** Only rows with non-default paint. Missing rows use EMPTY_ROW_PAINT. */
+export function layerSelectionPaint(order: readonly string[], selection: LayerSelectionSnapshot): ReadonlyMap<string, LayerRowPaint> {
+  const positions = layerPositions(order);
+  const focus = visibleLayerFocus(order, selection);
+  const selected = new Set(selection.paintedIds);
+  const direct = new Set(selection.directIds);
+  const ancestors = new Set(selection.ancestorIds);
+  const ids = new Set([...selected, ...direct, ...ancestors]);
+  if (focus) ids.add(focus);
+  const paint = new Map<string, LayerRowPaint>();
+  for (const id of ids) {
+    const index = positions.get(id);
+    if (index === undefined) continue;
+    const active = selected.has(id);
+    paint.set(id, {
+      selected: active, directSelected: direct.has(id), ancestor: !active && ancestors.has(id),
+      linkedAbove: active && index > 0 && selected.has(order[index - 1]!),
+      linkedBelow: active && index + 1 < order.length && selected.has(order[index + 1]!),
+      tabIndex: id === focus ? 0 : -1,
+    });
+  }
+  return paint;
 }
 export function sameLayerPaint(a:LayerRowPaint,b:LayerRowPaint) {
   return a.selected===b.selected&&a.directSelected===b.directSelected&&a.ancestor===b.ancestor&&a.linkedAbove===b.linkedAbove&&a.linkedBelow===b.linkedBelow&&a.tabIndex===b.tabIndex;
@@ -52,16 +86,31 @@ export function layerRowClasses(row:LayerRowMetadata&LayerRowPaint,renaming=fals
 }
 
 /** Preserve the existing nested .layer-item DOM without subscribing its topology to selection paint. */
-export function layerBranches(rows:readonly LayerRowMetadata[]):readonly LayerBranch[] {
-  const roots:{id:string;children:LayerBranch[]}[]=[],stack:{depth:number;branch:{id:string;children:LayerBranch[]}}[]=[];
-  for(const row of rows){
-    while(stack.length&&stack[stack.length-1]!.depth>=row.depth)stack.pop();
-    const branch={id:row.id,children:[] as LayerBranch[]};
-    if(stack.length)stack[stack.length-1]!.branch.children.push(branch);else roots.push(branch);
-    stack.push({depth:row.depth,branch});
+export function layerBranches(rows: readonly LayerRowMetadata[], previous: readonly LayerBranch[] = []): readonly LayerBranch[] {
+  // Close branches bottom-up. Reuse unchanged sibling subtrees so expanding
+  // one group does not invalidate every memoized row in the document.
+  const priorById = new Map<string, LayerBranch>();
+  const pending = [...previous];
+  while (pending.length) {
+    const branch = pending.pop()!;
+    priorById.set(branch.id, branch);
+    for (const child of branch.children) pending.push(child);
   }
-  const freeze=(branch:LayerBranch):LayerBranch=>Object.freeze({id:branch.id,children:Object.freeze(branch.children.map(freeze))});
-  return Object.freeze(roots.map(freeze));
+  const roots: LayerBranch[] = [];
+  const stack: { id: string; depth: number; children: LayerBranch[] }[] = [];
+  function closeBranch() {
+    const { id, children } = stack.pop()!;
+    const prior = priorById.get(id);
+    const branch = prior && prior.children.length === children.length && children.every((child, i) => child === prior.children[i])
+      ? prior : Object.freeze({ id, children: Object.freeze(children) });
+    (stack.at(-1)?.children ?? roots).push(branch);
+  }
+  for (const row of rows) {
+    while (stack.length && stack[stack.length - 1]!.depth >= row.depth) closeBranch();
+    stack.push({ id: row.id, depth: row.depth, children: [] });
+  }
+  while (stack.length) closeBranch();
+  return Object.freeze(roots);
 }
 
 /** Allow the original focus owner or the automatic body blur caused by its removal or dismissal. */

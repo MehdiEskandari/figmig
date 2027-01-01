@@ -147,7 +147,7 @@ export function createInspectorLayoutPresentation(deps) {
       editable,
       scrubbable: editable && (!mixed || numeric(options.scrubValue)) && !bound && options.scrubbable !== false,
       persistent: options.persistent !== false,
-      live: options.live ?? !dimension,
+      live: options.live ?? true,
       escape: [
         'horizontal',
         'vertical',

@@ -158,3 +158,31 @@ test('non-touch and excluded targets remain available to existing controls', () 
   assert.equal(mouse.prevented, false);
   assert.equal(excluded.prevented, false);
 });
+
+test('touch consumes the final release displacement exactly once, ignoring duplicate and cancelled samples', () => {
+  const { controller, pans, ends } = harness();
+  controller.handlePointerDown(touchEvent('pointerdown', 1, 40, 50));
+  controller.handlePointerMove(touchEvent('pointermove', 1, 52, 50));
+  controller.handlePointerMove(touchEvent('pointermove', 1, 52, 50));
+  controller.handlePointerUp(touchEvent('pointerup', 1, 54, 51));
+  assert.deepEqual(pans.map(p => [p.panX, p.panY]), [[12, 0], [2, 1]]);
+  assert.equal(ends[0].totalPanX, 14);
+  controller.handlePointerDown(touchEvent('pointerdown', 2, 40, 50));
+  controller.handlePointerCancel(touchEvent('pointercancel', 2, 0, 0));
+  assert.equal(ends[1].totalPanX, 0);
+});
+
+test('page changes release touches and retire pending long presses before the next gesture', () => {
+  const { controller, captures, longPresses, timers, ends } = harness();
+  controller.handlePointerDown(touchEvent('pointerdown', 1, 25, 30));
+  controller.cancel();
+  timers[0]();
+  assert.equal(controller.snapshot().active, false);
+  assert.equal(captures.size, 0);
+  assert.equal(longPresses.length, 0);
+  assert.equal(controller.handlePointerUp(touchEvent('pointerup', 1, 60, 30)), false);
+  assert.equal(ends.length, 0);
+  controller.handlePointerDown(touchEvent('pointerdown', 2, 45, 50));
+  timers[1]();
+  assert.deepEqual(longPresses, [{ clientX: 45, clientY: 50, pointerId: 2 }]);
+});

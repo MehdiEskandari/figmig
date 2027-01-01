@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { computeZoomCameraAboutViewportPoint } from '../engine-host/camera.js';
 import {
   FIGMIG_TRACKPAD_ZOOM_EXPONENT_PER_PX,
+  createViewportPanQueue,
   figmaWheelZoomFactor,
   wheelDeltaPixels,
   wheelGestureRequestsZoom,
@@ -288,10 +289,10 @@ test('the actual wheel owner distinguishes a held keyboard modifier from synthet
     let handler;
     const zooms = [];
     Function('el', 'state', 'viewportZoomModifierActive', 'wheelGestureRequestsZoom',
-      'figmaWheelZoomFactor', 'queueViewportWheelZoom', viewerSource.slice(from, to))(
+      'figmaWheelZoomFactor', 'queueViewportWheelZoom', 'viewportPanQueue', viewerSource.slice(from, to))(
       { viewport: { clientHeight: 852, addEventListener: (_type, fn) => { handler = fn; } } },
       { prototypePlaybackActive: false }, tracked, wheelGestureRequestsZoom,
-      figmaWheelZoomFactor, (...args) => zooms.push(args),
+      figmaWheelZoomFactor, (...args) => zooms.push(args), { flush() {} },
     );
     let prevented = false;
     handler({ ctrlKey, metaKey, deltaY: -207.254638671875, deltaMode: 0,
@@ -525,10 +526,6 @@ test('Viewer wheel lifecycle keeps prototype routing, pan direction, and passive
     owner,
     /queueViewportWheelZoom\(event\.clientX, event\.clientY, factor, \{ keyboardZoom \}\)/,
   );
-  assert.match(
-    owner,
-    /const panDelta = wheelPanDeltas\(event, \{[\s\S]*pageWidth: el\.viewport\.clientWidth,[\s\S]*pageHeight: el\.viewport\.clientHeight,[\s\S]*panViewportBy\(panDelta\.x, panDelta\.y, \{[\s\S]*deferSceneRefresh: true,[\s\S]*sceneRefreshDelayMs: 90/,
-  );
   assert.match(owner, /\}, \{ passive: false \}\);/);
 
   const panStart = viewerSource.indexOf('function panViewportBy');
@@ -541,4 +538,64 @@ test('Viewer wheel lifecycle keeps prototype routing, pan direction, and passive
   assert.match(viewerSource, /case 'view\.zoom-out':[\s\S]*zoomAt\(center\.x, center\.y, 0\.87/);
   assert.match(viewerSource, /case 'view\.zoom-fit':\s*renderCanvas\(true, \{ fitFullPage: true \}\)/);
   assert.match(viewerSource, /case 'view\.zoom-selection':[\s\S]*selectionVisibleWorldBounds/);
+});
+
+test('wheel bursts round-trip CSS pixels, read layout only for page units and paint once per frame', () => {
+  const from = viewerSource.indexOf("el.viewport.addEventListener('wheel'");
+  const to = viewerSource.indexOf('\n    const touchViewportGestureController', from);
+  const calls = [];
+  let handler, callback;
+  let reads = 0;
+  const state = { pageId: 'p', viewport: { panX: 30, panY: 40, scale: 2 } };
+  const queue = createViewportPanQueue(state, (...args) => calls.push(args), {
+    requestAnimationFrame(fn) { assert.equal(callback, undefined); callback = fn; return 0; },
+    cancelAnimationFrame() { callback = undefined; },
+  });
+  const paint = () => { const fn = callback; callback = undefined; fn?.(); };
+  const viewport = {
+    addEventListener(_type, fn) { handler = fn; },
+    get clientWidth() { reads++; return 1200; },
+    get clientHeight() { reads++; return 720; },
+  };
+  Function('el', 'state', 'viewportZoomModifierActive', 'wheelGestureRequestsZoom',
+    'wheelPanDeltas', 'viewportPanQueue', 'flushViewportWheelZoom', viewerSource.slice(from, to))(
+    { viewport }, state, false, wheelGestureRequestsZoom, wheelPanDeltas, queue, () => {},
+  );
+  const wheel = (deltaX, deltaY, deltaMode = 0) => handler({ deltaX, deltaY, deltaMode, preventDefault() {} });
+  for (let i = 0; i < 120; i++) wheel(.25, -.5);
+  assert.equal(calls.length, 0);
+  paint();
+  assert.deepEqual(calls, [[30, -60, { deferSceneRefresh: true, sceneRefreshDelayMs: 90, navigationAnimationFrame: true }]]);
+  wheel(1, -1, 1);
+  wheel(-16, 16);
+  paint();
+  assert.equal(calls.length, 1);
+  assert.equal(reads, 0);
+  wheel(-1, 1, 2);
+  queue.flush();
+  assert.equal(reads, 2);
+  assert.deepEqual(calls[1].slice(0, 2), [-1200, 720]);
+  assert.equal(callback, undefined);
+  wheel(12, 0);
+  state.pageId = 'new';
+  paint();
+  wheel(12, 0);
+  state.viewport.scale = .2;
+  paint();
+  wheel(12, 0);
+  queue.cancel();
+  paint();
+  assert.equal(calls.length, 2);
+});
+
+test('inverse pinch factors over different anchors keep the translation at unit scale', () => {
+  const h = zoomBoundaryHarness(1);
+  const before = { ...h.state.viewport };
+  h.queueViewportWheelZoom(800, 400, 2);
+  h.queueViewportWheelZoom(840, 430, .5);
+  h.flush();
+  assert.equal(h.state.viewport.scale, 1);
+  assert.equal(h.state.viewport.panX, before.panX + 20);
+  assert.equal(h.state.viewport.panY, before.panY + 15);
+  assert.equal(h.calls.transform.length, 1);
 });

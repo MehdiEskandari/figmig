@@ -1148,3 +1148,21 @@ test('invalid Position replacement cancels its preview instead of committing the
     assert.deepEqual(calls(h, 'finish').map(row => row[2]), ['cancel']);
   }
 });
+
+test('position scrubs consume one native projection per changed value', () => {
+  const h = harness();
+  h.setPreview(() => {
+    const x = calls(h, 'preview').at(-1)[2];
+    h.setSnapshot({ fields: [{ ...h.state().snapshot.fields[0], value: x, editorValue: String(x) }] });
+    h.adapter.publish();
+  });
+  h.setFinish(() => h.adapter.publish());
+  h.state().beginScrub('x', 7, 10, 10);
+  const initialReads = calls(h, 'read').length;
+  for (let y = 10; y < 18; y++) h.state().moveScrub(7, 22, y);
+  assert.equal(h.state().snapshot.fields[0].value, 16);
+  assert.equal(calls(h, 'read').length - initialReads, 1);
+  h.state().finishScrub(7);
+  assert.equal(calls(h, 'read').length - initialReads, 2);
+  assert.deepEqual(calls(h, 'finish').map(row => row[2]), ['commit']);
+});

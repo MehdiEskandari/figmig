@@ -1,5 +1,5 @@
 import { createStore } from 'zustand/vanilla';
-import { copyLayerMetadata, EMPTY_ROW_PAINT, layerBranches, layerFocusMayApply, layerSelectionPaint, sameIds, sameLayerMetadata, sameLayerPaint } from './policy';
+import { copyLayerMetadata, EMPTY_ROW_PAINT, layerBranches, layerFocusMayApply, layerSelectionPaint, visibleLayerFocus, sameIds, sameLayerMetadata, sameLayerPaint } from './policy';
 import type { LayerBranch, LayerDisclosureChange, LayerDisclosureOptions, LayerDropTarget, LayerFieldPatch, LayerModifiers, LayerPointer, LayerRow, LayerRowRect, LayerSelectionSnapshot, LayersCommand, LayersContext, LayersEngine, LayersScope, LayerTreeSnapshot } from './types';
 interface Rename {readonly id:string;readonly value:string;readonly session:number;readonly epoch:number;readonly scope:LayersScope}
 interface Drag {readonly id:string;readonly ids:readonly string[];readonly session:number;readonly epoch:number;readonly scope:LayersScope;readonly target:LayerDropTarget|null}
@@ -19,6 +19,7 @@ const emptyContext:LayersContext=Object.freeze({scopeKey:'',pageId:'',active:fal
 const noIds:readonly string[]=Object.freeze([]);
 export function createLayersStore({focusEnvironment=()=>({activeElement:typeof document==='undefined'?null:document.activeElement,body:typeof document==='undefined'?null:document.body})}:{focusEnvironment?:()=>{activeElement:Element|null;body:Element|null}}={}) {
   let engine:LayersEngine|null=null,epoch=0,session=0,revealSequence=0;
+  let paintedIds: readonly string[] = noIds;
   return createStore<LayersState>()((set,get)=>{
     const focus=(target:Focus['target'],id=''):Focus=>({sequence:get().focus.sequence+1,target,id,origin:target==='none'?null:focusEnvironment().activeElement});
     const scope=():LayersScope=>({scopeKey:get().context.scopeKey,pageId:get().context.pageId,...(get().context.mode?{mode:get().context.mode}:{})});
@@ -28,7 +29,7 @@ export function createLayersStore({focusEnvironment=()=>({activeElement:typeof d
       if(!engine)return false;
       const next=Object.freeze({...engine.context()}),previous=get().context;
       const changedScope=next.scopeKey!==previous.scopeKey,changedPage=next.pageId!==previous.pageId,changedMode=(next.mode||'layers')!==(previous.mode||'layers'),hidden=previous.active&&!next.active;
-      if(changedScope||changedPage||changedMode||hidden){epoch++;set({context:next,rows:new Map(),order:noIds,branches:[],totalCount:0,empty:null,rename:null,drag:null,reveal:null,focus:focus('none'),...(changedScope?{disclosure:new Map(),drawDisclosure:new Map()}: {})});}
+      if(changedScope||changedPage||changedMode||hidden){epoch++;paintedIds=noIds;set({context:next,rows:new Map(),order:noIds,branches:[],totalCount:0,empty:null,rename:null,drag:null,reveal:null,focus:focus('none'),...(changedScope?{disclosure:new Map(),drawDisclosure:new Map()}: {})});}
       else if(next.active!==previous.active||next.query!==previous.query)set({context:next});
       return next.active;
     }
@@ -36,7 +37,7 @@ export function createLayersStore({focusEnvironment=()=>({activeElement:typeof d
     function selectionRequests(selection: LayerSelectionSnapshot, rows: ReadonlyMap<string, LayerRow>,
       order: readonly string[], rename: Rename | null) {
       const previous = get().focus;
-      const rowId = selection.primaryId && rows.has(selection.primaryId) ? selection.primaryId : order[0];
+      const rowId = visibleLayerFocus(order, selection);
       // focusOwned also includes the inline input. A native publication during
       // editing must not blur it or override the explicit Enter/Escape handoff.
       let nextFocus = previous;
@@ -60,7 +61,12 @@ export function createLayersStore({focusEnvironment=()=>({activeElement:typeof d
       const previous = get();
       const paint = layerSelectionPaint(previous.order, selection);
       let changed: Map<string, LayerRow> | undefined;
-      for (const [id, row] of previous.rows) {
+      // Include old highlights so deselection clears ancestors and separators.
+      const affected = new Set([...paintedIds, ...paint.keys()]);
+      paintedIds = [...paint.keys()];
+      for (const id of affected) {
+        const row = previous.rows.get(id);
+        if (!row) continue;
         const next = paint.get(id) || EMPTY_ROW_PAINT;
         if (sameLayerPaint(row, next)) continue;
         changed ??= new Map(previous.rows);
@@ -76,14 +82,20 @@ export function createLayersStore({focusEnvironment=()=>({activeElement:typeof d
       if(!readContext()||!engine)return;
       const ticket=epoch,owner=engine,current=scope(),snapshot=owner.tree([...expanded(current.pageId)]);
       if(owner!==engine||ticket!==epoch||!readContext()||ticket!==epoch)return;
-      const previous=get(),order=snapshot.rows.map(row=>row.id),paint=layerSelectionPaint(order,snapshot.selection),rows=new Map<string,LayerRow>();let changed=previous.rows.size!==order.length;
+      const previous = get();
+      const ids = snapshot.rows.map(row => row.id);
+      const orderChanged = !sameIds(previous.order, ids);
+      const order = orderChanged ? Object.freeze(ids) : previous.order;
+      const paint = layerSelectionPaint(order, snapshot.selection);
+      paintedIds = [...paint.keys()];
+      const rows = new Map<string, LayerRow>();
+      let changed = previous.rows.size !== order.length;
       for(const metadata of snapshot.rows){const before=previous.rows.get(metadata.id),nextPaint=paint.get(metadata.id)||EMPTY_ROW_PAINT;
         if(before&&sameLayerMetadata(before,metadata)&&sameLayerPaint(before,nextPaint))rows.set(metadata.id,before);
         else {changed=true;rows.set(metadata.id,Object.freeze({...copyLayerMetadata(metadata),...nextPaint}));}}
       const valid=new Set(snapshot.validExpandedIds),priorExpanded=expanded(current.pageId),disclosureChanged=valid.size!==priorExpanded.size||[...valid].some(id=>!priorExpanded.has(id));
       const key=disclosureKey(),disclosure=disclosureChanged?new Map(previous[key]).set(current.pageId,valid):previous[key];
       const rename=previous.rename&&rows.get(previous.rename.id)?.canRename?previous.rename:null;
-      const orderChanged = !sameIds(previous.order, order);
       const topologyChanged = orderChanged || order.some(id => previous.rows.get(id)?.depth !== rows.get(id)?.depth);
       const drag = previous.drag && rows.get(previous.drag.id)?.canDrag ? previous.drag : null;
       // The tree already includes selection paint. Publish focus and scroll in
@@ -94,8 +106,8 @@ export function createLayersStore({focusEnvironment=()=>({activeElement:typeof d
         || requests.focus !== previous.focus || requests.reveal !== previous.reveal) {
         set({
           rows: changed ? rows : previous.rows,
-          order: orderChanged ? Object.freeze(order) : previous.order,
-          branches: topologyChanged ? layerBranches(snapshot.rows) : previous.branches,
+          order,
+          branches: topologyChanged ? layerBranches(snapshot.rows, previous.branches) : previous.branches,
           totalCount: snapshot.totalCount, empty: snapshot.empty, [key]: disclosure, rename, drag, ...requests,
         });
       }
@@ -111,13 +123,28 @@ export function createLayersStore({focusEnvironment=()=>({activeElement:typeof d
     }
     return {
       ready:false,context:emptyContext,rows:new Map(),order:noIds,branches:[],totalCount:0,empty:null,disclosure:new Map(),drawDisclosure:new Map(),rename:null,drag:null,focus:{sequence:0,target:'none',id:'',origin:null},reveal:null,
-      connect(next){engine=next;epoch++;set({ready:true,context:emptyContext,rows:new Map(),order:noIds,branches:[],totalCount:0,empty:null,rename:null,drag:null,disclosure:new Map(),drawDisclosure:new Map(),reveal:null,focus:focus('none')});readContext();},
-      disconnect(){engine=null;epoch++;set({ready:false,context:emptyContext,rows:new Map(),order:noIds,branches:[],totalCount:0,empty:null,rename:null,drag:null,disclosure:new Map(),drawDisclosure:new Map(),reveal:null,focus:focus('none')});},
+      connect(next){engine=next;epoch++;paintedIds=noIds;set({ready:true,context:emptyContext,rows:new Map(),order:noIds,branches:[],totalCount:0,empty:null,rename:null,drag:null,disclosure:new Map(),drawDisclosure:new Map(),reveal:null,focus:focus('none')});readContext();},
+      disconnect(){engine=null;epoch++;paintedIds=noIds;set({ready:false,context:emptyContext,rows:new Map(),order:noIds,branches:[],totalCount:0,empty:null,rename:null,drag:null,disclosure:new Map(),drawDisclosure:new Map(),reveal:null,focus:focus('none')});},
       isActive:()=>readContext(),publishTree,
       publishSelection(){if(!readContext()||!engine)return;const ticket=epoch,selection=engine.selection();if(ticket===epoch&&readContext()&&ticket===epoch)patchSelection(selection);},
-      publishFields(patches,{queryAffected=false}={}){if(!readContext())return;if(queryAffected&&get().context.query.trim()){publishTree();return;}const rows=new Map(get().rows);let changed=false;
-        for(const patch of patches){const before=rows.get(patch.id);if(!before)continue;const next={...before,...patch};if(!sameLayerMetadata(before,next)){changed=true;rows.set(patch.id,Object.freeze({...before,...copyLayerMetadata(next)}));}}
-        if(changed)set({rows,rename:get().rename&&rows.get(get().rename!.id)?.canRename?get().rename:null,drag:get().drag&&rows.get(get().drag!.id)?.canDrag?get().drag:null});},
+      publishFields(patches, { queryAffected = false } = {}) {
+        if (!readContext()) return;
+        if (queryAffected && get().context.query.trim()) { publishTree(); return; }
+        const previous = get();
+        let rows: Map<string, LayerRow> | undefined;
+        for (const patch of patches) {
+          const before = (rows ?? previous.rows).get(patch.id);
+          if (!before) continue;
+          const next = { ...before, ...patch };
+          if (sameLayerMetadata(before, next)) continue;
+          rows ??= new Map(previous.rows);
+          rows.set(patch.id, Object.freeze({ ...before, ...copyLayerMetadata(next) }));
+        }
+        if (!rows) return;
+        const rename = previous.rename && rows.get(previous.rename.id)?.canRename ? previous.rename : null;
+        const drag = previous.drag && rows.get(previous.drag.id)?.canDrag ? previous.drag : null;
+        set({ rows, rename, drag, ...(previous.rename && !rename ? { focus: focus('none') } : {}) });
+      },
       hasExpanded(pageId,id){readContext();return expanded(pageId).has(id);},
       changeDisclosure(change,{publish=false,persist=false}={}){readContext();const prior=expanded(change.pageId),next=new Set(change.replace??prior);for(const id of change.add||[])if(id)next.add(id);for(const id of change.remove||[])next.delete(id);
         if(next.size===prior.size&&[...next].every(id=>prior.has(id)))return;const key=disclosureKey();set({[key]:new Map(get()[key]).set(change.pageId,next)});if(publish)publishTree();if(persist)engine?.persistDisclosure();},
@@ -137,7 +164,18 @@ export function createLayersStore({focusEnvironment=()=>({activeElement:typeof d
       cancelRename(id,{focusCanvas=false}={}){const rename=get().rename;if(rename&&(id===undefined||rename.session===id)){set({rename:null,focus:focus(focusCanvas?'canvas':'none')});}},
       startDrag(id){if(!live()||!engine||get().rename||!get().rows.get(id)?.canDrag)return false;const current=scope(),ticket=epoch,owner=engine,ids=Object.freeze([...owner.dragIds(id,current)]);
         if(!ids.length||!ids.includes(id)||owner!==engine||ticket!==epoch||!live()||ticket!==epoch)return false;set({drag:{id,ids,session:++session,epoch,scope:current,target:null}});return true;},
-      overDrag(pointer,rows){const drag=get().drag;if(!drag||!live()||drag.epoch!==epoch||!engine)return false;const owner=engine,target=owner.resolveDrop(drag.ids,pointer,rows,drag.scope);if(owner!==engine||get().drag!==drag||!live()||drag.epoch!==epoch)return false;set({drag:{...drag,target:target?Object.freeze({...target}):null}});return !!target;},
+      overDrag(pointer, rows) {
+        const drag = get().drag;
+        if (!drag || !live() || drag.epoch !== epoch || !engine) return false;
+        const owner = engine;
+        const target = owner.resolveDrop(drag.ids, pointer, rows, drag.scope);
+        if (owner !== engine || get().drag !== drag || !live() || drag.epoch !== epoch) return false;
+        const prior = drag.target;
+        if (prior === target || (prior && target && prior.rowId === target.rowId && prior.parentKey === target.parentKey
+          && prior.index === target.index && prior.depth === target.depth && prior.placement === target.placement)) return !!target;
+        set({ drag: { ...drag, target: target ? Object.freeze({ ...target }) : null } });
+        return !!target;
+      },
       drop(pointer,rows){const drag=get().drag;if(!drag||!live()||drag.epoch!==epoch||!engine)return false;return finishDrag(engine.resolveDrop(drag.ids,pointer,rows,drag.scope),drag);},
       endDrag(pointer,rows){const drag=get().drag;if(!drag||!live()||drag.epoch!==epoch)return false;const target=drag.target||(pointer&&rows&&pointer.y>0&&engine?engine.resolveDrop(drag.ids,pointer,rows,drag.scope):null);return finishDrag(target,drag);},
       cancelDrag(){if(get().drag)set({drag:null});},

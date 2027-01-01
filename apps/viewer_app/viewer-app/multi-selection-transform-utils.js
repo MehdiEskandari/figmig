@@ -573,6 +573,12 @@ export function resizeAffineRecordFromWorldPoint(record, handle, point, options 
     if (normalizedHandle.includes('e')) right = localX;
     if (normalizedHandle.includes('n')) top = localY;
     if (normalizedHandle.includes('s')) bottom = localY;
+    if (options.flipObjectsWhileResizing === false) {
+      if (normalizedHandle.includes('w')) left = Math.min(left, right - minSize);
+      if (normalizedHandle.includes('e')) right = Math.max(right, left + minSize);
+      if (normalizedHandle.includes('n')) top = Math.min(top, bottom - minSize);
+      if (normalizedHandle.includes('s')) bottom = Math.max(bottom, top + minSize);
+    }
   }
 
   // A handle can cross its opposite edge. Keep dimensions positive and carry

@@ -733,7 +733,12 @@ test("menu measurement keeps native anchors within a small viewport", () => {
 test("scrub starts from the just-committed field value instead of its stale presentation", () => {
   const h = harness();
   h.get().beginEdit("width");
+  // Exercise an engine whose overlay changes before the projection catches up.
+  const read = h.engine.read, stale = h.get().snapshot;
+  h.engine.read = () => stale;
   h.get().setDraft("150");
+  h.engine.read = read;
+  assert.equal(h.node.width, 150);
   assert.equal(
     h.get().snapshot.fields.find((row) => row.id === "width").value,
     120,
@@ -1691,7 +1696,8 @@ test("native UI ingress fails closed across unavailable scope and reentrant canc
   h.context.available = true;
   h.get().publish();
   h.get().beginScrub("width", 1, 0, 0);
-  h.get().moveScrub(1, 3, 0);
+  h.get().moveScrub(1, 8, 0);
+  assert.equal(h.node.width, 122, "a real preview owns the cancellation");
   const finish = h.engine.finish;
   h.engine.finish = (...args) => {
     const result = finish(...args);
@@ -2443,4 +2449,43 @@ test('untouched Layout fields do not dispatch the existing Auto gap on focus los
   assert.equal(h.get().edit.draft, 'Auto');
   h.get().finishEdit();
   assert.equal(h.calls.some(row => row[0] === 'execute' || row[0] === 'begin'), false);
+});
+
+test("width and height preview valid input live and restore the published baseline on Escape", () => {
+  for (const id of ["width", "height"]) {
+    const h = harness();
+    const before = h.node[id];
+    h.get().beginEdit(id);
+    h.get().setDraft("14", true);
+    assert.equal(h.node[id], before);
+    h.get().setDraft("14");
+    assert.equal(h.node[id], 14);
+    h.get().setDraft("146.");
+    assert.equal(h.node[id], 146);
+    assert.equal(h.get().edit.draft, "146.");
+    h.get().publish();
+    h.get().finishEdit(true);
+    assert.equal(h.node[id], before);
+    assert.equal(h.get().snapshot.fields.find(field => field.id === id).value, before);
+    assert.deepEqual(h.calls.filter(([kind]) => kind === "finish").map(row => row[2]), ["cancel"]);
+  }
+});
+
+test("dimension scrubs ignore vertical motion and never re-apply rounded display text on release", () => {
+  const h = harness();
+  h.engine.format = (_, value) => value.toFixed(2);
+  h.node.width = 120.375;
+  h.get().publish();
+  h.get().beginScrub("width", 7, 0, 0);
+  h.get().moveScrub(7, 3, 0);
+  h.get().finishScrub(7);
+  assert.equal(h.node.width, 120.375);
+  assert.equal(h.calls.some(([kind]) => kind === "begin"), false);
+  h.get().beginScrub("width", 8, 0, 0);
+  for (let y = 0; y < 9; y++) h.get().moveScrub(8, 12, y);
+  assert.equal(h.get().edit.draft, "124.38");
+  h.get().finishScrub(8);
+  assert.equal(h.node.width, 124.375);
+  assert.deepEqual(h.calls.filter(([kind]) => kind === "preview").map(row => row[2]), [124.375]);
+  assert.deepEqual(h.calls.filter(([kind]) => kind === "finish").map(row => row[2]), ["commit"]);
 });
