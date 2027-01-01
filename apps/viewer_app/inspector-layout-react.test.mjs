@@ -2489,3 +2489,41 @@ test("dimension scrubs ignore vertical motion and never re-apply rounded display
   assert.deepEqual(h.calls.filter(([kind]) => kind === "preview").map(row => row[2]), [124.375]);
   assert.deepEqual(h.calls.filter(([kind]) => kind === "finish").map(row => row[2]), ["commit"]);
 });
+
+test('width uses the unlocked release coordinate even when the last pointermove was coalesced', () => {
+  for (const move of [false, true]) {
+    const h = harness();
+    h.get().beginScrub('width', 1, 10, 10);
+    const r = pointerResources(h);
+    if (move) r.win.emit('pointermove', { clientX: 16 });
+    r.win.emit('pointerup', { clientX: 24 });
+    assert.equal(h.node.width, 125);
+    assert.equal(h.get().scrub, null);
+    assert.equal(r.target.requests, 0);
+    assert.equal(r.win.count(), 0);
+  }
+});
+
+test('locked spacing ignores the absolute pointerup coordinate and Grid resolves the final row on release', () => {
+  const h = harness();
+  h.get().beginScrub('itemSpacing', 1, 10, 10);
+  const a = pointerResources(h);
+  a.win.emit('pointermove', { clientX: 13 });
+  a.acquire();
+  a.win.emit('mousemove', { clientX: 13, movementX: 5 });
+  const expected = h.node.itemSpacing;
+  a.win.emit('pointerup', { clientX: 10 });
+  assert.equal(h.node.itemSpacing, expected);
+  assert.equal(a.doc.exits, 1);
+
+  const grid = trackHarness();
+  grid.get().beginReorder('column', 'a', 1, 10);
+  const b = pointerResources(grid, { rows: [
+    { id: 'a', top: 0, bottom: 20 },
+    { id: 'b', top: 20, bottom: 40 },
+  ] });
+  b.win.emit('pointermove', { clientY: 23 });
+  b.win.emit('pointerup', { clientY: 44 });
+  const commands = grid.calls.filter(c => c[0] === 'execute').map(c => c[1]);
+  assert.deepEqual(commands, [{ kind: 'track-reorder', axis: 'column', id: 'a', beforeId: null }]);
+});

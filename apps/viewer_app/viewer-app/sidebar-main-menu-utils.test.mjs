@@ -2,14 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSidebarMainMenuUtils } from './sidebar-main-menu-utils.js';
 import { SIDEBAR_MAIN_SUBMENUS, SIDEBAR_MAIN_NESTED_SUBMENUS, SIDEBAR_MAIN_MENU_HINTS } from './menu-data.js';
-function harness() {
+function harness(canEditSelectedText) {
   const state = { pageId: 'first', showPixelGrid: true, showAnnotations: false, snapToGeometry: false, snapToObjects: true, snapToPixelGrid: false, showDimensionsOnObjects: true };
   const calls = []; let engine, selected = null, undo = false, redo = true, vector = false;
   const el = { sidebarLeftRailMainMenuTrigger: { offsetParent: {} }, sidebarMainMenuTrigger: { offsetParent: null } };
   const api = createSidebarMainMenuUtils({
-    state, el, SIDEBAR_MAIN_SUBMENUS, SIDEBAR_MAIN_NESTED_SUBMENUS, SIDEBAR_MAIN_MENU_HINTS,
+    state, el, canEditSelectedText, SIDEBAR_MAIN_SUBMENUS, SIDEBAR_MAIN_NESTED_SUBMENUS, SIDEBAR_MAIN_MENU_HINTS,
     canArrangeSelectionMode: mode => mode === 'bring-forward', canApplyBooleanOperation: operation => operation === 'union',
     canJoinVectorSelection: () => vector, canDeleteAndHealVectorSelection: () => vector, canSplitVectorSelection: () => vector, canSimplifyVectorSelection: () => vector, canOffsetVectorSelection: () => vector,
+    canEditSelection: () => !!selected && !selected.locked, canPlaceMedia: () => true,
     canPasteOverSelection: () => !!selected, canUndoHistory: () => undo, canRedoHistory: () => redo,
     userVisiblePages: () => [{ id: 'first' }, { id: 'last' }], selectedNode: () => selected,
     closeContextMenu: () => calls.push('context'), closeZoomMenu: options => calls.push(['zoom', options]), closePrototypeViewMenu: () => calls.push('prototype'), closeProfileMenu: () => calls.push('profile'), closeSidebarProjectMenu: () => calls.push('project'), closeActiveDesignFlyouts: () => calls.push('flyouts'),
@@ -63,6 +64,173 @@ test('commands execute synchronously; unimplemented menu items preserve explanat
   const h = harness(); h.engine.dispatch({ scope: 'item', action: 'file.save-local-copy', label: 'Save local copy…' });
   h.engine.dispatch({ scope: 'main', action: 'back-to-files', label: 'Back to files' });
   h.engine.dispatch({ scope: 'main', action: 'quick-actions', label: 'Actions…' });
+  h.engine.dispatch({ scope: 'main', action: 'libraries', label: 'Libraries' });
+  h.engine.dispatch({ scope: 'main', action: 'open-desktop', label: 'Open in desktop app' });
   h.engine.dispatch({ scope: 'item', action: '', label: 'New Design' });
-  assert.deepEqual(h.calls, [['run', 'file.save-local-copy'], 'files', ['hint', SIDEBAR_MAIN_MENU_HINTS['quick-actions'], 1600], ['hint', 'New Design is mirrored for parity only right now.', 1600]]);
+  assert.deepEqual(h.calls, [['run', 'file.save-local-copy'], 'files', ['run', 'quick-actions'], ['run', 'view.panel.libraries'], ['hint', SIDEBAR_MAIN_MENU_HINTS['open-desktop'], 1600], ['hint', 'New Design is mirrored for parity only right now.', 1600]]);
+});
+
+test('Text actions resolve eligibility once and guard the live target again before native formatting', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { viewerFunctionSource } = await import('./viewer-function-test-support.mjs');
+  const source = await readFile(new URL('../viewer-app.js', import.meta.url), 'utf8');
+  let checks = 0, writable = true, publicViewer = false;
+  const h = harness(() => { checks++; return canEditSelectedText(); });
+  const state = h.state;
+  const node = { id: 'title', pageId: state.pageId, type: 'TEXT', fontWeight: 400, fontSize: 24 };
+  const local = { id: 'caption', pageId: state.pageId, kind: 'text' };
+  const env = {
+    state, document: { body: { classList: { contains: cls => publicViewer && cls === 'viewer-mode-public-role-viewer' } } },
+    viewerSessionAllowsMutation: () => writable, selectedNode: () => node,
+    localObjectForId: id => id === local.id ? local : null,
+    localObjectEffectivelyLocked: item => !!item.parentLocked, nodeEffectivelyLocked: item => !!item.locked,
+    documentNodeNestedInComponentInstance: item => !!item.originInstanceId,
+    updateSelectedNode: mutate => Object.assign(node, mutate(node)),
+    toggleSelectedLocalTextBoldShortcut: target => target.object === local,
+    openTextLinkEditorCommand: () => true,
+    utils: { clamp: (n, min, max) => Math.min(Math.max(n, min), max) }, roundMetric: n => n,
+  };
+  const declarations = ['canEditSelectedText', 'layerTreeLocalId', 'runSidebarMainItemAction', 'runEditorShortcutCommand',
+    'selectedTextShortcutTarget', 'updateSelectedTextShortcutTarget', 'toggleSelectedTextBold', 'selectedTextBoldToggledRecord',
+    'toggleSelectedTextItalic', 'selectedTextItalicToggledRecord', 'toggleSelectedTextDecoration', 'toggleSelectedTextListStyle',
+    'setSelectedTextHorizontalAlign', 'adjustSelectedTextFontSize', 'adjustSelectedTextFontWeight',
+    'adjustSelectedTextLetterSpacing', 'adjustSelectedTextLineHeight'].map(name => viewerFunctionSource(source, name));
+  const [canEditSelectedText, act] = Function(...Object.keys(env), declarations.join('\n')
+    + '\nreturn [canEditSelectedText, runSidebarMainItemAction];')(...Object.values(env));
+  const { submenus, nestedSubmenus } = h.engine.snapshot();
+  assert.equal(checks, 1);
+  const items = [...submenus.text.items, ...nestedSubmenus['text.alignment'].items, ...nestedSubmenus['text.adjust'].items];
+  const actions = items.filter(item => item.action);
+  assert.equal(actions.length, 19);
+  for (const item of actions) {
+    assert.equal(item.disabled, false);
+    assert.equal(act(item.action), true, item.label);
+    if (item.label === 'Bold') assert.equal(node.fontWeight, 700);
+    if (item.label === 'Italic') assert.equal(node.fontStyle, 'Bold Italic');
+    if (item.label === 'Underline') assert.equal(node.textDecoration, 'UNDERLINE');
+    if (item.label === 'Text align center') assert.equal(node.textAlignHorizontal, 'CENTER');
+    if (item.label === 'Increase font size') assert.equal(node.fontSize, 25);
+  }
+  assert.equal(node.fontSize, 24);
+  assert.equal(items.find(item => item.label === 'Increase indentation').disabled, true);
+  const blocked = () => {
+    assert.equal(h.item('text.toggle-bold').disabled, true);
+    assert.equal(h.item('text.font-size-up').disabled, true);
+    assert.equal(act('text.toggle-bold'), false);
+  };
+  writable = false; blocked(); writable = true;
+  publicViewer = true; blocked(); publicViewer = false;
+  for (const [owner, key, value] of [[state, 'activeToolbarMode', 'handoff'], [state, 'selectedLayerTreeIds', ['a', 'b']],
+    [state, 'localTextEditor', {}], [state, 'vectorEditNodeId', 'path'], [node, 'type', 'FRAME'],
+    [state, 'selectedLayerTreeIds', ['other']], [node, 'pageId', 'other'],
+    [node, 'locked', true], [node, 'originInstanceId', 'component'], [state, 'activeLocalObjectId', 'missing']]) {
+    const before = owner[key]; owner[key] = value; blocked(); owner[key] = before;
+  }
+  state.activeLocalObjectId = local.id;
+  state.selectedLayerTreeIds = ['layer-local:caption'];
+  assert.equal(h.item('text.toggle-bold').disabled, false);
+  assert.equal(act('text.toggle-bold'), true);
+  local.parentId = 'group'; local.parentLocked = true; blocked();
+  local.parentLocked = false; local.kind = 'rectangle'; blocked();
+  assert.equal(node.fontWeight, 700);
+});
+test('Arrange resolves alignment, spacing and tidy once per snapshot and rechecks eligibility on invocation', async () => {
+  const {readFileSync} = await import('node:fs');
+  const {viewerFunctionSource} = await import('./viewer-function-test-support.mjs');
+  const source = readFileSync(new URL('../viewer-app.js', import.meta.url), 'utf8');
+  const nodes = ['a','b','c'].map((id,i)=>({id, x:10*i, y:10, width:5, height:5, pageId:'p', parentId:'p'}));
+  const state = {selectedId:'a', selectedLayerTreeIds:['a'], activeToolbarMode:'design'};
+  const calls = [];
+  let editable = true, reads = 0, menu;
+  const env = {
+    state, document:{body:{classList:{contains:()=>false}}},
+    currentPage:()=>({id:'p',bounds:{w:100,h:100}}), nodeById:new Map(nodes.map(node=>[node.id,node])),
+    localObjectForId:()=>null, localObjectIdFromLayerTreeId:()=>'', layerTreeLocalId:id=>'layer-local:'+id,
+    viewerSessionAllowsMutation:()=>editable, documentNodeSelectableForMove:node=>!node.locked,
+    documentNodeNestedInComponentInstance:()=>false,
+    resolveAutoLayoutChildContext:record=>({isAutoLayoutChild:record.flow===true,isAbsolute:false}),
+    selectedInspectorSelectionModel:()=>({isMulti:state.selectedLayerTreeIds.length>1}),
+    selectedNode:()=>nodes[0], childrenById:new Map([['a',['child']]]),
+    commitSelectedBranchPositionValue:(property,value)=>{calls.push([property,value]);return true;},
+    alignSelectionNodes:(axis,label)=>{calls.push([axis,label]);return true;},
+    distributeSelectedNodes:axis=>{calls.push(['space',axis]);return true;},
+    tidySelectionCommand:()=>{calls.push(['tidy']);return true;},
+  };
+  const names = ['sidebarPositionRootCount','inspectorSelectionEntryOwnsIndependentPosition',
+    'runSidebarMainItemAction','runEditorShortcutCommand','alignSelectedNode','alignedNode'];
+  const api = Function(...Object.keys(env), names.map(name=>viewerFunctionSource(source,name)).join('\n')
+    +'\nreturn {sidebarPositionRootCount,runSidebarMainItemAction};')(...Object.values(env));
+  createSidebarMainMenuUtils({ state, el:{}, SIDEBAR_MAIN_SUBMENUS:{arrange:SIDEBAR_MAIN_SUBMENUS.arrange},
+    SIDEBAR_MAIN_NESTED_SUBMENUS:{}, editorUi:{connectMainMenu:value=>{menu=value;}},
+    runSidebarMainItemAction:api.runSidebarMainItemAction,
+    sidebarPositionRootCount:()=>{reads++;return api.sidebarPositionRootCount();},
+  });
+  const commands = () => menu.snapshot().submenus.arrange.items.filter(row=>row.action && !row.disabled);
+  const single = commands();
+  assert.equal(reads, 1);
+  assert.equal(single.length, 6);
+  menu.dispatch({scope:'item',action:single.find(row=>row.label==='Align right').action});
+  assert.deepEqual(calls, [['x',95]], 'a frame must move its complete branch');
+  state.selectedLayerTreeIds = ['a','b','c'];
+  const multiple = commands();
+  assert.equal(multiple.length, 9);
+  for (const row of multiple) menu.dispatch({scope:'item',action:row.action});
+  assert.deepEqual(calls.slice(1), [
+    ['horizontal','Align Left'],['horizontal','Align H Center'],['horizontal','Align Right'],
+    ['vertical','Align Top'],['vertical','Align V Center'],['vertical','Align Bottom'],
+    ['tidy'],['space','horizontal'],['space','vertical'],
+  ]);
+  nodes[2].locked=true;
+  assert.equal(commands().length, 0);
+  nodes[2].locked=false; nodes[1].flow=true;
+  assert.equal(commands().length, 0);
+  nodes[1].flow=false; nodes[2].parentId='a';
+  assert.equal(commands().length, 0);
+  nodes[2].parentId='p'; state.activeToolbarMode='handoff';
+  assert.equal(commands().length, 0);
+  state.activeToolbarMode='design'; editable=false;
+  for (const row of multiple) menu.dispatch({scope:'item',action:row.action});
+  assert.equal(calls.length, 10, 'permission loss between opening the menu and choosing an action blocks all writes');
+});
+
+test('Edit distinguishes read-only copies from changes and document-only picker targets', () => {
+  const h = harness();
+  assert.equal(h.item('shape.image').disabled, false);
+  assert.equal(h.item('selection.duplicate').disabled, true);
+  h.select({ id: 'a', locked: true });
+  assert.equal(h.item('selection.delete').disabled, true);
+  assert.equal(h.item('clipboard.copy-as-svg').disabled, false);
+  h.select({ id: 'a' });
+  assert.equal(h.item('selection.duplicate').disabled, false);
+  assert.equal(h.item('tool.pick-color').disabled, false);
+  h.state.activeLocalObjectId = 'path';
+  assert.equal(h.item('tool.pick-color').disabled, true);
+  assert.equal(h.item('copy-as-code-css').disabled, true);
+});
+
+test('finishing an eyedropper pick cannot edit another layer or bypass a changed lock', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { viewerFunctionSource } = await import('./viewer-function-test-support.mjs');
+  const source = readFileSync(new URL('../viewer-app.js', import.meta.url), 'utf8');
+  for (const outcome of ['commit', 'selection', 'locked', 'readonly', 'handoff', 'local']) {
+    let finish, selected = { id: 'a' }, writable = true;
+    const writes = [], state = {};
+    const env = {
+      state, inspectorPositionEpoch: 0,
+      window: { EyeDropper: class { open() { return new Promise(resolve => { finish = resolve; }); } } },
+      selectedNode: () => selected, viewerSessionAllowsMutation: () => writable,
+      nodeEffectivelyLocked: node => !!node.locked, defaultPaintForType: type => ({ type }),
+      updateSelectedNode: mutate => writes.push(mutate(selected).fill),
+    };
+    const pick = Function(...Object.keys(env), 'return (' + viewerFunctionSource(source, 'activatePickColorShortcutCommand') + ')')(...Object.values(env));
+    assert.equal(pick(), true);
+    if (outcome === 'selection') selected = { id: 'b' };
+    if (outcome === 'local') state.activeLocalObjectId = 'c';
+    if (outcome === 'locked') selected.locked = true;
+    if (outcome === 'readonly') writable = false;
+    if (outcome === 'handoff') state.activeToolbarMode = 'handoff';
+    finish({ sRGBHex: '#123ABC' });
+    await Promise.resolve();
+    assert.deepEqual(writes, outcome === 'commit' ? ['#123ABC'] : [], outcome);
+  }
 });

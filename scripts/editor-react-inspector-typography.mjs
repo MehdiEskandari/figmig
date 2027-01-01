@@ -170,9 +170,16 @@ export async function checkInspectorTypography({ page, checks, shot: capture, em
       value => value.get('typography-a').lineHeightUnit === 'PERCENT' && value.get('typography-a').lineHeightPercent === 125);
     await roundTrip('typography-auto-line-height', async () => { await field('lineHeight').fill('Auto'); await field('lineHeight').press('Enter'); },
       value => value.get('typography-a').lineHeightUnit === 'AUTO');
-    await roundTrip('typography-negative-tracking', async () => { await field('letterSpacing').fill('-2px'); await field('letterSpacing').press('Escape'); },
+    const beforeEscape = await records(), historyBeforeEscape = await historyCount();
+    await field('letterSpacing').fill('-2px');
+    await field('letterSpacing').press('Escape');
+    await settle();
+    assert.equal(await field('letterSpacing').evaluate(input => input === document.activeElement), false);
+    await eventually(records, value => isDeepStrictEqual(value, beforeEscape), 'Escape restores tracking before blur');
+    assert.equal(await historyCount(), historyBeforeEscape);
+    await roundTrip('typography-negative-tracking', async () => { await field('letterSpacing').fill('-2px'); await field('letterSpacing').press('Enter'); },
       value => value.get('typography-a').letterSpacing === -2 && value.get('typography-a').letterSpacingUnit === 'PIXELS');
-    checks.push('Percent, Auto and negative pixel metrics preserve authored units; Escape commits the accepted preview');
+    checks.push('Percent, Auto and negative pixel metrics preserve authored units; Escape cancels without adding history');
     const beforeInvalid = await records(); await field('fontSize').fill('20garbage');
     assert.equal(await field('fontSize').getAttribute('aria-invalid'), 'true'); await field('fontSize').press('Enter'); await settle();
     assert.ok(isDeepStrictEqual(await records(), beforeInvalid)); checks.push('An invalid expression cannot write a document record');

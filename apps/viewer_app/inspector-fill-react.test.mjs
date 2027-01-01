@@ -186,3 +186,26 @@ test('autocomplete row ARIA opens on focus and closes with its catalog without s
 test('scrub fraction is never rendered as a percent text draft',()=>{
  const h=fixture(),token=h.connect(),id=h.state().begin(token,target(),'opacity',7);assert.equal(api.inspectorFillRowUi(h.state())[0].opacityDraft,undefined);h.state().previewScrub(token,id,.71);assert.equal(h.state().snapshot.rows.find(r=>r.sourceIndex===0).opacity.label,'71');assert.equal(api.inspectorFillRowUi(h.state())[0].opacityDraft,undefined);
 });
+
+test('fill opacity accepts the final unlocked release segment, with no new pointer lock request', () => {
+  const h = domFixture(), handle = h.rows[0].scrub;
+  let requests = 0;
+  handle.requestPointerLock = () => requests++;
+  h.cb.scrub(target(), h.event(handle));
+  h.win.emit('pointerup', { clientX: 104, clientY: 230 });
+  assert.equal(h.record().fills[0].opacity, .4567 + 4 * 4 * .004);
+  assert.equal(requests, 0);
+  assert.equal(h.calls.filter(c => c[0] === 'finish').length, 1);
+  h.dispose();
+});
+
+test('release over a different fill row supersedes the last drag preview', () => {
+  const h = domFixture(), handle = h.rows[0].grabber;
+  const before = h.record().fills.map(p => p.color);
+  h.cb.reorder(target(), h.event(handle, { clientY: 280 }));
+  h.win.emit('pointermove', { clientY: 199 });
+  assert.equal(h.state().reorder.over, 2);
+  h.win.emit('pointerup', { clientY: 236 });
+  assert.deepEqual(h.record().fills.map(p => p.color), [before[1], before[0], before[2]]);
+  h.dispose();
+});

@@ -8,6 +8,7 @@ export function createSidebarMainMenuUtils({
   SIDEBAR_MAIN_MENU_HINTS = {},
   SIDEBAR_MAIN_MENU_READONLY_HINT = 'This mirrored menu is read-only in the local viewer for now.',
   canArrangeSelectionMode,
+  sidebarPositionRootCount,
   canApplyBooleanOperation,
   canJoinVectorSelection,
   canDeleteAndHealVectorSelection,
@@ -15,6 +16,9 @@ export function createSidebarMainMenuUtils({
   canSimplifyVectorSelection,
   canOffsetVectorSelection,
   canPasteOverSelection,
+  canEditSelection,
+  canEditSelectedText,
+  canPlaceMedia,
   canUndoHistory,
   canRedoHistory,
   userVisiblePages,
@@ -33,6 +37,12 @@ export function createSidebarMainMenuUtils({
   if (!editorUi) throw new Error('Editor interface could not load. Refresh the page.');
   function sidebarMainMenuActionCheckedState(action) {
     switch (action) {
+      case 'view.toggle-layout-guides':
+        return !!state.showLayoutGuides;
+      case 'view.toggle-multiplayer-cursors':
+        return !!state.showMultiplayerCursors;
+      case 'view.panel.toggle-variables':
+        return !!state.variablesManagerOpen;
       case 'view.toggle-pixel-grid':
         return !!state.showPixelGrid;
       case 'view.toggle-rulers':
@@ -66,12 +76,23 @@ export function createSidebarMainMenuUtils({
     }
   }
 
-  function sidebarMainMenuActionDisabledState(action) {
+  function sidebarMainMenuActionDisabledState(action, positionRoots) {
     switch (action) {
       case 'history.undo':
         return typeof canUndoHistory !== 'function' || !canUndoHistory();
       case 'history.redo':
         return typeof canRedoHistory !== 'function' || !canRedoHistory();
+      case 'selection.align-left':
+      case 'selection.align-h-center':
+      case 'selection.align-right':
+      case 'selection.align-top':
+      case 'selection.align-v-center':
+      case 'selection.align-bottom':
+        return positionRoots < 1;
+      case 'layout.distribute-horizontal':
+      case 'layout.distribute-vertical':
+      case 'layout.tidy':
+        return positionRoots < 3;
       case 'arrange.bring-forward':
         return !canArrangeSelectionMode('bring-forward');
       case 'arrange.send-backward':
@@ -96,6 +117,23 @@ export function createSidebarMainMenuUtils({
         return typeof canSimplifyVectorSelection !== 'function' || !canSimplifyVectorSelection();
       case 'vector.offset':
         return typeof canOffsetVectorSelection !== 'function' || !canOffsetVectorSelection();
+      case 'shape.image':
+        return !canPlaceMedia?.();
+      case 'tool.pick-color':
+        return !!state.activeLocalObjectId || !canEditSelection?.();
+      case 'selection.duplicate':
+      case 'selection.delete':
+      case 'selection.paste-properties':
+        return !canEditSelection?.();
+      case 'copy-as-code-css':
+      case 'copy-as-code-css-all':
+      case 'selection.select-matching':
+        return !selectedNode() || !!state.activeLocalObjectId;
+      case 'selection.deselect':
+      case 'selection.copy-properties':
+      case 'clipboard.copy-as-svg':
+      case 'clipboard.copy-as-png':
+        return !selectedNode() && !state.activeLocalObjectId;
       case 'clipboard.paste-over-selection':
         return typeof canPasteOverSelection !== 'function' || !canPasteOverSelection();
       case 'view.zoom-selection':
@@ -115,7 +153,7 @@ export function createSidebarMainMenuUtils({
     }
   }
 
-  function resolvedSidebarMainMenuItem(item) {
+  function resolvedSidebarMainMenuItem(item, textEditable, positionRoots) {
     if (!item || item === 'separator') {
       return item;
     }
@@ -124,26 +162,32 @@ export function createSidebarMainMenuUtils({
     if (typeof checked === 'boolean') {
       resolved.checked = checked;
     }
-    const disabled = resolved.action ? sidebarMainMenuActionDisabledState(resolved.action) : null;
+    const disabled = resolved.action?.startsWith('text.')
+      ? !textEditable
+      : resolved.action ? sidebarMainMenuActionDisabledState(resolved.action, positionRoots) : null;
     if (typeof disabled === 'boolean') {
       resolved.disabled = disabled;
     }
     return resolved;
   }
 
-  function resolvedMenus(source) {
+  function resolvedMenus(source, textEditable, positionRoots) {
     return Object.fromEntries(Object.entries(source).map(([key, config]) => [key, {
       label: config.label,
       width: config.width,
-      items: config.items.map(resolvedSidebarMainMenuItem),
+      items: config.items.map(item => resolvedSidebarMainMenuItem(item, textEditable, positionRoots)),
     }]));
   }
 
   editorUi.connectMainMenu({
-    snapshot: () => ({
-      submenus: resolvedMenus(SIDEBAR_MAIN_SUBMENUS),
-      nestedSubmenus: resolvedMenus(SIDEBAR_MAIN_NESTED_SUBMENUS),
-    }),
+    snapshot() {
+      const textEditable = canEditSelectedText?.() === true;
+      const positionRoots = sidebarPositionRootCount?.() ?? 0;
+      return {
+        submenus: resolvedMenus(SIDEBAR_MAIN_SUBMENUS, textEditable, positionRoots),
+        nestedSubmenus: resolvedMenus(SIDEBAR_MAIN_NESTED_SUBMENUS, textEditable, positionRoots),
+      };
+    },
     resolveAnchor(preferred) {
       const triggers = {
         'left-rail': el.sidebarLeftRailMainMenuTrigger,
@@ -163,6 +207,8 @@ export function createSidebarMainMenuUtils({
     dispatch({ scope, action, label }) {
       if (scope === 'main') {
         if (action === 'back-to-files') navigateToFiles();
+        else if (action === 'quick-actions') runSidebarMainItemAction('quick-actions');
+        else if (action === 'libraries') runSidebarMainItemAction('view.panel.libraries');
         else flashToolHint(SIDEBAR_MAIN_MENU_HINTS[action] || SIDEBAR_MAIN_MENU_READONLY_HINT, 1600);
       } else if (action) runSidebarMainItemAction(action);
       else flashToolHint(`${label} is mirrored for parity only right now.`, 1600);

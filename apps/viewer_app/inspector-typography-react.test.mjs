@@ -17,6 +17,8 @@ import { readTypographyStyleCatalog } from './viewer-app/inspector-typography-st
 
 const { outputFiles } = await build({ stdin: { contents: `
 export * from './src/features/inspector-typography/store';
+export * from './src/features/inspector-typography/pointer-gesture';
+export * from './src/components/atoms/InspectorTypographyField';
 export * from './src/components/organisms/InspectorTypographySection';
 export * from './src/components/atoms/InspectorTypographySettingField';
 export {createElement} from 'react';export {renderToStaticMarkup} from 'react-dom/server';`,
@@ -669,4 +671,80 @@ test('metric record ownership is acknowledged before a synchronous native public
   assert.equal(transaction.preview(token, 'Auto', operation), true); assert.equal(publishing, 1);
   record = { id: 'a', lineHeight: 40 }; version++; assert.equal(transaction.preview(token, '125%', operation), false);
   assert.equal(record.lineHeight, 40); assert.equal(terminals.length, 1); assert.equal(terminals[0].rollback, false); transaction.dispose();
+});
+
+test('returning a tracking scrub to its origin resets the value, including units, without repeating a preview', () => {
+  const h = harness();
+  try {
+    h.state().beginScrub('letterSpacing', 4, 20);
+    for (const x of [22, 27, 21, 20, 20]) h.state().moveScrub(4, x);
+    h.state().finishScrub(4);
+    assert.deepEqual(h.calls.filter(c => c[0] === 'preview').map(c => c[2]), ['7%', '1%', '0%']);
+  } finally { h.dispose(); }
+});
+
+test('typography release belongs to the originating store, retires the listener and never mutates its sibling', () => {
+  const dialog = harness(), panel = harness(), view = new EventTarget();
+  const emit = (type, x, id = 4) => view.dispatchEvent(Object.assign(new Event(type), { pointerId: id, clientX: x }));
+  try {
+    panel.state().beginEdit('fontSize');
+    dialog.state().beginScrub('lineHeight', 4, 20);
+    ui.installTypographyScrub(dialog.store, view);
+    emit('pointermove', 28);
+    emit('pointerup', 32, 99);
+    emit('pointerup', 30);
+    assert.deepEqual(dialog.calls.filter(c => c[0] === 'preview').map(c => c[2]), ['32px', '34px']);
+    assert.equal(dialog.calls.at(-1)[2], 'commit');
+    assert.deepEqual(panel.calls.map(c => c[0]), ['begin']);
+    dialog.state().beginScrub('letterSpacing', 4, 20);
+    emit('pointerup', 38);
+    assert.ok(dialog.state().scrub, 'a stale listener must not finish another gesture');
+    ui.installTypographyScrub(dialog.store, view);
+    emit('pointermove', 24);
+    view.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
+    emit('pointerup', 41);
+    assert.deepEqual(dialog.calls.filter(c => c[0] === 'finish').map(c => c[2]), ['commit', 'cancel']);
+  } finally { panel.dispose(); dialog.dispose(); }
+});
+
+test('font metric Escape cancels before blur, Enter commits and late events leave the next field untouched', () => {
+  const h = harness({ store: ui.inspectorTypographyStore });
+  const initial = h.store.getInitialState;
+  h.store.getInitialState = h.store.getState;
+  const input = property => {
+    let props;
+    function Capture() {
+      const field = ui.InspectorTypographyField({ field: fields()[property] });
+      props = field.props.children.find(child => child.type === 'div').props.children.find(child => child?.type === 'input').props;
+      return null;
+    }
+    ui.renderToStaticMarkup(ui.createElement(Capture));
+    return props;
+  };
+  try {
+    const size = input('fontSize'), spacing = input('letterSpacing');
+    const actions = [];
+    const key = name => ({ key: name, nativeEvent: {}, stopPropagation() {}, preventDefault() {},
+      currentTarget: { blur() { actions.push('blur'); size.onBlur(); }, select() { actions.push('select'); } } });
+    size.onFocus();
+    size.onChange({ currentTarget: { value: '22' } });
+    size.onKeyDown(key('Escape'));
+    size.onFocus();
+    size.onChange({ currentTarget: { value: '28' } });
+    size.onKeyDown(key('Enter'));
+    assert.deepEqual(actions, ['blur', 'select']);
+    assert.deepEqual(h.calls.filter(c => c[0] === 'finish').map(c => c[2]), ['cancel', 'commit']);
+    spacing.onFocus();
+    size.onCompositionEnd({ currentTarget: { value: '40' } });
+    size.onBlur();
+    assert.equal(h.state().edit?.draft, '0%');
+    const calls = h.calls.length;
+    h.scope.selectionKey = 'another';
+    h.state().publish();
+    h.state().beginEdit('fontSize');
+    size.onCompositionEnd({ currentTarget: { value: '80' } });
+    size.onBlur();
+    assert.equal(h.state().edit?.draft, '16');
+    assert.equal(h.calls.length, calls + 2);
+  } finally { h.store.getInitialState = initial; h.dispose(); }
 });

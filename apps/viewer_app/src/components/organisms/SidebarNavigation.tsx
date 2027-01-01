@@ -3,6 +3,7 @@ import { useStore } from 'zustand';
 import { sidebarStore as store } from '../../features/sidebar/store';
 import { sidebarPassesGlobalShortcut, sidebarVisibility } from '../../features/sidebar/policy';
 import type { SidebarMode } from '../../features/sidebar/types';
+import { SidebarTools } from '../molecules/SidebarTools';
 import { SidebarIcon } from '../atoms/SidebarIcon';
 function navigationKey(event: KeyboardEvent, modes: readonly SidebarMode[], mode: SidebarMode) {
   if (sidebarPassesGlobalShortcut(event.nativeEvent)) return;
@@ -23,7 +24,7 @@ export function SidebarRailActions() {
       onKeyDown={event => navigationKey(event, modes, mode)} onClick={event => { store.getState().setRoute(mode); }}>
       <span className="sidebar-left-rail-icon-shell" aria-hidden="true"><SidebarIcon name={mode} /></span><span className="sidebar-left-rail-label" aria-hidden="true">{mode[0]!.toUpperCase() + mode.slice(1)}</span>
     </button>)}
-    <button className="sidebar-left-rail-button" type="button" aria-label="Tools" title="Tools"><span className="sidebar-left-rail-icon-shell" aria-hidden="true"><SidebarIcon name="tools" /></span><span className="sidebar-left-rail-label" aria-hidden="true">Tools</span></button>
+    <SidebarTools key={JSON.stringify([snapshot.scopeKey, snapshot.activePageId, ui.mode, snapshot.minimized])} />
     <div className="sidebar-left-rail-separator" role="separator" />
     <button className={`sidebar-left-rail-button sidebar-left-rail-button--variables${snapshot.variablesOpen ? ' is-open' : ''}`} id="sidebar-left-rail-variables-trigger" type="button" aria-label="Variables" title="Variables" aria-haspopup="dialog" aria-expanded={snapshot.variablesOpen} aria-pressed={snapshot.variablesOpen} aria-controls="design-flyout-root" onClick={event => { void store.getState().run({ type: 'toggle-variables' }); }}>
       <span className="sidebar-left-rail-icon-shell" aria-hidden="true"><SidebarIcon name="variables" /></span><span className="sidebar-left-rail-label" aria-hidden="true">Variables</span>

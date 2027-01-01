@@ -11,7 +11,12 @@ export function MainMenuItem({ item, level, index, focused, child, expanded, onH
     data-sidebar-main-index={index} data-sidebar-main-menu-action={root ? item.action : undefined} data-sidebar-main-open={root ? expanded : undefined}
     data-sidebar-main-submenu-label={!root ? item.label : undefined} data-sidebar-main-child-menu={!root ? item.childMenu : undefined} data-sidebar-main-item-action={!root ? item.action : undefined}
     data-fpl-selected={!root && child ? expanded : undefined} data-fpl-nested-selection={!root && child ? false : undefined} data-sidebar-main-submenu-trigger={!root && child ? true : undefined}
-    onMouseMove={onHover} onFocus={onFocus} onClick={onSelect}>
+    onMouseMove={onHover} onFocus={onFocus} onClick={event => {
+      // The toolbar's document click listener must not dismiss a dialog
+      // opened by this very click.
+      if (root && item.action === 'quick-actions') event.stopPropagation();
+      onSelect();
+    }}>
     {root ? <span className="menu__itemText__qcxtq sidebar-main-menu__itemFrame">
       <span className="sidebar-main-menu__iconSlot" aria-hidden="true">{item.action === 'quick-actions' && <svg width="24" height="24" fill="none" viewBox="0 0 24 24"><path fill="currentColor" d="M11.5 6a5.5 5.5 0 0 1 4.226 9.019l2.127 2.127a.5.5 0 1 1-.707.707l-2.127-2.127A5.5 5.5 0 1 1 11.5 6m0 1a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9" /></svg>}</span>
       <span className="sidebar-main-menu__label">{item.label}</span>

@@ -94,6 +94,17 @@ export function textOnPathData(node) {
   return '';
 }
 
+// SVG anchors the middle/end of a run at startOffset. Leaving it at
+// zero clips half or all of an aligned label. Use the same fraction in the
+// live editor, the saved SVG and the drag handle, until the user positions it.
+export function textPathAnchorOffset(node, totalLength) {
+  const offset = Number(node.textPathStartOffset) || 0;
+  if (offset !== 0 || node.textPathStartManual === true) return offset;
+  const alignment = String(node.textAlignHorizontal || '').trim().toUpperCase();
+  const fraction = alignment === 'CENTER' ? 0.5 : alignment === 'RIGHT' ? 1 : 0;
+  return totalLength == null ? `${fraction * 100}%` : fraction * totalLength;
+}
+
 export function textPathBaselineOffset(node) {
   const alignment = String(node?.textAlignVertical || 'TOP').trim().toUpperCase();
   if (alignment === 'BOTTOM') {

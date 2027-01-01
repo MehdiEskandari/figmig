@@ -13,29 +13,11 @@ import { InspectorTypographyStyles } from '../molecules/InspectorTypographyStyle
 export function InspectorTypographySection() {
   const snapshot = useStore(inspectorTypographyStore, state => state.snapshot),
     scope = useStore(inspectorTypographyStore, state => state.scope),
-    scrub = useStore(inspectorTypographyStore, state => state.scrub),
     fonts = useStore(inspectorTypographyStore, state => state.fonts),
     variables = useStore(inspectorTypographyStore, state => state.variables),
     styles = useStore(inspectorTypographyStore, state => state.styles),
     settingsMenu = useStore(inspectorTypographyStore, state => state.settings);
   useEffect(() => () => inspectorTypographyStore.getState().cancelInteractions(), []);
-  useEffect(() => {
-    if (!scrub) return;
-    const move = (event: PointerEvent) => {
-      if (inspectorTypographyStore.getState().moveScrub(event.pointerId, event.clientX, event.shiftKey, event.altKey)) event.preventDefault();
-    };
-    const end = (event: PointerEvent) => inspectorTypographyStore.getState().finishScrub(event.pointerId, event.type === 'pointercancel');
-    const blur = () => inspectorTypographyStore.getState().finishScrub(undefined, true);
-    const key = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && inspectorTypographyStore.getState().finishScrub(undefined, true)) {
-        event.preventDefault(); event.stopImmediatePropagation();
-      }
-    };
-    window.addEventListener('pointermove', move, { passive: false }); window.addEventListener('pointerup', end);
-    window.addEventListener('pointercancel', end); window.addEventListener('blur', blur); window.addEventListener('keydown', key, true);
-    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end);
-      window.removeEventListener('pointercancel', end); window.removeEventListener('blur', blur); window.removeEventListener('keydown', key, true); };
-  }, [scrub]);
   const presentation = snapshot?.presentation;
   if (!presentation || !scope?.available) return null;
   const enabled = scope.editable, mixed = presentation.variant === 'mixed', style = presentation.variant === 'single' ? presentation.style : null;

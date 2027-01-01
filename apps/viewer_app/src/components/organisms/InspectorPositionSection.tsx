@@ -60,10 +60,20 @@ export function InspectorPositionSection() {
         if (inspectorPositionStore.getState().scrub?.active) lock?.request();
       }
     };
-    const end = (event: PointerEvent) =>
-      inspectorPositionStore
-        .getState()
-        .finishScrub(event.pointerId, event.type === 'pointercancel');
+    const end = (event: PointerEvent) => {
+      const state = inspectorPositionStore.getState();
+      if (state.scrub?.sequence !== scrub.sequence || scrub.pointerId !== event.pointerId) return;
+      // The final movement may only arrive on pointerup. Locked coordinates
+      // stay at the grab point and are not another movement sample.
+      if (event.type === 'pointerup' && (!radiusTarget || document.pointerLockElement !== radiusTarget)
+        && state.scrub.x !== event.clientX) {
+        state.moveScrub(event.pointerId, event.clientX, event.clientY, event);
+      }
+      const current = inspectorPositionStore.getState();
+      if (current.scrub?.sequence === scrub.sequence) {
+        current.finishScrub(event.pointerId, event.type === 'pointercancel');
+      }
+    };
     const cancel = () => {
       const state = inspectorPositionStore.getState();
       if (state.scrub?.sequence === scrub.sequence) state.finishScrub(scrub.pointerId, true);

@@ -540,3 +540,17 @@ test('historical native activation threshold remains horizontal and subthreshold
   }
   assert.deepEqual(native.values, [6.5]);h.get().finishScrub(7, true);assert.equal(h.history.length, 0);
 });
+
+test('opacity uses the last unlocked segment exactly once, with no pointer lock request on release', () => {
+  const h = harness();
+  h.get().beginScrub('opacity', 7, 100, 100);
+  const dom = domHarness(h);
+  let requests = 0;
+  dom.target.requestPointerLock = () => requests++;
+  api.installAppearanceScrub(dom);
+  dom.window.emit('pointerup', { clientX: 96 });
+  assert.equal(h.node().opacity, 0.92);
+  assert.equal(requests, 0);
+  assert.equal(h.history.length, 1);
+  assert.equal(dom.window.count(), 0);
+});

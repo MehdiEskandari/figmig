@@ -3,10 +3,17 @@
 export function createSidebarFindSearch({userVisiblePages,currentPage,buildLayerTreeForPage,filterNode,nodeKind,layerIconKey}) {
   return query=>{
     const needle=String(query||'').trim().toLowerCase();if(!needle)return [];
-    const pages=userVisiblePages().filter(page=>String(page?.name||'').toLowerCase().includes(needle)).slice(0,8);
+    const pages=userVisiblePages().filter(page=>String(page?.name||'').toLowerCase().includes(needle));
     const tree=buildLayerTreeForPage(currentPage());
-    const layers=[...tree.byId.values()].filter(node=>filterNode(node,needle)).slice(0,24);
-    return [...pages.map(page=>({kind:'page',id:page.id,label:page.name||'Page',detail:'Page',iconKey:'frame'})),...layers.map(node=>({kind:'layer',id:node.id,label:node.name||nodeKind(node)||'Layer',detail:nodeKind(node)||'Layer',iconKey:layerIconKey(node)}))];
+    // The panel renders a window of matches. Truncating the search here
+    // would make later rows unreachable by keyboard and pagination.
+    const results = pages.map(page => ({kind:'page',id:page.id,label:page.name||'Page',detail:'Page',iconKey:'frame'}));
+    for (const node of tree.byId.values()) {
+      if (!filterNode(node, needle)) continue;
+      const kind = nodeKind(node);
+      results.push({kind:'layer',id:node.id,label:node.name||kind||'Layer',detail:kind||'Layer',iconKey:layerIconKey(node)});
+    }
+    return results;
   };
 }
 export function createSidebarFindReactAdapter({getContext,search,enterContext,syncChrome,userVisiblePages,currentPage,buildLayerTreeForPage,switchToPage,navigateLayerTreeSelection,flashToolHint,editorUi=globalThis.window?.FigmigEditorUI}) {

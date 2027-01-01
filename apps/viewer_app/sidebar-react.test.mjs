@@ -186,3 +186,50 @@ test('opening Find retires pointer/rename state and delegates focus without shar
   const h = harness(); h.state().patchUi({ query: 'layer filter' }); h.state().beginRename('a'); h.state().beginResize('width', 1, 100); h.state().moveResize(1, 140); h.state().openFind(null);
   assert.equal(h.snapshot.width.value, 298); assert.equal(h.state().rename, null); assert.equal(h.state().resize, null); assert.equal(h.state().ui.query, 'layer filter'); assert.equal(h.calls.at(-1).type, 'find');
 });
+test('page hover avoids layout and snapshots, quick release can start and finish a reorder in one event', () => {
+  const h = harness();
+  const snapshot = h.engine.snapshot;
+  let reads = 0, layouts = 0;
+  h.engine.snapshot = () => { reads++; return snapshot(); };
+  const measure = () => { layouts++; return rows; };
+  for (let y = 0; y < 150; y++) {
+    assert.equal(h.state().moveReorder(1, 10, y, measure), false);
+    assert.equal(h.state().moveResize(1, y), false);
+  }
+  assert.equal(reads, 0);
+  assert.equal(layouts, 0);
+  h.state().beginReorder('a', 1, 10, 10);
+  h.state().moveReorder(2, 10, 85, measure);
+  h.state().moveReorder(1, 10, 12, measure);
+  assert.equal(layouts, 0);
+  h.state().moveReorder(1, 10, 85, measure);
+  assert.equal(layouts, 1);
+  const preview = h.state().reorder;
+  h.state().moveReorder(1, 10, 86, measure);
+  assert.equal(h.state().reorder, preview);
+  assert.equal(h.state().finishReorder(1), true);
+  assert.deepEqual(h.calls, [{ type: 'reorder-page', pageId: 'a', targetIndex: 2 }]);
+});
+test('releasing over the original page suppresses the click without creating an empty edit', () => {
+  const h = harness();
+  h.state().beginReorder('b', 1, 10, 40);
+  h.state().moveReorder(1, 10, 90, rows);
+  h.state().moveReorder(1, 10, 40, rows);
+  assert.equal(h.state().finishReorder(1), true);
+  assert.equal(h.state().consumeClick('b'), true);
+  assert.deepEqual(h.calls, []);
+});
+test('sidebar sizes use the final pointer coordinate even with no move, while Escape always rolls back', () => {
+  const h = harness();
+  h.state().beginResize('width', 1, 100);
+  h.state().finishResize(1, false, 172);
+  assert.equal(h.snapshot.width.value, 370);
+  h.state().beginResize('pages', 2, 100);
+  h.state().moveResize(2, 120);
+  h.state().finishResize(2, false, 190);
+  assert.equal(h.snapshot.pagesHeight.value, 270);
+  h.state().beginResize('pages', 3, 100);
+  h.state().finishResize(3, true, 200);
+  assert.equal(h.snapshot.pagesHeight.value, 270);
+  assert.deepEqual(h.sizes.map(size => size.phase), ['commit','preview','commit','cancel']);
+});

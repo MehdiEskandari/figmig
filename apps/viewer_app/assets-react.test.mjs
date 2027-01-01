@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 import { createAssetsReactAdapter } from './viewer-app/assets-react-adapter.js';
-const {outputFiles}=await build({stdin:{contents:"export * from './src/features/assets/store'; export * from './src/features/assets/policy'; export {AssetsPanel} from './src/components/organisms/AssetsPanel'; export {AssetsIcon} from './src/components/atoms/AssetsIcon'; export {createElement} from 'react'; export {renderToStaticMarkup} from 'react-dom/server';",resolveDir:fileURLToPath(new URL('.',import.meta.url))},bundle:true,write:false,platform:'node',format:'esm',jsx:'automatic',banner:{js:`import {createRequire} from 'node:module';const require=createRequire(${JSON.stringify(fileURLToPath(import.meta.url))});`}});
-const {createAssetsStore,assetsStore,handleAssetResultKeydown,scheduleAssetsDetailsDragPassthrough,isolateAssetsButtonActivation,componentNavigation,componentKeyboardAction,trapAssetsDialogTab,AssetsPanel,createElement,renderToStaticMarkup}=await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+const {outputFiles}=await build({stdin:{contents:"export * from './src/features/assets/store'; export * from './src/features/assets/policy'; export {AssetsPanel,connectAssetDropSurface} from './src/components/organisms/AssetsPanel'; export {AssetsIcon} from './src/components/atoms/AssetsIcon'; export {createElement} from 'react'; export {renderToStaticMarkup} from 'react-dom/server';",resolveDir:fileURLToPath(new URL('.',import.meta.url))},bundle:true,write:false,platform:'node',format:'esm',jsx:'automatic',banner:{js:`import {createRequire} from 'node:module';const require=createRequire(${JSON.stringify(fileURLToPath(import.meta.url))});`}});
+const {createAssetsStore,assetsStore,handleAssetResultKeydown,scheduleAssetsDetailsDragPassthrough,isolateAssetsButtonActivation,componentNavigation,componentKeyboardAction,trapAssetsDialogTab,AssetsPanel,connectAssetDropSurface,createElement,renderToStaticMarkup}=await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
 const item=(id='family',patch={})=>({id,kind:'set',name:'Button',pageName:'Source',entryVersion:`entry:${id}`,sourceId:'default',sourceVersion:'source:default',canInsert:true,variantCount:2,properties:['State','Size'],...patch});
 const row=(id,patch={})=>({...item(id,patch),parentSetId:'',expanded:false,summary:'Summary',chips:['State'],...patch});
 function harness(store=createAssetsStore()) {
@@ -163,4 +163,31 @@ test('details backdrop passthrough waits for native drag initialization and canc
  let cancel=scheduleAssetsDetailsDragPassthrough(1,actions);assert.equal(activated.length,0);run();assert.equal(activated.length,0);run();assert.deepEqual(activated,[1]);cancel();
  current=2;cancel=scheduleAssetsDetailsDragPassthrough(2,actions);run();const stale=[...frames.values()][0];cancel();current=3;stale();assert.deepEqual(activated,[1]);assert.equal(frames.size,0);
  cancel=scheduleAssetsDetailsDragPassthrough(3,actions);current=null;run();assert.equal(frames.size,0);assert.deepEqual(activated,[1]);cancel();
+});
+test('a fast asset drop immediately after dragenter uses the release point and rejects unowned drags', () => {
+  const h = harness();
+  const events = new Map();
+  const target = {
+    addEventListener(type, fn) { events.set(type, fn); },
+    removeEventListener(type, fn) { if (events.get(type) === fn) events.delete(type); },
+  };
+  const detach = connectAssetDropSurface({ ...target, ownerDocument: target, classList: { remove() {} } }, h.state);
+  let accepted = false;
+  const event = {
+    clientX: 300, clientY: 210, dataTransfer: { dropEffect: 'none', getData: () => 'default' },
+    preventDefault() { accepted = true; }, stopPropagation() {},
+  };
+  events.get('dragenter')(event);
+  assert.equal(accepted, false);
+  const session = h.state().startDrag(item());
+  events.get('dragenter')(event);
+  assert.equal(accepted, true);
+  assert.equal(event.dataTransfer.dropEffect, 'copy');
+  assert.equal(commands(h).length, 0);
+  events.get('drop')({ ...event, clientX: 320 });
+  assert.equal(h.state().endDrag(session, true), false);
+  assert.equal(commands(h).length, 1);
+  assert.deepEqual(commands(h)[0][1].point, { x: 320, y: 210 });
+  detach();
+  assert.equal(events.size, 0);
 });

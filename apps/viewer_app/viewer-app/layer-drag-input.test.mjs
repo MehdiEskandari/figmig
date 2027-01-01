@@ -158,3 +158,25 @@ test('a document drag cannot replay a queued local preview even when the mouse p
     shiftKey: true, ctrlKey: true, altKey: true, metaKey: false });
   t.release();
 });
+
+test('pan flushes the last camera sample on release without rebuilding the document', () => {
+  for (const type of ['pointerup', 'pointercancel']) {
+    const calls = [];
+    const state = { dragging: { pointerId: 1 } };
+    const env = {
+      state, stopInteractionEdgeAutoPan() {},
+      viewportPanQueue: { flush: () => calls.push('flush') },
+      moveViewportPan: e => calls.push(e.clientX),
+      el: { viewport: { classList: { remove: value => calls.push(value) } } },
+      renderCanvas: () => assert.fail('camera changes already schedule the settled raster'),
+      cancelMoveMarquee() {}, finishMoveMarquee() {},
+    };
+    const endDrag = Function(...Object.keys(env), 'return (' + viewerFunctionSource(source, 'endDrag') + ')')(...Object.values(env));
+    endDrag(sample(72, { type, pointerId: 2 }));
+    assert.ok(state.dragging);
+    assert.deepEqual(calls, []);
+    endDrag(sample(81, { type }));
+    assert.equal(state.dragging, null);
+    assert.deepEqual(calls, type === 'pointerup' ? [81, 'flush', 'is-dragging'] : ['flush', 'is-dragging']);
+  }
+});

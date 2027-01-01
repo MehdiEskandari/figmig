@@ -21,7 +21,9 @@ test('left navigation rail uses the Figmig mark and preserves the tool icons and
   for (const path of expectedPaths) assert.ok(iconSource.includes(path));
   assert.match(iconSource, /d=\{paths\[name\]\}/);
   assert.match(navigationSource, /<SidebarIcon name=\{mode\}/);
-  assert.match(navigationSource, /<SidebarIcon name="tools"/);
+  assert.match(navigationSource, /<SidebarTools /);
+  const toolsSource = readFileSync(new URL('../src/components/molecules/SidebarTools.tsx', import.meta.url), 'utf8');
+  assert.match(toolsSource, /<SidebarIcon name="tools"/);
   assert.match(navigationSource, /<SidebarIcon name="variables"/);
   assert.equal(navigationSource.match(/className="sidebar-left-rail-separator" role="separator"/g)?.length, 2);
   assert.ok(/\.sidebar-left-rail-separator\s*\{[^}]*box-sizing:\s*content-box;[^}]*width:\s*16px;[^}]*height:\s*0;[^}]*margin:\s*8px 0 7px;[^}]*border-bottom:\s*1px solid var\(--ui-border, #444444\);/s.test(cssSource), 'rail divider retains exact geometry and its themed border fallback');

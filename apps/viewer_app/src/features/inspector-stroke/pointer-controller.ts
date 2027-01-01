@@ -32,7 +32,12 @@ export function createStrokePointerController(store: StoreApi<StrokeState>, toke
     }
     event.preventDefault();
   }
-  const end = (event: PointerEvent) => { if (held?.pointer === event.pointerId) finish(event.type === 'pointercancel'); };
+  const end = (event: PointerEvent) => {
+    const gesture = held;
+    if (!gesture || event.pointerId !== gesture.pointer) return;
+    if (event.type === 'pointerup' && Number.isFinite(event.clientX) && event.clientX !== gesture.last) move(event);
+    if (held === gesture) finish(event.type === 'pointercancel');
+  };
   const blur = () => finish(true);
   const key = (event: KeyboardEvent) => { if (held && event.key === 'Escape') { event.preventDefault();event.stopImmediatePropagation();finish(true); } };
   win.addEventListener('pointermove', move, { passive: false });win.addEventListener('pointerup', end);

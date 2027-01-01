@@ -39,7 +39,7 @@ export function SidebarSizeHandle({ kind, hidden = false }: { kind: SidebarSizeK
       try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* The element remains the event owner without capture. */ }
     }}
     onPointerMove={event => { if (store.getState().moveResize(event.pointerId, kind === 'width' ? event.clientX : event.clientY)) { event.preventDefault(); event.stopPropagation(); } }}
-    onPointerUp={event => { if (store.getState().finishResize(event.pointerId)) { event.preventDefault(); event.stopPropagation(); } }}
+    onPointerUp={event => { if (store.getState().finishResize(event.pointerId, false, kind === 'width' ? event.clientX : event.clientY)) { event.preventDefault(); event.stopPropagation(); } }}
     // Native pointer cancellation settles the preview. Escape explicitly reverts it.
     onPointerCancel={event => { if (store.getState().finishResize(event.pointerId)) event.stopPropagation(); }}
     onLostPointerCapture={event => { store.getState().finishResize(event.pointerId); }} />;

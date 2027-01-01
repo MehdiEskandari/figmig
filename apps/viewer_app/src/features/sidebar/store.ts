@@ -37,10 +37,10 @@ interface State {
   openMenu(pageId: string, x: number, y: number): void; closeMenu(focusPage?: boolean): void;
   moveMenu(key: string): void; activateMenu(action?: PageMenuAction): void;
   beginReorder(pageId: string, pointerId: number, x: number, y: number): boolean;
-  moveReorder(pointerId: number, x: number, y: number, rows: readonly SidebarRowBounds[]): boolean;
+  moveReorder(pointerId: number, x: number, y: number, rows: readonly SidebarRowBounds[] | (() => readonly SidebarRowBounds[])): boolean;
   finishReorder(pointerId: number, cancel?: boolean): boolean; consumeClick(pageId: string): boolean;
   beginResize(kind: SidebarSizeKind, pointerId: number, coordinate: number): boolean;
-  moveResize(pointerId: number, coordinate: number): boolean; finishResize(pointerId?: number, cancel?: boolean): boolean;
+  moveResize(pointerId: number, coordinate: number): boolean; finishResize(pointerId?: number, cancel?: boolean, coordinate?: number): boolean;
   resizeByKey(kind: SidebarSizeKind, key: string, step?: number): boolean;
   cancelInteractions(): void;
 }
@@ -193,11 +193,15 @@ export function createSidebarStore() {
         clearSuppression(); get().closeMenu();
         set({ reorder: Object.freeze({ pageId, pointerId, sourceIndex, targetIndex: sourceIndex, startX: x, startY: y, active: false, order: order() }) }); return true;
       },
-      moveReorder(pointerId, x, y, rows) {
-        if (!latest()) return false;
+      moveReorder(pointerId, x, y, bounds) {
+        // Hovering over Pages must not measure every row or publish the document.
+        if (get().reorder?.pointerId !== pointerId || !latest()) return false;
         const reorder = get().reorder; if (!reorder || reorder.pointerId !== pointerId) return false;
         if (!reorder.active && Math.hypot(x - reorder.startX, y - reorder.startY) < 4) return false;
-        const targetIndex = pageReorderTargetIndex(rows, reorder.pageId, y); if (targetIndex < 0) return false;
+        const rows = typeof bounds === 'function' ? bounds() : bounds;
+        const targetIndex = pageReorderTargetIndex(rows, reorder.pageId, y);
+        if (targetIndex < 0) return false;
+        if (reorder.active && targetIndex === reorder.targetIndex) return true;
         set({ reorder: Object.freeze({ ...reorder, targetIndex, active: true }) }); return true;
       },
       finishReorder(pointerId, cancel = false) {
@@ -206,7 +210,10 @@ export function createSidebarStore() {
         set({ reorder: null }); if (!reorder.active || cancel) return false;
         set({ suppressedClickId: reorder.pageId });
         suppressTimer = setTimeout(clearSuppression, 0);
-        void get().run({ type: 'reorder-page', pageId: reorder.pageId, targetIndex: reorder.targetIndex }); return true;
+        if (reorder.targetIndex !== reorder.sourceIndex) {
+          void get().run({ type: 'reorder-page', pageId: reorder.pageId, targetIndex: reorder.targetIndex });
+        }
+        return true;
       },
       consumeClick(pageId) { if (get().suppressedClickId !== pageId) return false; clearSuppression(); return true; },
       beginResize(kind, pointerId, coordinate) {
@@ -215,15 +222,20 @@ export function createSidebarStore() {
         set({ resize: Object.freeze({ kind, pointerId, startCoordinate: coordinate, startValue: metric(kind).value }) }); return true;
       },
       moveResize(pointerId, coordinate) {
-        if (!latest()) return false;
+        if (get().resize?.pointerId !== pointerId || !latest()) return false;
         const resize = get().resize; if (!resize || resize.pointerId !== pointerId) return false;
         engine?.resize(resize.kind, sidebarMetricValue(resize.startValue + coordinate - resize.startCoordinate, metric(resize.kind)), 'preview', context()); publish(); return true;
       },
-      finishResize(pointerId, cancel = false) {
+      finishResize(pointerId, cancel = false, coordinate) {
         if (!latest()) return false;
         const resize = get().resize; if (!resize || (pointerId !== undefined && resize.pointerId !== pointerId)) return false;
+        // A release can be newer than the final pointermove. Lost capture
+        // has no reliable coordinates and should instead keep the preview.
+        const bounds = metric(resize.kind);
+        const finalValue = coordinate !== undefined && Number.isFinite(coordinate)
+          ? resize.startValue + coordinate - resize.startCoordinate : bounds.value;
         set({ resize: null });
-        engine?.resize(resize.kind, sidebarMetricValue(cancel ? resize.startValue : metric(resize.kind).value, metric(resize.kind)), cancel ? 'cancel' : 'commit', context()); publish(); return true;
+        engine?.resize(resize.kind, sidebarMetricValue(cancel ? resize.startValue : finalValue, bounds), cancel ? 'cancel' : 'commit', context()); publish(); return true;
       },
       resizeByKey(kind, key, step = 10) {
         if (!latest() || get().snapshot.minimized || (kind === 'pages' && (!pagesVisible() || !get().ui.pagesExpanded))) return false;

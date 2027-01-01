@@ -29,9 +29,17 @@ export function installAppearanceScrub({ store, root, window: windowRef, documen
       event.preventDefault();if (current() && store.getState().scrub?.active) lock?.request();
     }
   }
-  function move(event: PointerEvent) { if (event.pointerId === scrub!.pointerId && documentRef.pointerLockElement !== target) update(event, false); }
+  function move(event: PointerEvent) { if (event.pointerId === scrub!.pointerId && (!target || documentRef.pointerLockElement !== target)) update(event, false); }
   function mouse(event: MouseEvent) { if (target && documentRef.pointerLockElement === target) update(event, true); }
-  function end(event: PointerEvent) { if (current() && event.pointerId === scrub!.pointerId) store.getState().finishScrub(scrub!.pointerId, event.type === 'pointercancel'); }
+  function end(event: PointerEvent) {
+    if (!current() || event.pointerId !== scrub!.pointerId) return;
+    const state = store.getState();
+    if (event.type === 'pointerup' && (!target || documentRef.pointerLockElement !== target)
+      && state.scrub?.x !== event.clientX) {
+      state.moveScrub(event.pointerId, event.clientX, event.clientY, event);
+    }
+    if (current()) store.getState().finishScrub(event.pointerId, event.type === 'pointercancel');
+  }
   function key(event: KeyboardEvent) { if (current() && event.key === 'Escape') { event.preventDefault();event.stopImmediatePropagation();cancel(); } }
   windowRef.addEventListener('pointermove', move, { passive: false });windowRef.addEventListener('mousemove', mouse, { passive: false });
   windowRef.addEventListener('pointerup', end);windowRef.addEventListener('pointercancel', end);windowRef.addEventListener('keydown', key, true);windowRef.addEventListener('blur', cancel);

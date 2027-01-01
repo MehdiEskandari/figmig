@@ -9,7 +9,10 @@ import { SidebarSizeHandle } from '../molecules/SidebarSizeHandle';
 export function SidebarPages() {
   const state = useStore(store), list = useRef<HTMLDivElement>(null), capture = useRef<{ element: HTMLElement; pointerId: number } | null>(null), lastRevealed = useRef(''), focusedSequence = useRef(0);
   const visible = sidebarVisibility(state.ui, state.snapshot).pages, expanded = state.ui.pagesExpanded;
-  const rowBounds = () => Array.from(list.current?.querySelectorAll<HTMLElement>('.page-button-row') || []).map(row => ({ pageId: row.querySelector<HTMLButtonElement>('[data-page-id]')?.dataset.pageId || '', top: row.getBoundingClientRect().top, bottom: row.getBoundingClientRect().bottom })).filter(row => !!row.pageId);
+  const rowBounds = () => Array.from(list.current?.querySelectorAll<HTMLElement>('.page-button-row') || []).map(row => {
+    const { top, bottom } = row.getBoundingClientRect();
+    return { pageId: row.querySelector<HTMLButtonElement>('[data-page-id]')?.dataset.pageId || '', top, bottom };
+  }).filter(row => !!row.pageId);
   const releaseCapture = () => { const owned = capture.current; capture.current = null; try { if (owned?.element.hasPointerCapture(owned.pointerId)) owned.element.releasePointerCapture(owned.pointerId); } catch { /* Already released by browser. */ } };
   useLayoutEffect(() => {
     if (!state.reorder) releaseCapture();
@@ -66,9 +69,10 @@ export function SidebarPages() {
         const button = event.target.closest<HTMLButtonElement>('button[data-page-id]'); if (!button?.dataset.pageId) return;
         if (store.getState().beginReorder(button.dataset.pageId, event.pointerId, event.clientX, event.clientY)) { event.stopPropagation(); capture.current = { element: button, pointerId: event.pointerId }; try { button.setPointerCapture(event.pointerId); } catch { /* Delegated events remain available. */ } }
       }}
-      onPointerMove={event => { if (store.getState().moveReorder(event.pointerId, event.clientX, event.clientY, rowBounds())) { event.preventDefault(); event.stopPropagation(); } }}
+      onPointerMove={event => { if (store.getState().moveReorder(event.pointerId, event.clientX, event.clientY, rowBounds)) { event.preventDefault(); event.stopPropagation(); } }}
       onPointerUp={event => {
-        if (store.getState().reorder?.active) store.getState().moveReorder(event.pointerId, event.clientX, event.clientY, rowBounds());
+        if (store.getState().reorder?.pointerId !== event.pointerId) return;
+        store.getState().moveReorder(event.pointerId, event.clientX, event.clientY, rowBounds);
         if (store.getState().finishReorder(event.pointerId)) { event.preventDefault(); event.stopPropagation(); }
       }} onPointerCancel={event => { store.getState().finishReorder(event.pointerId, true); }} onLostPointerCapture={event => { store.getState().finishReorder(event.pointerId, true); }}>
       {pageRows}

@@ -43,11 +43,15 @@ export async function checkMainMenuShell({ page, checks, shot }) {
 
   await open(); await rootItem('quick-actions').click();
   assert.equal(await main.isHidden(), true);
-  await page.waitForFunction(() => document.getElementById('quick-tool-hint')?.textContent.includes('Quick Actions are not available in this viewer yet.'));
+  const search = page.locator('[data-quick-actions-search]');
+  await search.waitFor({ state: 'visible' });
+  await page.waitForFunction(() => document.activeElement?.hasAttribute('data-quick-actions-search'));
+  await page.keyboard.press('Escape');
+  await search.waitFor({ state: 'hidden' });
   await openBranch('file'); await page.locator('#sidebar-main-submenu [data-sidebar-main-submenu-label="New Design"]').click();
   await page.waitForFunction(() => document.getElementById('quick-tool-hint')?.textContent.includes('New Design is mirrored for parity only right now.'));
   assert.equal(await main.isHidden(), true);
-  checks.push('unimplemented application and submenu actions retain their existing explanatory hints');
+  checks.push('Actions focuses the real search dialog and unavailable submenu items explain their state');
 
   await openBranch('view'); const originalPixel = await leaf('view.toggle-pixel-grid').getAttribute('aria-checked');
   await leaf('view.toggle-pixel-grid').click(); assert.equal(await main.isHidden(), true);

@@ -7,8 +7,8 @@ import {createQuickToolbarReactAdapter,projectQuickToolbarPresentation} from './
 import {TOOLBAR_GROUP_CONFIG} from './viewer-app/toolbar-data.js';
 import {createDrawPresetsData} from './viewer-app/draw-presets-data.js';
 import {IMAGE_TOOLBAR_CROP_PRESETS} from './viewer-app/image-toolbar-presets.js';
-const {outputFiles}=await build({stdin:{contents:"export * from './src/features/quick-toolbar/store'; export * from './src/features/quick-toolbar/policy'; export * from './src/features/quick-toolbar/catalog'; export * from './src/features/quick-toolbar/menu-keyboard'; export * from './src/components/organisms/QuickToolbar'; export {QuickToolbarToolGroup} from './src/components/molecules/QuickToolbarToolGroup'; export * from './src/components/atoms/QuickToolbarIcon'; export {createElement} from 'react'; export {renderToStaticMarkup} from 'react-dom/server';",resolveDir:fileURLToPath(new URL('.',import.meta.url))},bundle:true,write:false,platform:'node',format:'esm',jsx:'automatic',banner:{js:`import {createRequire} from 'node:module';const require=createRequire(${JSON.stringify(fileURLToPath(import.meta.url))});`}});
-const {handleToolbarCropKeydown,handleToolbarActionsKeydown,handleToolbarPresetKeydown,createQuickToolbarStore,quickToolbarStore,toolbarCommandAllowed,visibleQuickActions,toolbarRovingIndex,stopToolbarButtonActivation,TOOL_GROUPS,QUICK_ACTIONS,CROP_PRESETS,DRAW_PRESETS,QuickToolbar,QuickToolbarToolGroup,QuickToolbarIcon,createElement,renderToStaticMarkup}=await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+const {outputFiles}=await build({stdin:{contents:"export * from './src/features/quick-toolbar/store'; export * from './src/features/quick-toolbar/policy'; export * from './src/features/quick-toolbar/catalog'; export * from './src/features/quick-toolbar/menu-keyboard'; export * from './src/components/organisms/QuickToolbar'; export {QuickToolbarToolGroup} from './src/components/molecules/QuickToolbarToolGroup'; export {SidebarToolItems} from './src/components/molecules/SidebarTools'; export * from './src/components/atoms/QuickToolbarIcon'; export {createElement} from 'react'; export {renderToStaticMarkup} from 'react-dom/server';",resolveDir:fileURLToPath(new URL('.',import.meta.url))},bundle:true,write:false,platform:'node',format:'esm',jsx:'automatic',banner:{js:`import {createRequire} from 'node:module';const require=createRequire(${JSON.stringify(fileURLToPath(import.meta.url))});`}});
+const {handleToolbarCropKeydown,handleToolbarActionsKeydown,handleToolbarPresetKeydown,createQuickToolbarStore,quickToolbarStore,toolbarCommandAllowed,visibleQuickActions,toolbarRovingIndex,stopToolbarButtonActivation,TOOL_GROUPS,QUICK_ACTIONS,CROP_PRESETS,DRAW_PRESETS,QuickToolbar,QuickToolbarToolGroup,SidebarToolItems,QuickToolbarIcon,createElement,renderToStaticMarkup}=await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
 function harness({store=createQuickToolbarStore(),value={}}={}) {
  const context={scopeKey:'actor:doc',pageId:'page',ownerKey:'selection:1',available:true};let presentation={activeTool:'move',groups:{move:'move'},...value},execute=()=>true,validate=()=>true,read=()=>presentation,connected;const calls=[];
  const editorUi={publishQuickToolbarCropZoom:value=>store.getState().publishCropZoom(value),connectQuickToolbar:engine=>{connected=engine;store.getState().connect(engine);},publishQuickToolbar:()=>store.getState().publish(),openQuickToolbarMenu:(...args)=>store.getState().openMenu(...args),closeQuickToolbarMenus:options=>store.getState().closeMenus(options),readQuickToolbarMenus:()=>store.getState().readMenus()};
@@ -206,4 +206,55 @@ test('Actions combobox clears its active descendant when the retained panel clos
  assert.match(input(html),/aria-expanded="true"/);assert.match(input(html),/aria-activedescendant="[^"]+"/);
  h.state().closeMenus();quickToolbarStore.getInitialState=quickToolbarStore.getState;html=renderToStaticMarkup(createElement(QuickToolbar));
  assert.match(input(html),/aria-expanded="false"/);assert.doesNotMatch(input(html),/aria-activedescendant=/);h.state().disconnect();
+});
+
+test('Tools rail exposes native choices, routes exactly one command and follows native selection', async () => {
+  const h = harness({store: quickToolbarStore});
+  let closed = 0;
+  try {
+    const items = () => SidebarToolItems({
+      snapshot: h.state().snapshot, scope: h.state().scope, close: () => { closed++; },
+    }).filter(Boolean);
+    const labels = () => items().map(row => row.props.children[1]);
+    assert.deepEqual(labels(), TOOL_GROUPS.flatMap(group => group.items.map(item => item.label)));
+    const markup = renderToStaticMarkup(createElement('div', null, items()));
+    assert.equal((markup.match(/role="menuitemradio"/g) || []).length, labels().length);
+    assert.equal((markup.match(/aria-checked="true"/g) || []).length, 1);
+    h.setExecute(command => {
+      h.setValue({activeTool: command.group, groups: {[command.group]: command.value}});
+      return true;
+    });
+    const rectangle = labels().indexOf('Rectangle');
+    assert.ok(rectangle >= 0);
+    items()[rectangle].props.onClick();
+    await Promise.resolve();
+    assert.equal(closed, 1);
+    assert.deepEqual(executions(h).map(call => call[1]), [{kind:'group',group:'shape',value:'rectangle'}]);
+    assert.equal(items()[rectangle].props['aria-checked'], true);
+    for (const value of [{readonly:true},{readonly:false,mode:'handoff'}]) {
+      h.setValue(value);
+      h.state().publish();
+      assert.deepEqual(labels(), ['Move','Hand tool']);
+    }
+  } finally { h.state().disconnect(); }
+});
+
+test('Tools rail ignores an old row after page, permission or mode changes', async () => {
+  const h = harness({store:quickToolbarStore});
+  try {
+    const getRow = () => SidebarToolItems({
+      snapshot:h.state().snapshot,scope:h.state().scope,close:()=>{},
+    }).find(item=>item?.props.children[1] === 'Text');
+    const page = getRow();
+    h.context.pageId = 'new-page';
+    page.props.onClick();
+    const mode = getRow();
+    h.setValue({mode:'illustration'});
+    mode.props.onClick();
+    const permission = getRow();
+    h.setValue({readonly:true});
+    permission.props.onClick();
+    await Promise.resolve();
+    assert.deepEqual(executions(h),[]);
+  } finally { h.state().disconnect(); }
 });

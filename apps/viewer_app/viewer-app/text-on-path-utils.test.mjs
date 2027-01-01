@@ -5,6 +5,7 @@ import {
   ellipseTextPathData,
   isTextOnPathNode,
   textOnPathData,
+  textPathAnchorOffset,
   textPathBaselineOffset,
   textOnPathSourceEligible,
   textOnPathSourceSnapshot,
@@ -62,4 +63,14 @@ test('path vertical alignment maps to stable em offsets without changing geometr
   assert.equal(textPathBaselineOffset({ textAlignVertical: 'TOP' }), '0em');
   assert.equal(textPathBaselineOffset({ textAlignVertical: 'CENTER' }), '0.425em');
   assert.equal(textPathBaselineOffset({ textAlignVertical: 'BOTTOM' }), '0.85em');
+});
+
+test('path alignment shares one anchor across SVG, editor and drag handles until manually positioned', () => {
+  for (const [align, percent, px] of [['LEFT', '0%', 0], ['CENTER', '50%', 120], ['RIGHT', '100%', 240]]) {
+    const node = { textAlignHorizontal: align, textPathStartOffset: 0 };
+    assert.equal(textPathAnchorOffset(node), percent);
+    assert.equal(textPathAnchorOffset(node, 240), px);
+    assert.equal(textPathAnchorOffset({ ...node, textPathStartOffset: 13.25 }, 240), 13.25);
+    assert.equal(textPathAnchorOffset({ ...node, textPathStartManual: true }, 240), 0);
+  }
 });

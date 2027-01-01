@@ -729,7 +729,10 @@ const editorUi = Object.freeze({
   cancelSidebarInteractions() { if (!isPlayer) sidebarStore.getState().cancelInteractions(); },
   connectSidebarFind(engine: SidebarFindEngine) { if (!isPlayer) sidebarFindStore.getState().connect(engine); },
   publishSidebarFind() { if (!isPlayer) sidebarFindStore.getState().publish(); },
-  openSidebarFind(options?: { returnFocus?: HTMLElement | null }) { return !isPlayer && sidebarFindStore.getState().openPanel(options?.returnFocus ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)); },
+  openSidebarFind(options?: { returnFocus?: HTMLElement | null; direction?: 'previous' | 'next' }) {
+    const origin = options?.returnFocus ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    return !isPlayer && sidebarFindStore.getState().openPanel(origin, options?.direction);
+  },
   closeSidebarFind(options?: SidebarFindCloseOptions) { return !isPlayer && sidebarFindStore.getState().close(options); },
   isSidebarFindOpen() { return !isPlayer && sidebarFindStore.getState().isOpen(); },
   isSidebarFindVisible() { return !isPlayer && sidebarFindStore.getState().isVisible(); },

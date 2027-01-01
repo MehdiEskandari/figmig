@@ -109,3 +109,52 @@ test('placement preserves root gaps and flips/clamps child panels at viewport ed
   assert.deepEqual(mainMenuPlacement({ left: 800, right: 900, top: 720, bottom: 744 }, panel, viewport, 4, true), { left: 596, top: 392 });
   assert.deepEqual(mainMenuPlacement(anchor, { width: 2000, height: 2000 }, viewport, 4, true), { left: 8, top: 8 });
 });
+
+test('View, nested Panels and Help reach the editor commands with mode and selection guards intact', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { viewerFunctionSource } = await import('./viewer-app/viewer-function-test-support.mjs');
+  const source = await readFile(new URL('./viewer-app.js', import.meta.url), 'utf8');
+  const h = harness(), calls = [], state = { activeToolbarMode: 'design', variablesManagerOpen: false };
+  let editable = true;
+  const env = {
+    state, document: { body: { classList: { contains: () => !editable } } },
+    validateQuickToolbarCommand: command => editable || command.mode === 'handoff',
+    setToolbarMode(mode) { calls.push(mode); state.activeToolbarMode = mode; },
+    openVariablesManager() { state.variablesManagerOpen = true; return true; },
+    closeVariablesManager() { state.variablesManagerOpen = false; return true; },
+    renderZoomMenu() {}, renderCanvas() {}, dispatchMultiplayerCursorViewportChange() {},
+    toggleUiMinimized() { calls.push('toggle-ui'); return true; },
+    openKeyboardShortcutsPanel({ tabId }) { calls.push(tabId); },
+    navigateFrameCommand(offset, options) { calls.push([offset, !!options?.fit]); return true; },
+  };
+  const act = Function(...Object.keys(env), viewerFunctionSource(source, 'runEditorShortcutCommand')
+    + '\n' + viewerFunctionSource(source, 'runSidebarMainItemAction') + '\nreturn runSidebarMainItemAction;')(...Object.values(env));
+  const select = (label, group = 'view', child) => {
+    h.state().openMenu();
+    h.state().enter('main', h.index('main', group));
+    if (child) h.state().enter('submenu', h.index('submenu', child));
+    const level = child ? 'nested' : 'submenu';
+    h.state().activate(level, h.index(level, label));
+    const [kind, item] = h.calls.at(-1);
+    assert.equal(kind, 'dispatch');
+    assert.equal(item.label, label);
+    return act(item.action);
+  };
+  for (const [label, key] of [['Layout guides', 'showLayoutGuides'], ['Multiplayer cursors', 'showMultiplayerCursors']]) {
+    assert.equal(select(label), true);
+    assert.equal(state[key], true);
+    assert.equal(select(label), true);
+    assert.equal(state[key], false);
+  }
+  for (const value of [true, false]) {
+    assert.equal(select('Toggle variables', 'view', 'view.panel'), true);
+    assert.equal(state.variablesManagerOpen, value);
+  }
+  for (const label of ['Zoom to previous frame', 'Zoom to next frame', 'Find previous frame', 'Find next frame',
+    'Show/Hide UI', 'Switch to Draw']) assert.equal(select(label), true);
+  editable = false;
+  assert.equal(select('Switch to Dev Mode'), true);
+  assert.equal(select('Switch to Draw'), false);
+  assert.equal(select('Keyboard shortcuts', 'help-account'), true);
+  assert.deepEqual(calls, [[-1, true], [1, true], [-1, false], [1, false], 'toggle-ui', 'illustration', 'handoff', 'essential']);
+});

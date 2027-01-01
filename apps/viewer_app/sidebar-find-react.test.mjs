@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createSidebarFindSearch,createSidebarFindReactAdapter } from './viewer-app/sidebar-find-react-adapter.js';
-const {outputFiles}=await build({stdin:{contents:"export * from './src/features/sidebar-find/store'; export * from './src/features/sidebar-find/policy'; export {SidebarFindPanel} from './src/components/organisms/SidebarFindPanel'; export {SidebarFindLayerIcon} from './src/components/atoms/SidebarFindLayerIcon'; export {createElement} from 'react'; export {renderToStaticMarkup} from 'react-dom/server';",resolveDir:fileURLToPath(new URL('.',import.meta.url))},bundle:true,write:false,platform:'node',format:'esm',jsx:'automatic',banner:{js:`import {createRequire} from 'node:module'; const require=createRequire(${JSON.stringify(fileURLToPath(import.meta.url))});`}});
-const {createSidebarFindStore,sidebarFindStore,sidebarFindKeyboardAction,sidebarFindRovingIndex,scheduleSidebarFindFocusReturn,SidebarFindPanel,SidebarFindLayerIcon,createElement,renderToStaticMarkup}=await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+const {outputFiles}=await build({stdin:{contents:"export * from './src/features/sidebar-find/store'; export * from './src/features/sidebar-find/policy'; export {SidebarFindResults} from './src/components/molecules/SidebarFindResults'; export {SidebarFindPanel} from './src/components/organisms/SidebarFindPanel'; export {SidebarFindLayerIcon} from './src/components/atoms/SidebarFindLayerIcon'; export {createElement} from 'react'; export {renderToStaticMarkup} from 'react-dom/server';",resolveDir:fileURLToPath(new URL('.',import.meta.url))},bundle:true,write:false,platform:'node',format:'esm',jsx:'automatic',banner:{js:`import {createRequire} from 'node:module'; const require=createRequire(${JSON.stringify(fileURLToPath(import.meta.url))});`}});
+const {createSidebarFindStore,sidebarFindStore,sidebarFindKeyboardAction,sidebarFindRovingIndex,scheduleSidebarFindFocusReturn,SidebarFindPanel,SidebarFindResults,revealFindOption,SidebarFindLayerIcon,createElement,renderToStaticMarkup}=await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
 test('scheduled Find return focus yields to newer focus, stale generations and cancellation',()=>{
   const input={},body={},canvas={};let active=input,valid=true,restored=0,pending;
   const options={origin:input,active:()=>active,idle:()=>body,current:()=>valid,restore:()=>restored++,schedule:callback=>{pending=callback;return 1;},cancel:()=>{pending=null;}};
@@ -74,11 +74,11 @@ test('late input and result activation cannot cross context replacement or detac
 test('page changes invalidate old layer results while keeping the search draft',()=>{
   const h=harness();h.state().openPanel();h.state().setQuery('Find');h.state().move('previous');h.context.pageId='page-next';h.rows.splice(1);h.state().publish();assert.equal(h.state().query,'Find');assert.equal(h.state().activeIndex,0);assert.equal(h.state().results.length,1);assert.equal(h.state().activate('layer','b'),false);
 });
-test('native search preserves page/layer caps, native filter and current-page tree membership',()=>{
+test('native search includes every visible page name and every match on the current page',()=>{
   const pages=Array.from({length:10},(_,index)=>({id:`page-${index}`,name:'Needle page'}));
   const nodes=Array.from({length:30},(_,index)=>({id:`layer-${index}`,name:'Layer',kind:'TEXT',text:'needle body',privateMetadata:'no-copy'}));let trees=0;const passed=[];
   const search=createSidebarFindSearch({userVisiblePages:()=>pages,currentPage:()=>pages[0],buildLayerTreeForPage:page=>{trees++;assert.equal(page,pages[0]);return {byId:new Map(nodes.map(node=>[node.id,node]))};},filterNode:(node,query)=>{passed.push(query);return node.text.includes(query);},nodeKind:node=>node.kind,layerIconKey:()=> 'text'});
-  assert.deepEqual(search('  '),[]);assert.equal(trees,0);const results=search('  NEEDLE ');assert.equal(results.length,32);assert.equal(results[7].kind,'page');assert.equal(results[8].kind,'layer');assert.equal(results.at(-1).id,'layer-23');assert.ok(passed.every(value=>value==='needle'));assert.equal(JSON.stringify(results).includes('privateMetadata'),false);
+  assert.deepEqual(search('  '),[]);assert.equal(trees,0);const results=search('  NEEDLE ');assert.equal(results.length,40);assert.equal(results[9].kind,'page');assert.equal(results[10].kind,'layer');assert.equal(results.at(-1).id,'layer-29');assert.ok(passed.every(value=>value==='needle'));assert.equal(JSON.stringify(results).includes('privateMetadata'),false);
 });
 test('native adapter validates scope, current page and live result membership before navigation',()=>{
   let engine;const calls=[],context={scopeKey:'doc',pageId:'a',available:true,suppressed:false},pages=[{id:'a'},{id:'b'}],tree={byId:new Map([['layer',{}]])};
@@ -95,4 +95,137 @@ test('Find keeps native layer icon vectors for every supplied icon key',()=>{
 test('React renders escaped metadata, a stable combobox owner and exactly one active option',()=>{
   const h=harness(sidebarFindStore);h.rows[1].label='Find <script>bad</script>';h.state().openPanel();h.state().setQuery('Find');sidebarFindStore.getInitialState=sidebarFindStore.getState;const markup=renderToStaticMarkup(createElement(SidebarFindPanel));
   assert.match(markup,/role="combobox"/);assert.match(markup,/aria-activedescendant="sidebar-find-result-0"/);assert.equal((markup.match(/aria-selected="true"/g)||[]).length,1);assert.match(markup,/Find &lt;script&gt;bad&lt;\/script&gt;/);assert.ok(!markup.includes('<script>'));assert.equal((markup.match(/id="sidebar-canvas-search-input"/g)||[]).length,1);h.state().disconnect();
+});
+test('Find buttons navigate visible rows, skip collapsed groups and preserve the active layer across expansion', () => {
+  const h = harness();
+  h.state().openPanel();
+  h.state().setQuery('Find');
+  const controls = () => {
+    const result = {};
+    function visit(node) {
+      if (Array.isArray(node)) return node.forEach(visit);
+      if (!node?.props) return;
+      if (node.type === 'button' || node.type === 'select') {
+        result[node.props['aria-label'] || node.props.children[1].props.children] = node.props;
+      }
+      visit(node.props.children);
+    }
+    const current = h.state();
+    visit(SidebarFindResults({ ...current, total: current.matches.length, pageCount: current.matches.filter(row=>row.kind==='page').length, index: current.activeIndex, pageName: 'Canvas', onMove: current.move,
+      onToggle: current.toggleGroup, onFilter: current.setFilter }));
+    return result;
+  };
+  controls()['Previous result'].onClick();
+  assert.equal(h.state().activeIndex, 2);
+  controls().Pages.onClick();
+  assert.equal(h.state().activeIndex, 1);
+  assert.equal(h.state().results[1].id, 'b');
+  controls()['Next result'].onClick();
+  assert.equal(h.state().activeIndex, 0);
+  controls().Pages.onClick();
+  assert.equal(h.state().results[h.state().activeIndex].id, 'a');
+  assert.equal(h.queries.length, 1, 'navigation must not re-search the document on each click');
+  controls().Canvas.onClick();
+  controls().Pages.onClick();
+  assert.equal(controls()['Next result'].disabled, true);
+  const collapsed = h.state().results;
+  h.state().publish();
+  assert.equal(h.state().results, collapsed);
+  h.state().setQuery('Find ');
+  assert.equal(h.state().results.length, 3);
+  controls().Canvas.onClick();
+  controls().Pages.onClick();
+  assert.equal(h.state().activateCurrent(), false);
+  controls()['Filter results'].onChange({currentTarget: {value: 'layer'}});
+  assert.deepEqual(h.state().results.map(row => row.id), ['a', 'b']);
+  h.rows.splice(1);
+  assert.equal(h.state().activateCurrent(), false, 'a removed result cannot activate');
+  controls()['Filter results'].onChange({currentTarget: {value: 'page'}});
+  assert.deepEqual(h.state().results.map(row => row.id), ['page-b']);
+});
+test('Find scrolls only its result list to reveal offscreen active rows', () => {
+  const list = { scrollTop: 30, clientHeight: 100, clientTop: 0, getBoundingClientRect: () => ({ top: 100 }),
+    querySelector: () => ({ getBoundingClientRect: () => ({ top: 196, bottom: 230 }) }) };
+  revealFindOption(list, 7);
+  assert.equal(list.scrollTop, 60);
+  list.querySelector = () => ({ getBoundingClientRect: () => ({ top: 85, bottom: 119 }) });
+  revealFindOption(list, 2);
+  assert.equal(list.scrollTop, 45);
+});
+test('Find exposes all 10,000 hits with at most 24 mounted rows and wraps to the last match', () => {
+  const h = harness(sidebarFindStore);
+  const tree = { byId: new Map(Array.from({ length: 10000 }, (_, id) => [id, { id: String(id) }])) };
+  const search = createSidebarFindSearch({ userVisiblePages: () => [], currentPage: () => ({}), buildLayerTreeForPage: () => tree,
+    filterNode: () => true, nodeKind: () => 'FRAME', layerIconKey: () => 'frame' });
+  let scans = 0;
+  h.engine.search = query => { scans++; return search(query); };
+  h.state().openPanel();
+  h.state().setQuery('a');
+  sidebarFindStore.getInitialState = sidebarFindStore.getState;
+  const render = () => renderToStaticMarkup(createElement(SidebarFindPanel));
+  assert.equal(h.state().results.length, 10000);
+  assert.equal((render().match(/role="option"/g) || []).length, 24);
+  h.state().move(sidebarFindKeyboardAction('PageDown', 10000));
+  assert.match(render(), /aria-activedescendant="sidebar-find-result-24"/);
+  h.state().move(sidebarFindKeyboardAction('PageUp', 10000));
+  h.state().move('previous');
+  const tail = render();
+  assert.match(tail, /aria-activedescendant="sidebar-find-result-9999"/);
+  assert.match(tail, /data-search-layer-id="9999"/);
+  assert.equal((tail.match(/role="option"/g) || []).length, 16);
+  assert.equal(scans, 1);
+  assert.equal(h.state().activateCurrent(), true);
+  assert.equal(h.calls.find(Array.isArray)[1].id, '9999');
+  h.state().disconnect();
+});
+test('a late Enter cannot select a same-id layer on a replacement page', () => {
+  const h = harness();
+  h.state().openPanel();
+  h.state().setQuery('Find');
+  h.state().move('next');
+  h.context.pageId = 'other-page';
+  assert.equal(h.state().activateCurrent(), false);
+  assert.equal(h.calls.some(call => Array.isArray(call) && call[0] === 'activate'), false);
+  assert.equal(h.state().open, true);
+  assert.equal(h.state().activeIndex, 0);
+});
+test('Edit Find and Collapse commands dispatch through the keyboard and menu to their live owners', async () => {
+  const { viewerFunctionSource } = await import('./viewer-app/viewer-function-test-support.mjs');
+  const { SIDEBAR_MAIN_SUBMENUS } = await import('./viewer-app/menu-data.js');
+  const source = readFileSync(new URL('viewer-app.js', import.meta.url), 'utf8');
+  const h = harness();
+  const actions = [];
+  const env = {
+    state: { activeToolbarMode: 'design' }, document: {body:{classList:{contains:()=>false}}},
+    window:{ FigmigEditorUI:{ openSidebarFind: options => h.state().openPanel(null, options?.direction) }},
+    runSidebarUtilityAction: action=>actions.push(action),
+    vectorToolbeltUi:null, viewerShortcutDirectionalKey:()=>null, viewerShortcutLayerNavigationTarget:()=>null,
+    viewerShortcutPrimaryModifier: event=>!!event.metaKey, viewerShortcutNoPrimaryModifier: event=>!event.metaKey,
+    isStrokeWidthProfileEditMode:()=>false, prototypeModeShortcutMatches:()=>false, viewerShortcutLayerRenameCommand:()=>null,
+  };
+  const names = ['shortcutCommandForKeydown','runEditorShortcutCommand','runSidebarMainItemAction','openSidebarFindCommand','openSidebarFind'];
+  const api = Function(...Object.keys(env), names.map(name => viewerFunctionSource(source, name)).join('\n') + '\nreturn {shortcutCommandForKeydown,runEditorShortcutCommand,runSidebarMainItemAction};')(...Object.values(env));
+  const command = (label, event) => {
+    const item = Object.values(SIDEBAR_MAIN_SUBMENUS).flatMap(menu=>menu.items).find(row=>row.label===label);
+    assert.ok(item.action, label);
+    assert.equal(api.shortcutCommandForKeydown(event), item.action);
+    return item.action;
+  };
+  const find = command('Find', {metaKey:true, key:'f', code:'KeyF'});
+  const next = command('Find next', {metaKey:true, shiftKey:true, key:'F', code:'KeyF'});
+  const previous = command('Find previous', {metaKey:true, shiftKey:true, key:'D', code:'KeyD'});
+  const collapse = command('Collapse layers', {altKey:true, key:'l', code:'KeyL'});
+  assert.equal(api.runSidebarMainItemAction(find), true);
+  h.state().setQuery('Find');
+  assert.equal(api.runEditorShortcutCommand(previous), true);
+  assert.equal(h.state().activeIndex, 2);
+  assert.equal(api.runSidebarMainItemAction(next), true);
+  assert.equal(h.state().activeIndex, 0);
+  api.runEditorShortcutCommand(next);
+  assert.equal(h.state().activateCurrent(), true);
+  assert.equal(h.state().open, false);
+  assert.equal(api.runSidebarMainItemAction(next), true);
+  assert.equal(h.state().activeIndex, 2, 'resume after the previously selected layer');
+  assert.equal(api.runEditorShortcutCommand(collapse), true);
+  assert.deepEqual(actions,['collapse-all']);
 });

@@ -180,7 +180,7 @@ function harness() {
       derived = override.derived || {};
       node = derived.inspectorNode || record;
       position.setSnapshot(positionProjection.read({ node, selection: selection() }));
-      const options = { source: 'inspector-continuous', kind: 'geometry', phase: 'update', changedFields };
+      const options = { source: override.source || 'inspector-continuous', kind: 'geometry', phase: override.phase || 'update', changedFields };
       const result = owner === 'local'
         ? env.publishImmediateLocalObjectPresentation(record.id, previousRecord, options)
         : env.publishImmediateDocumentPresentation({ ...options, previousRecord, record });
@@ -303,3 +303,23 @@ for (const owner of ['document', 'local']) test(`${owner} paint publication repl
     assert.deepEqual(h.publications, { fill: 1, paint: 1 });
   } finally { h.dispose(); }
 });
+
+for (const source of ['canvas-document-resize', 'canvas-native-resize', 'canvas-rotate']) {
+  test(source + ' updates live geometry once and restores full inspector publication on commit', () => {
+    const h = harness();
+    try {
+      const session = { active: true, nodeId: 'shape' };
+      h.env.state[source === 'canvas-rotate' ? 'nodeRotate' : 'nodeResize'] = session;
+      h.publish(['x', 'width', 'height'], { source, record: { x: 45, width: 186, height: 97 } });
+      assert.deepEqual(h.reads, { position: 1, layout: 1, appearance: 0, fill: 0 });
+      assert.equal(h.position.state().snapshot.fields.find(field => field.property === 'x').value, 45);
+      assert.equal(h.layout.getState().snapshot.fields.find(field => field.id === 'width').value, 186);
+      h.reset();
+      h.publish(['cornerRadius'], { source, record: { cornerRadius: 4 } });
+      assert.equal(h.reads.appearance, 1);
+      h.reset();
+      h.publish(['width'], { source, phase: 'commit', record: { width: 190 } });
+      assert.deepEqual(h.reads, { position: 1, layout: 1, appearance: 1, fill: 1 });
+    } finally { h.dispose(); }
+  });
+}

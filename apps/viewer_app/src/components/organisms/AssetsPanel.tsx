@@ -22,17 +22,11 @@ export function AssetsPanel() {
       store.getState().consumeFocus(focus.sequence);
     });return()=>cancelAnimationFrame(frame);
   },[mode,focus.sequence]);
-  useEffect(()=>{
-    if(mode!=='assets')return;
-    const stage=document.getElementById('scene-stage');if(!stage)return;
-    const current=()=>{store.getState().isActive();return store.getState().drag;};
-    const over=(event:DragEvent)=>{const active=current();if(!active)return;if(store.getState().overDrag(active.session,{x:event.clientX,y:event.clientY})){event.preventDefault();event.stopPropagation();if(event.dataTransfer)event.dataTransfer.dropEffect='copy';}};
-    const leave=(event:DragEvent)=>{if(event.relatedTarget instanceof Node&&stage.contains(event.relatedTarget))return;const active=current();if(active)store.getState().leaveDrag(active.session);};
-    const drop=(event:DragEvent)=>{const active=current();if(!active)return;event.preventDefault();event.stopPropagation();const id=event.dataTransfer?.getData(ASSETS_DRAG_MIME)||event.dataTransfer?.getData('text/plain').replace(/^figmig-component:/,'');if(id!==active.sourceId){store.getState().cancelDrag();return;}store.getState().drop(active.session,{x:event.clientX,y:event.clientY});};
-    const cancel=(event:KeyboardEvent)=>{if(event.key==='Escape'&&current()){event.preventDefault();event.stopImmediatePropagation();store.getState().cancelDrag();}};
-    stage.addEventListener('dragover',over);stage.addEventListener('dragleave',leave);stage.addEventListener('drop',drop);document.addEventListener('keydown',cancel,true);
-    return()=>{stage.removeEventListener('dragover',over);stage.removeEventListener('dragleave',leave);stage.removeEventListener('drop',drop);document.removeEventListener('keydown',cancel,true);stage.classList.remove('is-assets-component-drop-target');};
-  },[mode]);
+  useEffect(() => {
+    if (mode !== 'assets') return;
+    const stage = document.getElementById('scene-stage');
+    if (stage) return connectAssetDropSurface(stage);
+  }, [mode]);
   useLayoutEffect(()=>{const stage=document.getElementById('scene-stage');stage?.classList.toggle('is-assets-component-drop-target',mode==='assets'&&!!drag?.point);},[mode,drag?.point]);
   useEffect(()=>{
     if(!settingsOpen||mode!=='assets')return;
@@ -46,4 +40,51 @@ export function AssetsPanel() {
       {details&&<AssetsDetails key={details.session} item={details.item}/>}
     </div>}
   </div>;
+}
+
+// A fast drop onto a new canvas child can arrive directly after dragenter.
+// Use the same scoped validation on entry and movement, and commit only on drop.
+export function connectAssetDropSurface(stage: HTMLElement, current = store.getState) {
+  const doc = stage.ownerDocument;
+  const active = () => { current().isActive(); return current().drag; };
+  const over = (event: DragEvent) => {
+    const drag = active();
+    if (!drag || !current().overDrag(drag.session, { x: event.clientX, y: event.clientY })) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+  };
+  const leave = (event: DragEvent) => {
+    if (event.relatedTarget instanceof Node && stage.contains(event.relatedTarget)) return;
+    const drag = active();
+    if (drag) current().leaveDrag(drag.session);
+  };
+  const drop = (event: DragEvent) => {
+    const drag = active();
+    if (!drag) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const id = event.dataTransfer?.getData(ASSETS_DRAG_MIME) || event.dataTransfer?.getData('text/plain').replace(/^figmig-component:/, '');
+    if (id !== drag.sourceId) return current().cancelDrag();
+    current().drop(drag.session, { x: event.clientX, y: event.clientY });
+  };
+  const cancel = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || !active()) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    current().cancelDrag();
+  };
+  stage.addEventListener('dragenter', over);
+  stage.addEventListener('dragover', over);
+  stage.addEventListener('dragleave', leave);
+  stage.addEventListener('drop', drop);
+  doc.addEventListener('keydown', cancel, true);
+  return () => {
+    stage.removeEventListener('dragenter', over);
+    stage.removeEventListener('dragover', over);
+    stage.removeEventListener('dragleave', leave);
+    stage.removeEventListener('drop', drop);
+    doc.removeEventListener('keydown', cancel, true);
+    stage.classList.remove('is-assets-component-drop-target');
+  };
 }

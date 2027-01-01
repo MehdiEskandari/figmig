@@ -69,7 +69,7 @@ export function createInspectorFillDomController({store,root,popup,window:win,do
   function move(event:PointerEvent){const g=gesture;if(!g||event.pointerId!==g.pointerId)return;if(!live(g.token)){release(true);publishView();return;}
     if(g.kind==='scrub'){
       const locked=doc.pointerLockElement===g.handle,dx=locked?(event.movementX||0):event.clientX-g.lastX;g.lastX=event.clientX;g.cursorX=locked?g.cursorX+dx:event.clientX;g.startY=event.clientY;const max=Math.max(8,win.innerWidth-8),span=Math.max(1,max-8);if(g.cursorX>max)g.cursorX=8+(g.cursorX-max)%span;else if(g.cursorX<8)g.cursorX=max-(8-g.cursorX)%span;
-      g.motion=advanceFillScrub(g.motion,dx,g.initial,g.step,event);if(g.motion.active){g.handle.classList.add('is-active');requestLock(g);if(g.id!==null)state().previewScrub(g.token,g.id,g.motion.value);}publishView();
+      g.motion=advanceFillScrub(g.motion,dx,g.initial,g.step,event);if(g.motion.active){g.handle.classList.add('is-active');if(event.type!=='pointerup')requestLock(g);if(g.id!==null)state().previewScrub(g.token,g.id,g.motion.value);}publishView();
     }else{
       const dragging=state().reorder?.dragging||Math.abs(event.clientY-g.startY)>=2;if(!dragging)return;
       const rows=[...root.querySelectorAll<HTMLElement>(`[data-inspector-fill-row="${g.target.collection}"]`)];let over:HTMLElement|null=null,placement:'before'|'after'='after';
@@ -78,7 +78,16 @@ export function createInspectorFillDomController({store,root,popup,window:win,do
       state().showReorder(g.token,{target:g.target,over:index,placement:over?placement:null,dragging:true});
     }event.preventDefault();
   }
-  function end(event:PointerEvent){const g=gesture;if(!g||event.pointerId!==g.pointerId)return;const cancel=event.type==='pointercancel',reorder=state().reorder;release(false);
+  function end(event: PointerEvent) {
+    const g = gesture;
+    if (!g || event.pointerId !== g.pointerId) return;
+    const cancel = event.type === 'pointercancel';
+    const sample = g.kind === 'reorder' ? Number.isFinite(event.clientY)
+      : doc.pointerLockElement !== g.handle && Number.isFinite(event.clientX) && event.clientX !== g.lastX;
+    if (!cancel && sample) move(event);
+    if (gesture !== g) return;
+    const reorder = state().reorder;
+    release(false);
     if(live(g.token)){if(g.id!==null)state().finish(g.token,g.id,cancel?'pointer-cancel':'pointer-up');else if(!cancel&&reorder?.dragging&&reorder.over!==null&&reorder.placement){const display=state().snapshot!.rows.filter(row=>row.collection===g.target.collection).map(row=>row.sourceIndex),to=fillDropIndex(display,g.target.sourceIndex,reorder.over,reorder.placement);if(to!==null&&state().command(g.token,{kind:'reorder',target:g.target,toSourceIndex:to}))focusLater(g.token,()=>rowElement({...g.target,sourceIndex:to})?.querySelector('[data-inspector-fill-reorder]')||null);}}
     publishView();
   }

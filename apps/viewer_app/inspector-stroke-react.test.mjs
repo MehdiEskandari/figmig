@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createStrokePresentationFixture, strokeNode, strokePaint } from './viewer-app/inspector-stroke-test-support.mjs';
 
 const { outputFiles } = await build({ stdin: {
-  contents: `export * from './src/features/inspector-stroke/store';export * from './src/features/inspector-stroke/field-controller';
+  contents: `export * from './src/features/inspector-stroke/store';export * from './src/features/inspector-stroke/pointer-controller';export * from './src/features/inspector-stroke/field-controller';
     export * from './src/features/inspector-stroke/components/atoms/StrokeField';export * from './src/features/inspector-stroke/components/atoms/StrokeChoice';
     export * from './src/features/inspector-stroke/components/organisms/InspectorStroke';
     export * from './src/features/inspector-stroke/components/molecules/StrokeSettings';
@@ -191,4 +191,18 @@ test('actual input atom isolates composing keys without issuing a native callbac
   const event = { key: 'Enter', nativeEvent: { isComposing: true }, stopPropagation() { stopped++; }, preventDefault() { prevented++; } };
   input.props.onKeyDown(event);assert.equal(calls.length, 0);assert.equal(stopped, 1);assert.equal(prevented, 0);
   input.props.onKeyDown({ ...event, nativeEvent: {} });assert.equal(calls.length, 1);assert.equal(prevented, 1);
+});
+
+test('stroke weight uses the pointerup coordinate when no move was delivered', () => {
+  const h = fixture(), token = h.connect(), win = new EventTarget();
+  const controller = api.createStrokePointerController(h.store, token, win);
+  const handle = Object.assign(new EventTarget(), {
+    classList: { add() {}, remove() {} },
+    setPointerCapture() {}, hasPointerCapture() { return false; },
+  });
+  assert.ok(controller.begin('strokeWeight', { button: 0, pointerId: 7, clientX: 100, currentTarget: handle }));
+  win.dispatchEvent(Object.assign(new Event('pointerup'), { pointerId: 7, clientX: 104 }));
+  assert.deepEqual(h.calls.filter(row => row[0] === 'preview').map(row => row[2]), [17]);
+  assert.equal(count(h, 'finish'), 1);
+  controller.dispose();
 });

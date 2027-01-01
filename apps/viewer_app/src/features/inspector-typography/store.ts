@@ -85,7 +85,7 @@ export interface TypographyState {
 }
 export function createInspectorTypographyStore() {
   let engine: TypographyEngine | null = null, epoch = 0, readTicket = 0, fontSequence = 0;
-  let session: { owner: TypographyEngine; token: string; operation: TypographyOperation } | null = null;
+  let session: { owner: TypographyEngine; token: string; operation: TypographyOperation; scrubActive?: boolean } | null = null;
   let fontSession: { owner: TypographyEngine; token: string | null; operation: TypographyOperation; sequence: number } | null = null;
   let settingsSession: { owner: TypographyEngine; token: string; operation: TypographyOperation; sequence: number } | null = null;
   let variableSession: { owner: TypographyEngine; token: string; operation: TypographyOperation; sequence: number; viewportHeight: number } | null = null;
@@ -264,7 +264,7 @@ export function createInspectorTypographyStore() {
         get().publish(); return true;
       },
       setComposing(composing) { const edit = get().edit; if (edit) set({ edit: { ...edit, composing } }); },
-      // Native Typography commits the last accepted preview on Enter, Escape and blur.
+      // Enter and blur accept the preview. Escape rolls the whole edit back.
       finishEdit() { if (!get().edit || get().scrub) return false; return release('commit'); },
       cancelEdit() { if (!get().edit || get().scrub) return false; return release('cancel'); },
       step(property, key, shift = false) {
@@ -281,9 +281,12 @@ export function createInspectorTypographyStore() {
         const scrub = get().scrub, active = session;
         if (!scrub || !active || pointerId !== scrub.pointerId || !Number.isFinite(x)) return false;
         const delta = (x - scrub.x) * (alt ? 0.1 : shift ? 10 : 1);
-        if (Math.abs(x - scrub.x) < 3) return true;
-        const value = active.owner.step(scrub.property, scrub.start, delta);
-        return value !== null && get().setDraft(String(value));
+        // The dead zone only gates activation, never the return journey.
+        if (!active.scrubActive && Math.abs(x - scrub.x) < 3) return true;
+        active.scrubActive = true;
+        const value = delta === 0 ? scrub.start : active.owner.step(scrub.property, scrub.start, delta);
+        if (value === null || active !== session) return false;
+        return String(value) === get().edit?.draft || get().setDraft(String(value));
       },
       finishScrub(pointerId, cancel = false) {
         const scrub = get().scrub;

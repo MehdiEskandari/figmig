@@ -101,7 +101,7 @@ export function installLayoutPointerGesture({
   function move(event: PointerEvent) {
     if (event.pointerId !== pointerId || !current()) return;
     if (scrub) {
-      if (documentRef.pointerLockElement !== target) scrubMove(event, false);
+      if (!target || documentRef.pointerLockElement !== target) scrubMove(event, false);
       return;
     }
     const rows = [
@@ -125,10 +125,18 @@ export function installLayoutPointerGesture({
   }
   function end(event: PointerEvent) {
     if (event.pointerId !== pointerId || !current()) return;
-    if (scrub)
-      store.getState().finishScrub(pointerId, event.type === "pointercancel");
-    else
-      store.getState().finishReorder(pointerId, event.type === "pointercancel");
+    const cancel = event.type === "pointercancel";
+    if (scrub) {
+      const state = store.getState();
+      if (!cancel && (!target || documentRef.pointerLockElement !== target)
+        && state.scrub?.x !== event.clientX) {
+        state.moveScrub(pointerId, event.clientX, event.clientY, event);
+      }
+      if (current()) store.getState().finishScrub(pointerId, cancel);
+    } else {
+      if (!cancel && Number.isFinite(event.clientY)) move(event);
+      if (current()) store.getState().finishReorder(pointerId, cancel);
+    }
   }
   function key(event: KeyboardEvent) {
     if (event.key !== "Escape" || !current()) return;
