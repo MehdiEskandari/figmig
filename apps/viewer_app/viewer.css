@@ -7860,19 +7860,20 @@
     .layer-row.is-drop-target.is-drop-after::after {
       content: "";
       position: absolute;
-      left: calc(16px + (var(--layer-drop-depth, 0) * 24px));
-      right: -16px;
+      left: min(calc(16px + (var(--layer-drop-depth, 0) * 24px)), calc(100% - 24px));
+      right: 0;
       height: 2px;
       background: #ffffff;
       border-radius: 1px;
       pointer-events: none;
       z-index: 2;
     }
+    /* Both sides of a shared edge must draw the same two-pixel line. */
     .layer-row.is-drop-target.is-drop-before::after {
-      top: 1px;
+      top: -1px;
     }
     .layer-row.is-drop-target.is-drop-after::after {
-      bottom: 1px;
+      bottom: -1px;
     }
     .layer-thumbnail-slot {
       width: 18px;

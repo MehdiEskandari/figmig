@@ -71,3 +71,75 @@ export function reconcileResizeChildren(resize, entries) {
   resize.previewChildIds = changed;
   return entries;
 }
+
+// Layer moves are absolute samples. Keep the threshold-crossing move synchronous,
+// then paint only the latest coordinates and modifiers before each frame.
+export function createLayerDragInput({
+  state, stage, update, autoPan, finish, cancel, capture, releaseCapture, frames = window,
+}) {
+  let owner = null;
+  let latest = null;
+  let frame = null;
+  const current = () => state.nodeDrag || state.localDrag;
+
+  function release(pointerId = null) {
+    if (!owner || (pointerId !== null && pointerId !== owner.pointerId)) return;
+    const drag = owner;
+    owner = null;
+    latest = null;
+    if (frame !== null) frames.cancelAnimationFrame(frame);
+    frame = null;
+    releaseCapture(stage, drag.pointerId);
+  }
+
+  function move(event) {
+    const drag = current();
+    if (owner && owner !== drag) release();
+    if (!drag || drag.pointerId !== event.pointerId) return false;
+    const pointerId = drag.pointerId;
+    if (event.pointerType === 'mouse' && event.buttons === 0) {
+      // A release outside the window may arrive only as the next hover.
+      // Commit the last pressed sample, never the unrelated hover location.
+      const last = latest || drag.lastPointer;
+      if (drag.active && last) finish({ ...last, pointerId, type: 'pointerup' });
+      else cancel(event);
+      return true;
+    }
+    if (!owner) {
+      autoPan(event);
+      update(event);
+      // Capturing on press would retarget clicks and double clicks.
+      if (drag.active && current() === drag) {
+        owner = drag;
+        capture(stage, pointerId);
+      }
+      return true;
+    }
+    latest = { ...transformPointerSample(event), pointerId };
+    if (state.interactionEdgeAutoPan && autoPan(latest)) {
+      // The camera's own frame will reproject the latest sample after panning.
+      return true;
+    }
+    if (frame === null) {
+      frame = frames.requestAnimationFrame(() => {
+        if (owner !== drag) return;
+        frame = null;
+        if (current() !== drag) return release();
+        if (stage.isConnected === false) return cancel({ pointerId });
+        autoPan(latest);
+        update(latest);
+      });
+    }
+    return true;
+  }
+
+  function lostCapture(event) {
+    if (owner && event.pointerId === owner.pointerId
+      && (event.target === stage || stage.isConnected === false)) {
+      if (current() === owner) cancel(event);
+      else release();
+    }
+  }
+
+  return { move, release, lostCapture };
+}

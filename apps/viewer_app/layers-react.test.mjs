@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { createLayersReactAdapter } from './viewer-app/layers-react-adapter.js';
-const {outputFiles}=await build({stdin:{contents:"export * from './src/features/layers/store'; export * from './src/features/layers/policy'; export {LayersPanel,applyLayerRowFocus} from './src/components/organisms/LayersPanel'; export {layersRowRects} from './src/components/molecules/LayersRow'; export {createElement} from 'react'; export {renderToStaticMarkup} from 'react-dom/server';",resolveDir:fileURLToPath(new URL('.',import.meta.url))},bundle:true,write:false,platform:'node',format:'esm',jsx:'automatic',banner:{js:`import {createRequire} from 'node:module'; const require=createRequire(${JSON.stringify(fileURLToPath(import.meta.url))});`}});
-const {createLayersStore,layersStore,layerSelectionPaint,layerBranches,layersRowRects,LayersPanel,applyLayerRowFocus,createElement,renderToStaticMarkup}=await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+const {outputFiles}=await build({stdin:{contents:"export * from './src/features/layers/store'; export * from './src/features/layers/policy'; export {LayersPanel,applyLayerRowFocus,connectLayerDropSurface} from './src/components/organisms/LayersPanel'; export {layersRowRects} from './src/components/molecules/LayersRow'; export {createElement} from 'react'; export {renderToStaticMarkup} from 'react-dom/server';",resolveDir:fileURLToPath(new URL('.',import.meta.url))},bundle:true,write:false,platform:'node',format:'esm',jsx:'automatic',banner:{js:`import {createRequire} from 'node:module'; const require=createRequire(${JSON.stringify(fileURLToPath(import.meta.url))});`}});
+const {createLayersStore,layersStore,layerSelectionPaint,layerBranches,layersRowRects,LayersPanel,applyLayerRowFocus,connectLayerDropSurface,createElement,renderToStaticMarkup}=await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
 const row=(id,extra={})=>({id,parentId:null,depth:0,name:id,owner:'document',sourceId:id,glyph:{kind:'static',key:'frame'},hasChildren:false,expanded:false,mask:false,accent:false,visibility:'visible',lock:'unlocked',directlyHidden:false,directlyLocked:false,canRename:true,canDrag:true,canLock:true,canChangeVisibility:true,...extra});
 function harness(store=createLayersStore()) {
   const context={scopeKey:'actor:document:branch',pageId:'page-a',active:true,query:''};
@@ -445,4 +445,85 @@ test('keyboard rename reveals offscreen layers vertically, without stealing focu
   assert.equal(actions.length, 4);
   assert.equal(h.state().rename, null, 'a pending input never focused cannot rely on blur to dismiss it');
   assert.deepEqual(commands(h), []);
+});
+
+test('row boundaries belong to the following row and dragend uses the latest hit or miss', () => {
+  const h = harness();
+  h.state().publishTree();
+  const rows = ['a', 'b', 'c'].map((nodeId, index) => ({
+    dataset: { nodeId },
+    getBoundingClientRect: () => ({ top: 32 * index, bottom: 32 * (index + 1), left: 0, height: 32 }),
+  }));
+  const root = { querySelectorAll: () => rows };
+  assert.equal(layersRowRects(root, 63.99)[0].id, 'b');
+  assert.equal(layersRowRects(root, 64)[0].id, 'c');
+  h.engine.resolveDrop = (_ids, _point, measured) => measured.length ? { ...h.target, rowId: measured[0].id } : null;
+  const point = { x: 10, y: 64 };
+  h.state().startDrag('a');
+  h.state().overDrag(point, [{ id: 'b' }]);
+  assert.equal(h.state().endDrag(point, layersRowRects(root, point.y)), true);
+  assert.equal(commands(h)[0][0].target.rowId, 'c');
+  h.state().startDrag('a');
+  h.state().overDrag(point, [{ id: 'b' }]);
+  assert.equal(h.state().endDrag(point, []), false);
+  assert.equal(commands(h).length, 1, 'a stale guide must not commit a reorder after a fresh miss');
+});
+
+test('scroll refreshes one drag guide per frame, nested leaves keep it and a real exit retires it', () => {
+  const h = harness();
+  h.state().publishTree();
+  const events = new Map(), frames = new Map();
+  let scrollTop = 0, nextFrame = 0;
+  const panel = {
+    addEventListener(type, cb) { events.set(type, cb); },
+    removeEventListener(type, cb) { if (events.get(type) === cb) events.delete(type); },
+    getBoundingClientRect: () => ({ left: 0, top: 0, right: 200, bottom: 96 }),
+    ownerDocument: {
+      elementFromPoint: () => null,
+      defaultView: {
+        requestAnimationFrame(fn) { frames.set(++nextFrame, fn); return nextFrame; },
+        cancelAnimationFrame(id) { frames.delete(id); },
+      },
+    },
+  };
+  const rows = ['a', 'b', 'c'].map((nodeId, index) => ({
+    dataset: { nodeId },
+    getBoundingClientRect: () => ({ top: 32 * index - scrollTop, bottom: 32 * (index + 1) - scrollTop, left: 0, height: 32 }),
+  }));
+  const detach = connectLayerDropSurface(panel, { querySelectorAll: () => rows }, h.state);
+  const event = { clientX: 48, clientY: 41, stopPropagation() {}, preventDefault() {}, target: null, relatedTarget: null };
+  h.engine.resolveDrop = (_ids, _point, measured) => ({ ...h.target, rowId: measured[0].id });
+  h.state().startDrag('a');
+  const transfer = { dropEffect: 'none' };
+  let accepted = false;
+  events.get('dragenter')({ ...event, dataTransfer: transfer, preventDefault() { accepted = true; } });
+  assert.equal(accepted, true, 'a valid target should accept a quick drop before dragover');
+  assert.equal(transfer.dropEffect, 'move');
+  const initial = h.state().drag;
+  assert.equal(initial.target.rowId, 'b');
+  assert.equal(h.state().hover('c'), false, 'row hover should not repaint canvas outlines mid-drag');
+  events.get('dragleave')(event);
+  assert.equal(h.state().drag, initial, 'a nested control transition should preserve the guide');
+  scrollTop = 32;
+  for (let i = 0; i < 50; i++) events.get('scroll')();
+  assert.equal(frames.size, 1);
+  const callback = frames.get(nextFrame);
+  frames.clear();
+  callback();
+  assert.equal(h.state().drag.target.rowId, 'c');
+  events.get('scroll')();
+  events.get('dragleave')({ ...event, clientX: 205 });
+  assert.equal(frames.size, 0);
+  assert.equal(h.state().drag.target, null);
+  assert.equal(h.state().endDrag(), false);
+  assert.deepEqual(commands(h), []);
+  h.state().startDrag('a');
+  events.get('dragover')(event);
+  events.get('scroll')();
+  events.get('drop')(event);
+  assert.equal(frames.size, 0);
+  assert.equal(commands(h).length, 1);
+  assert.equal(commands(h)[0][0].target.rowId, 'c');
+  detach();
+  assert.equal(events.size, 0);
 });

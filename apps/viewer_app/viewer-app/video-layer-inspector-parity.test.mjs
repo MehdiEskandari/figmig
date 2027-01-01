@@ -134,7 +134,7 @@ test('hidden selected component rows use Figma component-tertiary color', () => 
 
 test('effective locks suppress the dimension badge in every selection-chrome owner', () => {
   const previewSync = sourceBetween(
-    'function syncDocumentNodePreviewInteractionVisuals(preview = state.documentNodePreview)',
+    'function syncDocumentNodePreviewInteractionVisuals(',
     'function renderDocumentNodePreviewMarkup(',
   );
   const domFrame = sourceBetween(

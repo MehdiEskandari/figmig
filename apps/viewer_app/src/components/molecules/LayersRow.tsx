@@ -20,7 +20,7 @@ export function layersRowRects(root: Element, y: number, target?: EventTarget | 
   const hit = target && target instanceof Element ? target.closest<HTMLElement>(rowSelector) : null;
   if (hit && root.contains(hit)) {
     const rect = measureRow(hit);
-    if (y >= rect.top && y <= rect.bottom) return [rect];
+    if (y >= rect.top && y < rect.bottom) return [rect];
   }
   const rows = root.querySelectorAll<HTMLElement>(rowSelector);
   let low = 0, high = rows.length - 1;
@@ -29,7 +29,7 @@ export function layersRowRects(root: Element, y: number, target?: EventTarget | 
     const index = (low + high) >>> 1;
     const rect = measureRow(rows[index]!);
     if (y < rect.top) high = index - 1;
-    else if (y > rect.bottom) { previous = rect; low = index + 1; }
+    else if (y >= rect.bottom) { previous = rect; low = index + 1; }
     else return [rect];
   }
   // An empty area above the first row is not a request to append at the end.
@@ -38,14 +38,28 @@ export function layersRowRects(root: Element, y: number, target?: EventTarget | 
 export function LayersRow({id}:{id:string}) {
   const { row, rename, dragSource, drop } = useLayerRow(id);
   if(!row)return null;
-  const pointer=(event:DragEvent)=>({x:event.clientX,y:event.clientY});
+  const finish = (event: DragEvent<HTMLDivElement>) => {
+    event.stopPropagation();
+    const state = store.getState();
+    if (!state.drag) return; // A normal drop has already consumed the gesture.
+    const root = event.currentTarget.closest('[data-editor-layers]');
+    const panel = root?.closest('.sidebar-panel');
+    if (!root || !panel || event.dataTransfer.dropEffect === 'none') return state.cancelDrag();
+    const { clientX: x, clientY: y } = event;
+    // Some hosts give dragend no coordinates. Only a still-active guide may
+    // be used in that case, never a guide cleared by leaving the panel.
+    if (!x && !y) { state.endDrag(); return; }
+    const bounds = panel.getBoundingClientRect();
+    if (x < bounds.left || x >= bounds.right || y < bounds.top || y >= bounds.bottom) return state.cancelDrag();
+    state.endDrag({ x, y }, layersRowRects(root, y));
+  };
   return <div className={layerRowClasses(row,!!rename,dragSource,drop||undefined)} role="row" aria-level={row.depth} aria-selected={row.selected} aria-expanded={row.hasChildren?row.expanded:undefined} aria-description={row.description} data-immediate-presentation-revision={row.presentationRevision} tabIndex={row.tabIndex} data-depth={row.depth} data-node-id={row.id} draggable={row.canDrag&&!rename?true:undefined} style={drop?{'--layer-drop-depth':drop.depth} as CSSProperties:undefined}
     onClick={event=>{if(!isControl(event.target))store.getState().select(id,{additive:event.metaKey||event.ctrlKey,range:event.shiftKey});}}
     onDoubleClick={event=>{if(isControl(event.target))return;event.preventDefault();event.stopPropagation();store.getState().beginRename(id);}}
     onContextMenu={event=>{if(isControl(event.target))return;event.preventDefault();event.stopPropagation();store.getState().contextMenu(id,event.clientX,event.clientY);}}
     onPointerEnter={()=>store.getState().hover(id)}
-    onDragStart={event=>{event.stopPropagation();if(isControl(event.target)||!store.getState().startDrag(id)){event.preventDefault();return;}event.dataTransfer.effectAllowed='move';try{event.dataTransfer.setData('text/plain',`${row.owner==='local'?'local':'document'}:${row.sourceId}`);}catch{/* Some embedded browsers restrict drag data; the scoped store owns the command. */}}}
-    onDragEnd={event=>{event.stopPropagation();if(event.dataTransfer.dropEffect==='none'){store.getState().cancelDrag();return;}const root=event.currentTarget.closest('[data-editor-layers]');store.getState().endDrag(pointer(event),root?layersRowRects(root,event.clientY):[]);}}>
+    onDragStart={event=>{event.stopPropagation();if(isControl(event.target)||!store.getState().startDrag(id)){event.preventDefault();return;}store.getState().hover(null);event.dataTransfer.effectAllowed='move';try{event.dataTransfer.setData('text/plain',`${row.owner==='local'?'local':'document'}:${row.sourceId}`);}catch{/* Some embedded browsers restrict drag data; the scoped store owns the command. */}}}
+    onDragEnd={finish}>
     <div className="layer-row-content">
       <LayersDisclosure id={id} depth={row.depth} hasChildren={row.hasChildren} expanded={row.expanded} onToggle={()=>store.getState().toggleDisclosure(id)}/>
       <span className="layer-icon-wrap"><span className={`layer-icon layer-icon--${row.glyph.key}`} aria-hidden="true"><LayersGlyph glyph={row.glyph}/></span></span>

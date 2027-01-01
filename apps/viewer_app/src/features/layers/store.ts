@@ -14,7 +14,7 @@ export interface LayersState {
   restoreDisclosure(entries:readonly (readonly [string,readonly string[]])[]):void;serializeDisclosure():readonly (readonly [string,readonly string[]])[];prunePages(ids:readonly string[]):void;
   toggleDisclosure(id:string):void;select(id:string,modifiers?:LayerModifiers):boolean;visibility(id:string):boolean;lock(id:string):boolean;hover(id:string|null):boolean;contextMenu(id:string,x:number,y:number):boolean;run(command:LayersCommand):boolean;
   beginRename(id:string):boolean;editRename(value:string,session:number):void;commitRename(session?:number,options?:{focusCanvas?:boolean}):boolean;cancelRename(session?:number,options?:{focusCanvas?:boolean}):void;
-  startDrag(id:string):boolean;overDrag(pointer:LayerPointer,rows:readonly LayerRowRect[]):boolean;drop(pointer:LayerPointer,rows:readonly LayerRowRect[]):boolean;endDrag(pointer?:LayerPointer,rows?:readonly LayerRowRect[]):boolean;cancelDrag():void;
+  startDrag(id:string):boolean;overDrag(pointer:LayerPointer,rows:readonly LayerRowRect[]):boolean;drop(pointer:LayerPointer,rows:readonly LayerRowRect[]):boolean;endDrag(pointer?:LayerPointer,rows?:readonly LayerRowRect[]):boolean;leaveDrag():void;cancelDrag():void;
   isFocusCurrent(sequence:number):boolean;canApplyFocus(sequence:number):boolean;consumeFocus(sequence:number):void;applyCanvasFocus(sequence:number):void;consumeReveal(sequence:number):void;
 }
 const emptyContext:LayersContext=Object.freeze({scopeKey:'',pageId:'',active:false,query:''});
@@ -198,7 +198,7 @@ export function createLayersStore({focusEnvironment=()=>({activeElement:typeof d
       select(id,modifiers={}){if(!get().rows.has(id))return false;return run({type:'select',id,...modifiers});},
       visibility(id){return !!get().rows.get(id)?.canChangeVisibility&&run({type:'visibility',id});},
       lock(id){return !!get().rows.get(id)?.canLock&&run({type:'lock',id});},
-      hover(id){return (!id||get().rows.has(id))&&run({type:'hover',id});},
+      hover(id){return (!id||(!get().drag&&get().rows.has(id)))&&run({type:'hover',id});},
       contextMenu(id,x,y){return get().rows.has(id)&&run({type:'context-menu',id,x,y});},run,
       beginRename(id) {
         if (!live()) return false;
@@ -227,7 +227,18 @@ export function createLayersStore({focusEnvironment=()=>({activeElement:typeof d
         return !!target;
       },
       drop(pointer,rows){const drag=get().drag;if(!drag||!live()||drag.epoch!==epoch||!engine)return false;return finishDrag(engine.resolveDrop(drag.ids,pointer,rows,drag.scope),drag);},
-      endDrag(pointer,rows){const drag=get().drag;if(!drag||!live()||drag.epoch!==epoch)return false;const target=drag.target||(pointer&&rows&&pointer.y>0&&engine?engine.resolveDrop(drag.ids,pointer,rows,drag.scope):null);return finishDrag(target,drag);},
+      leaveDrag() {
+        const drag = get().drag;
+        if (drag?.target) set({ drag: { ...drag, target: null } });
+      },
+      endDrag(pointer, rows) {
+        const drag = get().drag;
+        if (!drag || !live() || drag.epoch !== epoch || !engine) return false;
+        // A wheel scroll or one final pointer move can occur after dragover.
+        // A fresh miss also supersedes the old target.
+        const target = pointer && rows ? engine.resolveDrop(drag.ids, pointer, rows, drag.scope) : drag.target;
+        return finishDrag(target, drag);
+      },
       cancelDrag(){if(get().drag)set({drag:null});},
       isFocusCurrent(sequence){return readContext()&&get().focus.sequence===sequence&&get().focus.target!=='none';},
       canApplyFocus(sequence){if(!get().isFocusCurrent(sequence))return false;const current=focusEnvironment();return layerFocusMayApply(get().focus.origin,current.activeElement,current.body);},

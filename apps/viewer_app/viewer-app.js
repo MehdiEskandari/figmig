@@ -1203,6 +1203,7 @@ import {
   storedRotationDeltaFromPointerAngles,
 } from './viewer-app/multi-selection-transform-utils.js';
 import {
+  createLayerDragInput,
   resizeGrip,
   resizePointerPosition,
   transformPointerSample,
@@ -3269,6 +3270,17 @@ async function bootstrapViewer(data, viewerContext = {}) {
       onPresentation: publishMotionTimeline,
     });
 
+    const layerDragInput = createLayerDragInput({
+      state,
+      stage: el.sceneStage,
+      update: updatePrimaryPointerInteraction,
+      autoPan: updateInteractionEdgeAutoPan,
+      finish: completePointerAction,
+      cancel: cancelPrimaryPointerAction,
+      capture: setPointerCaptureSafe,
+      releaseCapture: releasePointerCaptureSafe,
+    });
+
     let invalidateSceneStageRectCache = () => {};
     const {
       sidebarPagesHeightBounds,
@@ -4073,8 +4085,15 @@ async function bootstrapViewer(data, viewerContext = {}) {
       // Retire stale Scale commands before publishing the canonical UI packet.
       if (typeof inspectorScaleSourceEpoch !== 'undefined' && typeof scalePublicationTouchesSession === 'function'
         && scalePublicationTouchesSession(snapshot, state.scaleToolSession)) inspectorScaleSourceEpoch++;
-      // One complete projection per installed packet; the loop below updates only retained native fields.
-      publishInspectorSections();
+      // A move changes only position until release. Rebuilding every inspector
+      // (including typography, paint and export) blocks the pointer's next frame.
+      // Structural drops refresh the rest of the inspector in finishNodeDrag.
+      const movingLocal = snapshot.source === 'canvas-local-drag' && snapshot.phase === 'update'
+        && state.localDrag?.active && state.localDrag.objectId === snapshot.targetId && !state.localDrag.altDuplicateCreated;
+      const droppingDocument = snapshot.source === 'document-branch-mutation' && snapshot.phase === 'commit'
+        && typeof snapshot.interactionId === 'string' && snapshot.interactionId.startsWith('document-drag:');
+      if (movingLocal || droppingDocument) publishInspectorPosition();
+      else publishInspectorSections();
       const inspectorNode = snapshot.derived.inspectorNode || snapshot.record;
       const changedFields = snapshot.derived.changedFields || snapshot.changedFields;
       const paintPreview = state.paintMutationPreview;
@@ -21387,7 +21406,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return normalizedRenderRect(translated);
     }
 
-    function syncDocumentNodePreviewInteractionVisuals(preview = state.documentNodePreview) {
+    function syncDocumentNodePreviewInteractionVisuals(preview = state.documentNodePreview, refreshHost = true) {
       const previewEl = document.getElementById('document-node-preview-root');
       const transformValue = documentNodePreviewTransformValue(preview);
       if (previewEl) {
@@ -21442,7 +21461,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
           selectionFrameEl.dataset.selectionBaseTransform, preview,
         );
       }
-      if (!gpuSceneSnapshot || !sceneChromeSnapshot) {
+      if (!refreshHost || !gpuSceneSnapshot || !sceneChromeSnapshot) {
         return;
       }
       const editingDocumentTextNodeId = state.localTextEditor?.documentNodeId || null;
@@ -21661,6 +21680,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
     function applyInspectorGeometryPreviewValues(preview, options = {}) {
       const activeNodeId = options.owner === 'local' ? state.activeLocalObjectId : state.selectedId;
       if (!preview || preview.nodeId !== activeNodeId) return;
+      if (state.nodeDrag?.active && state.documentNodePreview?.branchNodeIds?.has(activeNodeId)) {
+        publishInspectorPosition();
+        return;
+      }
       publishInspectorSections();
     }
 
@@ -21672,13 +21695,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (!node?.id || node.id !== activeNodeId) {
         return;
       }
-      const preview = {
-        nodeId: node.id,
-        x: designInspectorDisplayRectForPosition(node)?.x ?? node.x,
-        y: designInspectorDisplayRectForPosition(node)?.y ?? node.y,
-        width: node.width,
-        height: node.height,
-      };
+      // The publisher reads geometry from the live selection and its preview.
+      const preview = { nodeId: node.id };
       applyInspectorGeometryPreviewValues(preview, { owner });
     }
 
@@ -56269,7 +56287,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (!changed) {
         return false;
       }
-      state.documentNodePreview = null;
+      // A reparent keeps the same settling move as an ordinary translation.
+      // Its source cover is needed while the preceding page raster is retained.
       if (!dragState.altDuplicateCreated) {
         pushLocalHistorySnapshot('move and reparent selection');
       }
@@ -56621,7 +56640,22 @@ async function bootstrapViewer(data, viewerContext = {}) {
       return !!snapshot;
     }
 
+    function documentMovePreviewForDrag(dragState, previous = null) {
+      const branchNodeIds = new Set(dragState.branchNodeIds || []);
+      return {
+        pageId: nodeById.get(dragState.nodeId)?.pageId || currentPage()?.id || '',
+        branchNodeIds,
+        sourceRect: documentNodePreviewBranchSourceRect(branchNodeIds),
+        excludeFromBase: false,
+        eraseBase: true,
+        settling: false,
+        dx: previous?.dx || 0,
+        dy: previous?.dy || 0,
+      };
+    }
+
     function restoreAltDuplicateNodeDragToOriginal(dragState) {
+      const previousPreview = state.documentNodePreview;
       if (!rollbackAltDuplicateNodeDrag(dragState)) {
         return false;
       }
@@ -56638,13 +56672,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
       dragState.altDuplicateRequested = false;
       dragState.altDuplicateCreated = false;
       dragState.altDuplicateHistoryCursor = null;
-      if (state.documentNodePreview) {
-        state.documentNodePreview.pageId = nodeById.get(dragState.nodeId)?.pageId || currentPage()?.id || '';
-        state.documentNodePreview.branchNodeIds = new Set(dragState.branchNodeIds);
-        state.documentNodePreview.sourceRect = documentNodePreviewBranchSourceRect(
-          new Set(dragState.branchNodeIds),
-        );
-      }
+      // History restore clears the duplicate preview. Pointerup can be the
+      // modifier transition itself, so carry the last displacement forward.
+      state.documentNodePreview = documentMovePreviewForDrag(dragState, previousPreview);
       return true;
     }
 
@@ -56679,6 +56709,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       if (!state.nodeDrag || state.nodeDrag.pointerId !== event.pointerId) {
         return false;
       }
+      const selectedBeforeMove = state.selectedId;
       state.nodeDrag.lastPointer = transformPointerSample(event);
       const point = scenePointFromClient(event.clientX, event.clientY);
       let activatedThisFrame = false;
@@ -56707,18 +56738,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
           focusDocumentSelection(state.nodeDrag.nodeId, { render: false });
         }
         setHoveredNode(null);
-        state.documentNodePreview = {
-          pageId: nodeById.get(state.nodeDrag.nodeId)?.pageId || currentPage()?.id || '',
-          branchNodeIds: new Set(state.nodeDrag.branchNodeIds || []),
-          sourceRect: documentNodePreviewBranchSourceRect(new Set(state.nodeDrag.branchNodeIds || [])),
-          // The branch-aware source cover hides the old pixels atomically, so
-          // dragging no longer needs an excluded full-page raster generation.
-          excludeFromBase: false,
-          eraseBase: true,
-          settling: false,
-          dx: 0,
-          dy: 0,
-        };
+        state.documentNodePreview = documentMovePreviewForDrag(state.nodeDrag);
       } else if (state.nodeDrag.altDuplicateRequested && !state.nodeDrag.altDuplicateCreated) {
         const createdDuplicate = activateAltDuplicateNodeDrag(state.nodeDrag, event, point);
         if (createdDuplicate) {
@@ -56726,13 +56746,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
             'cursor',
             'Duplicate selection',
           );
-          if (state.documentNodePreview) {
-            state.documentNodePreview.pageId = nodeById.get(state.nodeDrag.nodeId)?.pageId || currentPage()?.id || '';
-            state.documentNodePreview.branchNodeIds = new Set(state.nodeDrag.branchNodeIds || []);
-            state.documentNodePreview.sourceRect = documentNodePreviewBranchSourceRect(
-              new Set(state.nodeDrag.branchNodeIds || []),
-            );
-          }
+          state.documentNodePreview = documentMovePreviewForDrag(state.nodeDrag);
           activatedThisFrame = true;
         }
       }
@@ -56768,23 +56782,18 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       if (activatedThisFrame) {
         renderCanvas(false, {
+          skipInspector: selectedBeforeMove === state.nodeDrag.nodeId && selectedBeforeMove === state.selectedId
+            && !state.nodeDrag.altDuplicateCreated,
           preserveSceneDocumentRaster: true,
           preservePendingSceneDocumentRaster: true,
           preserveCurrentCanvasOnPendingRaster: true,
         });
-        syncDocumentNodePreviewInteractionVisuals(state.documentNodePreview);
-      } else {
-        syncDocumentNodePreviewInteractionVisuals(state.documentNodePreview);
       }
-      syncDocumentSelectionFrameDomForNode();
+      // Translation moves the existing frame and its handles as a unit.
+      syncDocumentNodePreviewInteractionVisuals(state.documentNodePreview);
+      if (activatedThisFrame) syncDocumentSelectionFrameDomForNode();
       const dragSnapshot = state.nodeDrag.branchSnapshots?.get?.(state.nodeDrag.nodeId) || nodeById.get(state.nodeDrag.nodeId);
-      if (dragSnapshot) {
-        updateInspectorGeometryPreviewForNode({
-          ...dragSnapshot,
-          x: roundMetric((Number(dragSnapshot.x) || 0) + dx),
-          y: roundMetric((Number(dragSnapshot.y) || 0) + dy),
-        });
-      }
+      if (dragSnapshot) updateInspectorGeometryPreviewForNode(dragSnapshot);
       return true;
     }
 
@@ -56843,6 +56852,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
               dy: 0,
             }
           : null;
+        let positionOnly = false;
         const didReparent = syncNodeDragDropCommit(dragState, finalDx, finalDy, dropTargetId);
         markCommitAuditStage('reparentMs');
         if (commitAudit) {
@@ -56852,9 +56862,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
           commitAudit.dx = roundMetric(finalDx, 3);
           commitAudit.dy = roundMetric(finalDy, 3);
         }
-        if (didReparent) {
-          state.documentNodePreview = null;
-        } else if (didMove) {
+        if (!didReparent && didMove) {
           const branchEntries = moveNodeBranchSnapshotsWithGroupFits(
             dragState.dragRootIds || [],
             branchSnapshots,
@@ -56914,6 +56922,16 @@ async function bootstrapViewer(data, viewerContext = {}) {
               audit: sinkAudit,
             });
           } else {
+            // The fast path already published the new inspector position.
+            // Keep the mounted panel for a single freeform translation. A
+            // structural edit or a sizing change still needs a fresh panel.
+            const moved = nodeById.get(dragState.nodeId);
+            positionOnly = !!(dragNode && moved && !dragState.altDuplicateCreated
+              && dragState.selectionIds?.length === 1 && state.selectedId === moved.id
+              && moved.parentId === dragNode.parentId && moved.width === dragNode.width
+              && moved.height === dragNode.height && moved.rotation === dragNode.rotation
+              && state.activeToolbarMode === 'design' && inspectorUiValue().tab === 'design'
+              && !state.vectorEditNodeId && !state.localTextEditor);
             scheduleDocumentBranchCommitRefresh({
               expectedRevision: documentContentRevision,
               pageId: previewPageId,
@@ -56926,7 +56944,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
             commitAudit.fastCommit = fastCommit === true;
           }
           markCommitAuditStage('branchCommitMs');
-        } else {
+        } else if (!didReparent) {
           if (dragState.altDuplicateCreated) {
             persistLocalScene();
           }
@@ -56937,7 +56955,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
           });
         }
         state.suppressSceneClick = true;
-        renderInspector();
+        if (positionOnly) syncInspectorSelectionDebugDataset();
+        else renderInspector();
         renderQuickToolbar();
         markCommitAuditStage('terminalUiMs');
       } else {
@@ -59840,6 +59859,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
     }
 
     function cancelCanvasMoveDragSessions() {
+      layerDragInput.release();
       const cancelledDocumentDrag = cancelNodeDrag();
       const cancelledLocalDrag = cancelLocalDrag();
       const cancelledMarquee = cancelMoveMarquee();
@@ -126196,6 +126216,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       gpuSceneSnapshot = {
         pageId: page.id,
+        contentRevision: documentContentRevision,
         pageName: page.name,
         bounds: normalizedRenderRect(bounds),
         paintedRects: [],
@@ -126657,14 +126678,6 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       window.FigmaViewerLoadingAuditMark?.('documentMarkupReturnedAt');
       markRenderCanvasPhase('documentMarkupMs');
-      if (
-        documentPreviewState?.settling &&
-        sceneDocumentRasterMatchesMarkup(page.id, documentMarkup, documentMarkupKey)
-      ) {
-        endSettlingDocumentNodePreview();
-        documentPreviewState = null;
-        documentPreviewSceneNodes = [];
-      }
       const supplementalCanvasPaintEntries = canvasPaintEntries.filter((entry) => (
         sceneDocumentEntryNeedsSupplementalImage(entry)
       ));
@@ -126701,6 +126714,13 @@ async function bootstrapViewer(data, viewerContext = {}) {
           allowSupplementalImages: true,
           preserveCurrentCanvasOnPendingRaster: options.preserveCurrentCanvasOnPendingRaster === true,
         });
+      }
+      // Decoding an image does not put its pixels on screen. Only a
+      // completed draw may retire the overlay. If that happened synchronously,
+      // drop the captured branch too so this render cannot recreate its DOM.
+      if (documentPreviewState?.settling && !state.documentNodePreview) {
+        documentPreviewState = null;
+        documentPreviewSceneNodes = [];
       }
       window.FigmaViewerLoadingAuditMark?.('documentLayerDrawReturnedAt');
       markRenderCanvasPhase('documentLayerScheduleMs');
@@ -127204,6 +127224,11 @@ async function bootstrapViewer(data, viewerContext = {}) {
         preserveCurrentCanvasOnPendingRaster: options.preserveCurrentCanvasOnPendingRaster === true,
         deferSceneDocumentRasterRefresh: options.deferSceneDocumentRasterRefresh === true,
       });
+      // A fully GPU-backed page can skip the Canvas2D draw entirely. Wait
+      // until updateSceneTransform has actually presented the matching host.
+      if (documentPreviewState?.settling && documentNodePreviewCanReleaseAfterDocumentDraw(true)) {
+        endSettlingDocumentNodePreview();
+      }
       window.FigmaViewerLoadingAuditMark?.('sceneTransformReturnedAt');
       markRenderCanvasPhase('sceneTransformMs');
       const renderCanvasTransientEditorsStartedAt = bootstrapAuditDetailed && initialRenderCompleted !== true
@@ -130625,7 +130650,10 @@ async function bootstrapViewer(data, viewerContext = {}) {
       drawSceneChromeLayer();
     });
 
+    document.addEventListener('lostpointercapture', layerDragInput.lostCapture, true);
+
     document.addEventListener('pointermove', (event) => {
+      if (layerDragInput.move(event)) return;
       // Hover hit tests read layout for each corner. A captured drag already
       // owns the pointer and updates its own handles and tooltip.
       if (!event.buttons) {
@@ -130670,6 +130698,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
     });
 
     function cancelPrimaryPointerAction(event = null) {
+      layerDragInput.release(event?.pointerId);
       stopInteractionEdgeAutoPan(event?.pointerId ?? null);
       return (
         cancelRulerGuideDrag(event) ||
@@ -130703,6 +130732,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
     }
 
     function completePointerAction(event) {
+      layerDragInput.release(event?.pointerId);
       if (
         event?.type === 'pointerup' &&
         state.draftObject &&
@@ -138283,14 +138313,23 @@ async function bootstrapViewer(data, viewerContext = {}) {
       });
     }
 
-    function documentNodePreviewCanReleaseAfterDocumentDraw() {
+    function documentNodePreviewCanReleaseAfterDocumentDraw(afterGpuPresentation = false) {
       const preview = state.documentNodePreview;
-      if (!preview?.settling || preview.pageId !== sceneDocumentSnapshot?.pageId) {
+      // The branch commit defers rebuilding the scene for two animation
+      // callbacks. A fresh draw of the old snapshot is still the old geometry.
+      if (!preview?.settling || preview.pageId !== state.pageId
+        || preview.pageId !== sceneDocumentSnapshot?.pageId
+        || sceneDocumentSnapshot.contentRevision !== documentContentRevision) {
         return false;
+      }
+      if (afterGpuPresentation) {
+        return gpuSceneSnapshot?.contentRevision === documentContentRevision
+          && sceneDocumentGpuPresentedFrameOwnsVisual();
       }
       const startedAt = Number(preview.startedAt) || 0;
       if (useDocumentTiles && sceneDocumentTileSnapshot) {
         return !!(
+          sceneDocumentTileSnapshot.pageId === preview.pageId &&
           sceneDocumentTileDrawState.canvasReady &&
           sceneDocumentTileDrawState.pageId === sceneDocumentTileSnapshot.pageId &&
           sceneDocumentTileDrawState.snapshotSignature === sceneDocumentTileSnapshotSignature(sceneDocumentTileSnapshot) &&
@@ -138316,6 +138355,7 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       const previewNodes = Array.from(board.children).filter((node) => (
         node?.id === 'document-node-preview-root' ||
+        node?.className === 'document-node-preview-eraser' ||
         (
           node?.classList?.contains('document-node-preview-source-cover') &&
           !node.classList.contains('document-node-preview-source-cover--interactive-inspector')
@@ -138344,7 +138384,9 @@ async function bootstrapViewer(data, viewerContext = {}) {
       }
       state.documentNodePreview = null;
       removeDocumentNodePreviewDom();
-      syncDocumentNodePreviewInteractionVisuals(null);
+      // Release only DOM ownership. A synchronous raster draw can run while
+      // renderCanvas is still building the next GPU snapshot.
+      syncDocumentNodePreviewInteractionVisuals(null, false);
       cachedSceneStageHtml = '';
       return true;
     }
@@ -141049,6 +141091,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
         ? [
             pageId,
             baseOwnerSignature,
+            sceneBounds?.x || 0,
+            sceneBounds?.y || 0,
             Array.from(branchSet).join(','),
             sourceRect.x,
             sourceRect.y,
@@ -141277,7 +141321,8 @@ async function bootstrapViewer(data, viewerContext = {}) {
         : () => {};
       const preview = state.inspectorMutationPreview;
       if (!preview?.nodeId) {
-        syncDocumentNodePreviewInteractionVisuals(null);
+        // An independent drag may still be displaying its last translation.
+        if (!state.documentNodePreview) syncDocumentNodePreviewInteractionVisuals(null);
         return;
       }
       if (preview.kind === 'text') {
